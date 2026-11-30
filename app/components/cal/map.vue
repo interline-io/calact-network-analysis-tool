@@ -69,6 +69,8 @@
       :focus-key="focusKey"
       :unit-system="unitSystem"
       :is-all-day-mode="isAllDayMode"
+      :camera="props.camera"
+      @update:camera="emit('update:camera', $event)"
       @map-move="mapMove"
       @map-click-features="mapClickFeatures"
       @selectable-geo-click="onSelectableGeoClick"
@@ -90,26 +92,28 @@ import { ref, shallowRef, computed, toRaw, watch, toRef } from 'vue'
 import { useToggle } from '@vueuse/core'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { type CensusGeography, type Stop, stopToStopCsv, type Route, routeToRouteCsv, routesById } from '~~/src/tl'
-import type { Bbox, Feature, Geometry, Point, PopupFeature, ChoroplethClassification, ClusterMemberInfo, QueryPolygon } from '~~/src/core'
+import type { Bbox, Feature, Geometry, MapCamera, Point, PopupFeature, ChoroplethClassification, ClusterMemberInfo, QueryPolygon } from '~~/src/core'
 import { bboxString, categoricalColors, censusGeographyStateName, routeTypeNames, flexColors, createCategoryColorScale, isPolygonal, polygonBbox } from '~~/src/core'
 import { buildStyleData, clusterDisplayName, crossrefKey, flexTarget, popupFeatureTarget, visibleAgencyIds, type CrossrefRequest, type CrossrefTarget, type Matcher, type ScenarioFilterResult, type StopCluster, type TripSubject } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const emit = defineEmits<{
-  setMapExtent: [value: Bbox, userInitiated: boolean]
-  setDisplayFeatures: [value: Feature[]]
-  setExportFeatures: [value: Feature[]]
-  toggleGeography: [geographyId: number]
-  showTrips: [subject: TripSubject]
+  'setMapExtent': [value: Bbox, userInitiated: boolean]
+  'setDisplayFeatures': [value: Feature[]]
+  'setExportFeatures': [value: Feature[]]
+  'toggleGeography': [geographyId: number]
+  'showTrips': [subject: TripSubject]
   // A stop's or cluster's transfers, in the Reports tab.
-  openTransfers: [subject: TripSubject]
+  'openTransfers': [subject: TripSubject]
   // The selection the trip panel describes is gone: replaced by a new map
   // click, dismissed, or dropped by the filters.
-  selectionCleared: []
-  selectAggregation: [row: Record<string, any>]
-  viewCensusDetails: []
+  'selectionCleared': []
+  'selectAggregation': [row: Record<string, any>]
+  'viewCensusDetails': []
   // A popup feature's row, in the Reports tab.
-  seeInTable: [target: CrossrefTarget]
+  'seeInTable': [target: CrossrefTarget]
+  // The map's view when a move ends, and while linked, during the user's moves.
+  'update:camera': [camera: MapCamera]
 }>()
 
 const props = defineProps<{
@@ -145,6 +149,8 @@ const props = defineProps<{
   focus?: CrossrefRequest | null
   // The selected aggregation area, by geoid, highlighted on the map.
   selectedGeoid?: string | null
+  // The view this map shares with a linked map
+  camera?: MapCamera
 }>()
 
 const { dataDisplayMode, hideUnmarked, showAggAreas, unitSystem, isAllDayMode } = props.scenarioParams.display

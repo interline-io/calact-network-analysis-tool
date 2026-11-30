@@ -55,13 +55,26 @@
       </nav>
 
       <div class="cal-filter-summary">
-        <p>
-          Showing data for:<br>
-          {{ fmtDate(startDate) }}
-          <span v-if="endDate">
-            - {{ fmtDate(endDate) }}
-          </span>
-        </p>
+        <div class="cal-filter-summary-header">
+          <p>
+            Showing data for:<br>
+            {{ fmtDate(startDate) }}
+            <span v-if="endDate">
+              - {{ fmtDate(endDate) }}
+            </span>
+          </p>
+          <cat-dropdown position="top-right" @select="onQueryMenu">
+            <template #trigger="{ triggerAttrs }">
+              <cat-button icon-left="dots-vertical" v-bind="{ ...triggerAttrs, ariaLabel: 'Query options' }" />
+            </template>
+            <cat-dropdown-item value="change">
+              Change date or region
+            </cat-dropdown-item>
+            <cat-dropdown-item value="compare">
+              Load comparison...
+            </cat-dropdown-item>
+          </cat-dropdown>
+        </div>
         <p class="cal-filter-summary-geo">
           {{ geographicBoundaryLabel }}
         </p>
@@ -70,9 +83,6 @@
           <span>{{ markedStopCount }} of {{ totalStopCount }} stops</span>
           <span v-if="props.aggregateGeoCount">{{ props.aggregateGeoCount }} {{ props.aggregateLayerLabel }}</span>
         </div>
-        <p>
-          <a @click="emit('showQuery')">Change date or region</a>
-        </p>
       </div>
     </div>
 
@@ -261,7 +271,16 @@ const emit = defineEmits([
   'resetFilters',
   'showQuery',
   'refreshCensus',
+  'loadComparison',
 ])
+
+function onQueryMenu (action: string) {
+  if (action === 'change') {
+    emit('showQuery')
+  } else if (action === 'compare') {
+    emit('loadComparison')
+  }
+}
 const activeTab = defineModel<string>('activeTab')
 
 ///////////////////
@@ -383,6 +402,13 @@ function isMenuItemDisabled (item: { tab: string, requiresFixedRoute?: boolean, 
 
 .cal-filter-summary {
   padding-bottom: v-bind(panelPaddingPx);
+}
+
+.cal-filter-summary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-right: v-bind(panelPaddingPx);
 }
 
 .cal-filter-summary-geo {

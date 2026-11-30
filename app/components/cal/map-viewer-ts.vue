@@ -1,5 +1,5 @@
 <template>
-  <div id="mapelem" ref="mapelem" :class="mapClass" />
+  <div ref="mapelem" :class="mapClass" />
 </template>
 
 <script setup lang="ts">
@@ -7,7 +7,7 @@ import { nextTick, ref, watch, onMounted, onBeforeUnmount, createApp, h } from '
 import * as maplibre from 'maplibre-gl'
 import { BASEMAP_ATTRIBUTION, basemapStyle, protomapsLabelLayers } from '~/utils/basemap'
 import { useRuntimeConfig } from '#imports'
-import type { CensusFormat, Feature, PopupFeature, Point, MarkerFeature, UnitSystem } from '~~/src/core'
+import type { CensusFormat, Feature, MapCamera, PopupFeature, Point, MarkerFeature, UnitSystem } from '~~/src/core'
 import { STOP_AGG_ELEMENT_IDS, STOP_CLUSTER_COLOR, densityUnitLabel, formatCensusValue } from '~~/src/core'
 import CalMapPopup from './map-popup.vue'
 
@@ -16,7 +16,11 @@ import CalMapPopup from './map-popup.vue'
 
 const config = useRuntimeConfig()
 
+// The map's own element, so two maps can share a page
+const mapelem = ref<HTMLElement>()
+
 const emit = defineEmits([
+  'update:camera',
   'mapMove',
   'mapClick',
   'mapClickFeatures',
@@ -75,6 +79,10 @@ const props = withDefaults(defineProps<{
   // Units and visit labels for the choropleth tooltip
   unitSystem?: UnitSystem
   isAllDayMode?: boolean
+  // For a map linked to another, the view they share: the map opens there
+  // and follows each change. Every map reports its view when a move ends,
+  // and a linked map also reports each move the user makes.
+  camera?: MapCamera
 }>(), {
   unitSystem: 'us',
   isAllDayMode: true,
@@ -235,6 +243,33 @@ watch(() => props.fitBoundsKey, () => {
   }
 })
 
+// Skips a view the map already shows: linked maps report their moves to each
+// other, so each would otherwise echo the other's.
+watch(() => props.camera, (camera) => {
+  if (map && camera && !sameCamera(readCamera(map), camera)) {
+    map.jumpTo(cameraOptions(camera))
+  }
+})
+
+function readCamera (m: maplibre.Map): MapCamera {
+  const c = m.getCenter()
+  return { center: { lon: c.lng, lat: c.lat }, zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() }
+}
+
+function cameraOptions (camera: MapCamera): maplibre.JumpToOptions {
+  return { center: camera.center, zoom: camera.zoom, bearing: camera.bearing, pitch: camera.pitch }
+}
+
+// Equal within rounding error
+function sameCamera (a: MapCamera, b: MapCamera): boolean {
+  const eps = 1e-7
+  return Math.abs(a.center.lon - b.center.lon) < eps
+    && Math.abs(a.center.lat - b.center.lat) < eps
+    && Math.abs(a.zoom - b.zoom) < eps
+    && Math.abs(a.bearing - b.bearing) < eps
+    && Math.abs(a.pitch - b.pitch) < eps
+}
+
 //////////////////////
 // Map initialization
 onMounted(() => {
@@ -257,19 +292,32 @@ onBeforeUnmount(() => {
 })
 
 function initMap () {
-  if (map) {
+  if (map || !mapelem.value) {
     return
   }
+  // A linked map opens on the view it shares
+  const camera = props.camera
   const opts: maplibre.MapOptions = {
     interactive: true,
-    container: 'mapelem',
-    zoom: zoom.value,
-    center: center.value,
+    container: mapelem.value,
+    zoom: camera?.zoom ?? zoom.value,
+    center: camera?.center ?? center.value,
+    bearing: camera?.bearing,
+    pitch: camera?.pitch,
     style: basemapStyle(config.public.tlv2.protomapsApikey, `<a href="https://www.transit.land/terms">Transitland</a> | ${BASEMAP_ATTRIBUTION}`),
   }
   map = new maplibre.Map(opts)
   map.addControl(new maplibre.FullscreenControl())
   map.addControl(new maplibre.NavigationControl())
+  // A move from the user carries the DOM event, as mapMove notes
+  map.on('move', (e) => {
+    if (props.camera && e.originalEvent) {
+      emit('update:camera', readCamera(e.target))
+    }
+  })
+  map.on('moveend', (e) => {
+    emit('update:camera', readCamera(e.target))
+  })
 
   // Create choropleth tooltip element (must be in mounted context, not module scope)
   choroplethTooltip = document.createElement('div')
@@ -283,7 +331,7 @@ function initMap () {
   if (props.panelWidth) {
     applyPanelPadding(props.panelWidth)
   }
-  if (props.initialBounds) {
+  if (props.initialBounds && !camera) {
     const { sw, ne } = props.initialBounds
     map.fitBounds([[sw.lon, sw.lat], [ne.lon, ne.lat]], { duration: 0, padding: 100 })
   }
@@ -1296,8 +1344,9 @@ function mapMouseMove (e: maplibre.MapMouseEvent) {
     height: 700px;
   }
   .tall {
-    /* cal-build-banner publishes its height; 0px when it is not shown. */
-    height: calc(100vh - var(--cal-build-banner-height, 0px));
+    /* cal-build-banner and the comparison drawer publish their heights; 0px
+       when not shown. */
+    height: calc(100vh - var(--cal-build-banner-height, 0px) - var(--cal-compare-drawer-height, 0px));
   }
 
   /* MapLibre popup container styles (component styles are in map-popup.vue) */
