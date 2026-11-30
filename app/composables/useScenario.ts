@@ -2,7 +2,7 @@
 // config and filter the parameters describe, the run and refetches that load
 // the data, and what the map and reports draw from the filtered result.
 
-import { computed, shallowRef, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, shallowRef, type MaybeRefOrGetter } from 'vue'
 import { useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
 import type { FetchMode } from './useOpenStream'
@@ -46,8 +46,6 @@ import {
 interface UseScenarioDeps {
   scenarioParams: ScenarioParams
   fetchMode: MaybeRefOrGetter<FetchMode>
-  // The aggregation area selected on the map, which the choropleth highlights
-  selectedAggregationGeoid: Ref<string | null>
 }
 
 // A scenario: its query area, its run, and its results.
@@ -317,7 +315,6 @@ export function useScenario (deps: UseScenarioDeps) {
     choroplethAggregateData,
     censusGeographies: computed(() => scenarioFilterResult.value?.censusGeographies),
     choroplethGeoResult,
-    selectedAggregationGeoid: deps.selectedAggregationGeoid,
     showAggAreas,
     aggClipMode,
     choroplethElement,
@@ -484,6 +481,7 @@ export function useScenario (deps: UseScenarioDeps) {
     aggregateGeoCount,
     aggregateLayerLabel,
     aggregateRows,
+    choroplethAggregateData,
     stopBufferFeatures,
     choroplethClassification,
     choroplethFeatures,
