@@ -8,7 +8,7 @@ import {
 
 // FIPS-prefix-rollup-safe layers, coarse→fine: a finer geoid's FIPS digits start with
 // its parent's (block group nests in tract, tract in county, county in state), so
-// geoidFips prefix-matching rolls them up safely. Place/cbsa/csa/uac/fta-uac20-nonurban
+// geoidFips prefix-matching rolls them up safely. Place/cbsa/csa/uac20/rural
 // don't nest by FIPS and need server-side geometric containment (see #370).
 export const HIERARCHICAL_TIGER_LAYERS = new Set(['state', 'county', 'tract', 'bg'])
 
@@ -33,7 +33,6 @@ export interface CensusGeographyEntry {
 export function censusGeographyMapToEntries (
   m: Map<string, CensusGeographyData> | undefined,
   mode: AggClipMode,
-  nameFor?: (geoid: string) => string | undefined,
 ): CensusGeographyEntry[] {
   if (!m) {
     return []
@@ -42,7 +41,7 @@ export function censusGeographyMapToEntries (
   for (const [geoid, data] of m) {
     out.push({
       geoid,
-      name: nameFor?.(geoid) ?? data.name ?? undefined,
+      name: data.name ?? undefined,
       layer: data.layer,
       geometryArea: data.geometryArea,
       intersectionArea: censusApportionArea(data, mode),
