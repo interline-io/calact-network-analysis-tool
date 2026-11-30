@@ -1,7 +1,6 @@
 // Derives the GeoJSON feature collections for flex (demand-responsive) service
 // areas — both the map-display set (styled, respects the map toggles) and the
-// Reports-tab set (the areas satisfying the filters). All inputs are plain
-// data passed in by the container; no fetching or Apollo access happens here.
+// Reports-tab set (the areas satisfying the filters).
 
 import { computed, type Ref, type ComputedRef } from 'vue'
 import { useFlexAreaFormatting } from './useFlexAreaFormatting'

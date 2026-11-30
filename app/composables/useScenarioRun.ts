@@ -1,10 +1,8 @@
-// The main scenario run lifecycle: streams the 'scenario' run into
-// a ScenarioDataReceiver and derives the filtered result whenever the raw data
-// or filters change. Stream consumption and progress state live in
-// useScenarioStream; this owns the receiver (shared with the
-// buffer/cluster/aggregate refetch composables) and the data-graph wiring.
-// Receives the data and config refs from the container, which owns the
-// scenario data graph.
+// The main scenario run: streams the 'scenario' run into a ScenarioDataReceiver
+// and derives the filtered result whenever the data or filters change.
+//
+// Stream consumption and progress state live in useScenarioStream. This owns
+// the receiver, which the buffer, cluster and aggregate refetches share.
 
 import { shallowRef, ref, watch, markRaw, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 import { useScenarioStream, type UseScenarioStreamReturn } from './useScenarioStream'
@@ -21,8 +19,7 @@ import {
 } from '~~/src/scenario'
 
 interface UseScenarioRunDeps {
-  // Owned by the container (the central data graph); written here as the stream
-  // accumulates and as filters change.
+  // Written here as the stream accumulates and as filters change.
   scenarioData: Ref<ScenarioData | undefined>
   scenarioFilterResult: Ref<ScenarioFilterResult | undefined>
   // Read-only inputs to the request body and the result filter.

@@ -1,8 +1,5 @@
-// Census dataset layers + the geographies selected by the current geographyIds,
-// derived from `geographyLayerQuery`. Owned by tne.vue (the container): tne.vue
-// calls this and passes `censusGeographyLayerOptions` / `censusGeographiesSelected`
-// down to child components as plain props, per the "State ownership & data flow"
-// convention in CLAUDE.md (Apollo access stays in the container, not in leaves).
+// Census dataset layers and the geographies that geographyIds select, from
+// `geographyLayerQuery`.
 
 import { computed, type ComputedRef, type Ref } from 'vue'
 import { useQuery } from '@vue/apollo-composable'
