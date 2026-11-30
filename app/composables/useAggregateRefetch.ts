@@ -18,7 +18,7 @@ export interface UseAggregateRefetchDeps extends StreamingRefetchDeps {
   markedStopIds: Ref<number[]>
 }
 
-export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { refresh: () => void } {
+export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { refresh: () => void, reset: () => void } {
   // The scenario run fetches clipped outlines when the display already wants
   // them, so this only has to cover turning a clipped mode on afterwards.
   // Latched, so switching back to unclipped doesn't throw the outlines away
@@ -92,6 +92,11 @@ export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { refresh: 
     refresh: () => {
       clipToMarkedStops.value = true
       manualRefresh.value++
+    },
+    // Forgets the loaded run: both latches go back to how a fresh page sets them.
+    reset: () => {
+      geometryLatch.value = !!deps.scenarioConfig.value.includeIntersectionGeometry
+      clipToMarkedStops.value = false
     },
   }
 }

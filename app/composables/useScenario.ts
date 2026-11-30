@@ -100,11 +100,10 @@ export function useScenario (deps: UseScenarioDeps) {
     flexColorBy,
   } = deps.scenarioParams.filters
 
-  // Scenario data ref - the central scenario data graph, populated by fetchScenario.
-  // shallowRef + markRaw: scenario data is huge and updated only by whole-shell
-  // replacement (getCurrentData returns a fresh object per batch), so deep
-  // proxying would add tracking overhead on every stop/route/departure read
-  // without enabling anything.
+  // The loaded scenario data, replaced whole with each streamed batch.
+  //
+  // A shallowRef, since the data is huge: deep proxying would add tracking
+  // overhead to every stop, route and departure read without enabling anything.
   const scenarioData = shallowRef<ScenarioData>()
   const scenarioFilterResult = shallowRef<ScenarioFilterResult | undefined>(undefined)
 
@@ -152,7 +151,6 @@ export function useScenario (deps: UseScenarioDeps) {
     }
   })
 
-  // Computed properties for config and filter to avoid duplication
   const scenarioConfig = computed((): ScenarioConfig => ({
     geoDatasetName: geoDatasetName.value,
     tableDatasetName: SCENARIO_DEFAULTS.tableDatasetName,
@@ -172,7 +170,7 @@ export function useScenario (deps: UseScenarioDeps) {
     // The census panel splits every geography inside and outside the stop
     // buffers, so the run always asks for the outside clip.
     includeOutsideClip: true,
-    // Feed version picks from the Query-tab picker modal (URL-backed).
+    // Feed version picks from the Query-tab picker modal.
     feedVersionOverrides: fvidsForConfig.value.feedVersionOverrides,
     excludedFeeds: fvidsForConfig.value.excludedFeeds,
     stopBufferRadius: stopBufferRadius.value,
@@ -199,8 +197,7 @@ export function useScenario (deps: UseScenarioDeps) {
 
   const selectedDateRange = computed(() => getSelectedDateRange(scenarioConfig.value))
 
-  // Flex display features (map + Reports tab). Instantiated here because it
-  // depends on scenarioFilterResult; consumed by the map and report components.
+  // Flex display features for the map and the Reports tab.
   const { flexDisplayFeatures, flexFeaturesForReport } = useFlexDisplayFeatures({
     scenarioData,
     scenarioFilterResult,
@@ -214,8 +211,7 @@ export function useScenario (deps: UseScenarioDeps) {
     hideUnmarked,
   })
 
-  // Unique census geography IDs for the current aggregate layer across all marked stops.
-  // Shared base for both the filter summary count and the choropleth geometry fetch.
+  // Unique census geography IDs in the aggregate layer across marked stops.
   const aggregateGeoIds = computed((): number[] => {
     if (!scenarioFilterResult.value) { return [] }
     const ids = new Set<number>()
@@ -244,10 +240,9 @@ export function useScenario (deps: UseScenarioDeps) {
   // Choropleth aggregation overlay
   /////////////////
 
-  // Geographies the choropleth still needs a full outline for. In a clipped mode
-  // that's only the ones the census phase returned no clipped outline for — a
-  // geography the clip doesn't reach, or the window before those outlines have
-  // streamed in. Empty when the overlay is off.
+  // Geographies that still need a full outline for the choropleth: all of them
+  // when unclipped, and otherwise those the clip doesn't reach or whose clipped
+  // outline hasn't streamed in yet. Empty when the overlay is off.
   const choroplethGeoIds = computed((): number[] => {
     if (!showAggAreas.value) { return [] }
     const mode = aggClipMode.value
@@ -273,9 +268,8 @@ export function useScenario (deps: UseScenarioDeps) {
     })
   )
 
-  // Compute aggregate stats per geography
-  // The stop set the census clip is computed against, so buffer coverage tracks
-  // the filter rather than the whole query area.
+  // The marked stops. After a refresh, the census clip buffers only these, so
+  // coverage tracks the filter rather than the whole query area.
   const markedStopIds = computed((): number[] =>
     (scenarioFilterResult.value?.stops || []).filter(s => s.marked).map(s => s.id))
 
@@ -366,7 +360,7 @@ export function useScenario (deps: UseScenarioDeps) {
 
   // recompute census values when the Aggregate-by layer or the stop buffer radius
   // changes, and on demand from the Map Display refresh, reusing the same receiver.
-  const { refresh: refreshCensusClip } = useAggregateRefetch({ ...refetchDeps, markedStopIds })
+  const { refresh: refreshCensusClip, reset: resetCensusClip } = useAggregateRefetch({ ...refetchDeps, markedStopIds })
 
   /////////////////
   // Filter tags
@@ -450,10 +444,12 @@ export function useScenario (deps: UseScenarioDeps) {
     return tags
   })
 
-  // Drops the loaded data and its filtered result.
+  // Drops the loaded data and its filtered result, and resets the census clip
+  // for the next run.
   function clear () {
     scenarioData.value = undefined
     scenarioFilterResult.value = undefined
+    resetCensusClip()
   }
 
   return {
@@ -502,11 +498,12 @@ export function useScenario (deps: UseScenarioDeps) {
   }
 }
 
-// Tag for a min/max threshold pair; inactive "All" when neither is set. The
-// lower-bound operator is passed in because the two filters differ: routeMarked
-// rejects a route only below the bound, so frequency admits equality (≥), while
-// the stop-visits gate is strictly greater (>). Both bounds render both
-// operators rather than an "N unit" range, since an equal pair is an exact
+// Tag for a min/max threshold pair; inactive "All" when neither is set.
+//
+// The caller passes the lower-bound operator because the filters differ:
+// routeMarked rejects a route only below the bound, so frequency admits
+// equality (≥), while the stop-visits gate is strictly greater (>). An equal
+// pair still shows both operators rather than "N unit", since it is an exact
 // match under ≥ but matches nothing under >.
 function rangeTag (label: string, min: number | undefined, max: number | undefined, unit: string, minOp: '≥' | '>'): FilterTag {
   if (min != null && max != null) {

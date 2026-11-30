@@ -375,9 +375,6 @@ const {
 // Whether runs fetch through the BFF or straight from the browser.
 const fetchMode = useFetchMode()
 
-// The aggregation area selected on the map, which the census panel describes.
-const selectedAggregationGeoid = ref<string | null>(null)
-
 // The scenario the parameters describe: its query area, its run, and what the
 // map and reports draw from its results.
 const {
@@ -436,6 +433,7 @@ function clearScenario () {
   resetCrossref()
   querySubmitted.value = false
   closeTripPanel()
+  selectedAggregationGeoid.value = null
   showTripTable.value = false
   // Shared with the trip table, so this forgets both views' details.
   clearTripPanelDetails()
@@ -482,7 +480,7 @@ router.beforeEach((to, from) => {
 })
 
 /////////////////
-// Loading and error handling
+// Query and filter panels
 /////////////////
 
 // Track whether a query has been submitted — stops map extent from updating bbox
@@ -530,8 +528,14 @@ const agencyFilterItems = computed((): AgencyFilterItem[] => {
   return Array.from(agencyMap.values()).sort((a, b) => a.name.localeCompare(b.name))
 })
 
+/////////////////
+// Census panel
+/////////////////
+
 const acsDatasetLabel = computed(() => formatAcsDatasetLabel(SCENARIO_DEFAULTS.tableDatasetName))
 
+// The aggregation area selected on the map, which the census panel describes.
+const selectedAggregationGeoid = ref<string | null>(null)
 function onSelectAggregation (row: Record<string, any>) {
   const geoid = row?.geoid
   selectedAggregationGeoid.value = typeof geoid === 'string' ? geoid : null
@@ -804,7 +808,7 @@ watch([geographyFitPending, selectedGeographiesLoaded], ([pending, loaded]) => {
 })
 
 ////////////////////////////
-// Scenario
+// Result views
 ////////////////////////////
 
 const showCensusDetails = ref(false)
