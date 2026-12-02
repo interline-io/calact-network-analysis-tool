@@ -67,6 +67,8 @@ export interface StreamingRefetchOptions {
   // Clear the stale slice when a recompute fails, so a failed run doesn't strand
   // the previous (now mismatched) results.
   clearOnError?: boolean
+  // Run without the loading modal, which opens only to report a failure
+  quiet?: boolean
 }
 
 // Without debounce a slider drag fires one request per step.
@@ -132,15 +134,17 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       deps.error.value = undefined
       deps.requestErrors.value = []
     }
-    deps.showLoadingModal.value = true
-    deps.loadingProgress.value = {
-      currentStage: 'ready',
-      currentStageMessage: opts.loadingMessage,
+    if (!opts.quiet) {
+      deps.showLoadingModal.value = true
+      deps.loadingProgress.value = {
+        currentStage: 'ready',
+        currentStageMessage: opts.loadingMessage,
+      }
+      // Cleared now rather than when the endpoint's plan announcement arrives,
+      // so the bar doesn't show the previous run's fractions in the meantime.
+      deps.phasePlan.value = undefined
+      deps.phaseFractions.value = {}
     }
-    // Cleared now rather than when the endpoint's plan announcement arrives,
-    // so the bar doesn't show the previous run's fractions in the meantime.
-    deps.phasePlan.value = undefined
-    deps.phaseFractions.value = {}
 
     const errorBefore = deps.error.value
     try {
@@ -178,11 +182,15 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       // Only the last refetch standing tears down the shared loading state, and
       // the modal closes only when nothing failed: a failure report, fatal or
       // per-request, has to stay on screen.
+      const failed = !!deps.error.value || deps.requestErrors.value.length > 0
       if (deps.refetchInFlight.value === 0) {
         deps.loadingProgress.value = undefined
-        if (!deps.error.value && deps.requestErrors.value.length === 0) {
+        if (!failed) {
           deps.showLoadingModal.value = false
         }
+      }
+      if (opts.quiet && failed) {
+        deps.showLoadingModal.value = true
       }
     }
   }
