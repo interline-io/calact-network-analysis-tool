@@ -154,7 +154,7 @@
           />
         </div>
 
-        <!-- The map and its legend; while comparing, the linked query's map
+        <!-- The map and its legend; while comparing, the other query's map
              beside the current one, moving in step -->
         <div class="cal-map-panes">
           <div class="cal-map-pane">
