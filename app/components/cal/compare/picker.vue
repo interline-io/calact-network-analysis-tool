@@ -92,6 +92,10 @@ function linkQuery (text: string): { query: Record<string, string> } | { error: 
   } catch {
     return { error: 'That isn\'t a link. Copy the address of a Transit Network Explorer tab.' }
   }
+  // Any host, so a link from another deployment works too
+  if (url.pathname.replace(/\/+$/, '') !== '/tne') {
+    return { error: 'That link goes to another page. Copy the address of a Transit Network Explorer tab.' }
+  }
   const params: Record<string, string | string[]> = {}
   for (const key of new Set(url.searchParams.keys())) {
     const values = url.searchParams.getAll(key)

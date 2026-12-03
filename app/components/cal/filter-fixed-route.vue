@@ -229,27 +229,12 @@
       </div>
     </cat-field>
 
-    <cat-fieldset label="Color by">
-      <ul>
-        <li
-          v-for="dataDisplayModeOption of dataDisplayModes"
-          :key="dataDisplayModeOption"
-        >
-          <cat-radio
-            v-model="dataDisplayMode"
-            :native-value="dataDisplayModeOption"
-          >
-            {{ dataDisplayModeOption }}
-          </cat-radio>
-        </li>
-      </ul>
-    </cat-fieldset>
+    <cal-color-by-field :scenario-params="props.scenarioParams" />
   </aside>
 </template>
 
 <script setup lang="ts">
 import {
-  dataDisplayModes,
   HIERARCHICAL_TIGER_LAYERS,
   ROUTE_FREQUENCY_DEFAULT_MINUTES,
   STOP_CLUSTER_DEFAULT_DISTANCE,
@@ -265,7 +250,6 @@ const props = defineProps<{
   censusGeographyLayerOptions?: { label: string, value: string }[]
 }>()
 
-const { dataDisplayMode } = props.scenarioParams.display
 const {
   stopBufferRadius,
   stopBufferLayer,

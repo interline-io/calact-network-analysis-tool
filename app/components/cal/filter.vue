@@ -65,7 +65,7 @@
           </p>
           <cat-dropdown position="top-right" @select="onQueryMenu">
             <template #trigger="{ triggerAttrs }">
-              <cat-button icon-left="dots-vertical" v-bind="{ ...triggerAttrs, ariaLabel: 'Query options' }" />
+              <cat-button icon="dots-vertical" v-bind="{ ...triggerAttrs, ariaLabel: 'Query options' }" />
             </template>
             <cat-dropdown-item value="change">
               Change date or region

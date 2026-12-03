@@ -41,6 +41,9 @@ export interface UseScenarioStreamReturn {
   // The modal/toast lifecycle around `fetch`, which returns false when it
   // declined to run (failed validation) — the modal then closes with no toast.
   runQuery: (fetch: () => Promise<boolean>, successToast: string) => Promise<void>
+  // Abandons the current run: aborts its stream, drops its modal and toast,
+  // and clears the state the modal shows.
+  cancel: () => void
 }
 
 export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseScenarioStreamReturn {
@@ -85,6 +88,16 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
   // fetching until the run finishes.
   let abort: AbortController | undefined
 
+  // Clears the state a run leaves behind
+  const resetState = (): void => {
+    loadingProgress.value = undefined
+    error.value = undefined
+    requestErrors.value = []
+    stopDepartureCount.value = 0
+    phasePlan.value = undefined
+    phaseFractions.value = {}
+  }
+
   const run = async (receiver: ScenarioDataReceiver, endpoint: StreamEndpoint, body: unknown): Promise<void> => {
     abort?.abort()
     const controller = new AbortController()
@@ -92,12 +105,7 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
 
     // Clear state left by a prior run so a fresh run starts clean — a stale
     // error would keep the success path (gated on !error) suppressed.
-    loadingProgress.value = undefined
-    error.value = undefined
-    requestErrors.value = []
-    stopDepartureCount.value = 0
-    phasePlan.value = undefined
-    phaseFractions.value = {}
+    resetState()
 
     let stream: ReadableStream<Uint8Array>
     try {
@@ -159,6 +167,16 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     loadingProgress.value = undefined
   }
 
+  const cancel = (): void => {
+    abort?.abort()
+    abort = undefined
+    // A runQuery still awaiting its run is no longer the latest, so it leaves
+    // the modal and toasts alone.
+    queryToken++
+    showLoadingModal.value = false
+    resetState()
+  }
+
   return {
     loadingProgress,
     error,
@@ -170,5 +188,6 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     foldProgress,
     run,
     runQuery,
+    cancel,
   }
 }
