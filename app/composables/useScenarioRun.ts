@@ -33,7 +33,7 @@ interface UseScenarioRunDeps {
 // The stream state passes through under its own names; renames happen at the
 // consumer's destructure, as the WSDOT components already do.
 export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
-  'loadingProgress' | 'showLoadingModal' | 'error' | 'requestErrors'
+  'loadingProgress' | 'showLoadingModal' | 'error' | 'requestErrors' | 'failed'
   | 'phasePlan' | 'phaseFractions' | 'stopDepartureCount'> {
   // Live accumulator, shared with the refetch composables so incremental
   // recomputes land in the same data. Reassigned on each fetch.
@@ -118,6 +118,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
     showLoadingModal: stream.showLoadingModal,
     error: stream.error,
     requestErrors: stream.requestErrors,
+    failed: stream.failed,
     phasePlan: stream.phasePlan,
     phaseFractions: stream.phaseFractions,
     refetchInFlight,

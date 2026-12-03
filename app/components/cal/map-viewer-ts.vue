@@ -247,17 +247,13 @@ watch(() => props.fitBoundsKey, () => {
 // other, so each would otherwise echo the other's.
 watch(() => props.camera, (camera) => {
   if (map && camera && !sameCamera(readCamera(map), camera)) {
-    map.jumpTo(cameraOptions(camera))
+    map.jumpTo(camera)
   }
 })
 
 function readCamera (m: maplibre.Map): MapCamera {
   const c = m.getCenter()
   return { center: { lon: c.lng, lat: c.lat }, zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() }
-}
-
-function cameraOptions (camera: MapCamera): maplibre.JumpToOptions {
-  return { center: camera.center, zoom: camera.zoom, bearing: camera.bearing, pitch: camera.pitch }
 }
 
 // Equal within rounding error
@@ -300,10 +296,9 @@ function initMap () {
   const opts: maplibre.MapOptions = {
     interactive: true,
     container: mapelem.value,
-    zoom: camera?.zoom ?? zoom.value,
-    center: camera?.center ?? center.value,
-    bearing: camera?.bearing,
-    pitch: camera?.pitch,
+    zoom: zoom.value,
+    center: center.value,
+    ...camera,
     style: basemapStyle(config.public.tlv2.protomapsApikey, `<a href="https://www.transit.land/terms">Transitland</a> | ${BASEMAP_ATTRIBUTION}`),
   }
   map = new maplibre.Map(opts)
@@ -315,8 +310,13 @@ function initMap () {
       emit('update:camera', readCamera(e.target))
     }
   })
+  // A linked map that moved to the shared view, as a follower does, has
+  // nothing new to report
   map.on('moveend', (e) => {
-    emit('update:camera', readCamera(e.target))
+    const view = readCamera(e.target)
+    if (!props.camera || !sameCamera(view, props.camera)) {
+      emit('update:camera', view)
+    }
   })
 
   // Create choropleth tooltip element (must be in mounted context, not module scope)

@@ -20,8 +20,7 @@
 import { layerNeedsNoRadius } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
-// The census layer the aggregation overlay uses. With a stop radius set, the
-// stop buffers roll up only through layers that nest by FIPS code.
+// The census layer the aggregation overlay uses
 const props = defineProps<{
   scenarioParams: ScenarioParams
   censusGeographyLayerOptions?: { label: string, value: string }[]

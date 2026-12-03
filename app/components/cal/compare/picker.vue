@@ -1,9 +1,5 @@
 <template>
-  <cat-modal
-    :model-value="open"
-    title="Compare with another query"
-    @update:model-value="emit('update:open', $event)"
-  >
+  <cat-modal v-model="open" title="Compare with another query">
     <form @submit.prevent="compareLink">
       <cat-field label="Link to another query">
         <cat-input
@@ -18,7 +14,7 @@
       <p v-if="linkError" class="help is-danger" role="alert">
         {{ linkError }}
       </p>
-      <cat-button class="mt-2" variant="primary" :disabled="!link.trim()" @click="compareLink">
+      <cat-button class="mt-2" variant="primary" type="submit" :disabled="!link.trim()">
         Compare
       </cat-button>
     </form>
@@ -27,17 +23,17 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import type { LocationQuery } from 'vue-router'
+import { useRouter } from '#imports'
 
 // Picks a query from a pasted link, to load beside the current one.
-defineProps<{
-  open: boolean
-}>()
+const open = defineModel<boolean>('open', { required: true })
 
 const emit = defineEmits<{
-  'update:open': [open: boolean]
-  'load': [query: Record<string, string | string[]>]
+  load: [query: LocationQuery]
 }>()
 
+const router = useRouter()
 const link = ref('')
 const linkError = ref('')
 
@@ -52,25 +48,21 @@ function compareLink () {
 }
 
 // The query in a pasted link, or why it has none
-function linkQuery (text: string): { query: Record<string, string | string[]> } | { error: string } {
+function linkQuery (text: string): { query: LocationQuery } | { error: string } {
   let url: URL
   try {
     url = new URL(text.trim())
   } catch {
     return { error: 'That isn\'t a link. Copy the address of a Transit Network Explorer tab.' }
   }
-  // Any host, so a link from another deployment works too
-  if (url.pathname.replace(/\/+$/, '') !== '/tne') {
+  // Matched on path alone, so a link from another deployment works too
+  const route = router.resolve(url.pathname + url.search)
+  if (route.name !== 'tne') {
     return { error: 'That link goes to another page. Copy the address of a Transit Network Explorer tab.' }
   }
-  const query: Record<string, string | string[]> = {}
-  for (const key of new Set(url.searchParams.keys())) {
-    const values = url.searchParams.getAll(key)
-    query[key] = values.length === 1 ? values[0]! : values
-  }
-  if (Object.keys(query).length === 0) {
+  if (Object.keys(route.query).length === 0) {
     return { error: 'That link carries no query. Run a query in the other tab first, then copy its address.' }
   }
-  return { query }
+  return { query: route.query }
 }
 </script>

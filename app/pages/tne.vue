@@ -239,7 +239,7 @@
               :choropleth-classification="comparison.choroplethClassification"
               :flex-display-features="comparison.flexDisplayFeatures"
               :loading-stage="comparison.loadingProgress?.currentStage"
-              :sidebar-panel-open="!!comparisonPanelData?.row"
+              :sidebar-panel-open="comparisonPanelOpen"
               :selected-geoid="selectedAggregationGeoid"
               @select-aggregation="onSelectAggregation"
             >
@@ -260,7 +260,7 @@
               </template>
             </cal-map>
             <div class="cal-map-pane-label">
-              {{ comparisonName }}
+              Linked query
             </div>
           </div>
         </div>
@@ -298,7 +298,7 @@
         </template>
         <template v-if="comparison.showLoadingModal">
           <p>
-            <strong>{{ comparisonName }}</strong>
+            <strong>Linked query</strong>
           </p>
           <cal-scenario-loading
             :progress="comparison.loadingProgress"
@@ -314,7 +314,7 @@
 
       <cal-compare-picker
         v-model:open="showComparisonPicker"
-        @load="compareQuery('Linked query', $event)"
+        @load="compareQuery"
       />
 
       <!-- Every trip behind the trip panel, or behind a Reports row, at full
@@ -383,7 +383,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { useLazyQuery } from '@vue/apollo-composable'
 import { useBufferDetails } from '~/composables/useBufferDetails'
@@ -394,7 +394,7 @@ import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
 import { useFetchMode } from '~/composables/useFetchMode'
 import { useUrlQuery } from '~/composables/useUrlQuery'
-import { PendingQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
+import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
 import { createScenarioParams } from '~/composables/scenarioParams'
 import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
 import { useScenario } from '~/composables/useScenario'
@@ -496,6 +496,7 @@ const {
   showLoadingModal,
   error,
   requestErrors,
+  failed: scenarioFailed,
   phasePlan: scenarioPhasePlan,
   phaseFractions: scenarioPhaseFractions,
   stopDepartureCount,
@@ -509,10 +510,7 @@ const {
 // Another query, loaded beside the URL's to compare. Its parameters are held
 // in memory, and it shares the URL's display settings, so both maps display
 // alike. Its scenario sits idle until a comparison loads.
-const comparisonStore = ref<LocationQuery>({})
-const comparisonQuery = new PendingQuery(() => comparisonStore.value, async (q) => {
-  comparisonStore.value = q as LocationQuery
-})
+const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
 const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, SCENARIO_DISPLAY_KEYS))
 const {
   stopBufferRadius: comparisonStopBufferRadius,
@@ -1265,9 +1263,8 @@ watch(() => [scenarioData.value, scenarioData.value?.stops.length, scenarioData.
 // Comparison
 //////////////////////
 
-// The query on the right-hand map, while comparing
-const comparisonName = ref<string>()
-const comparing = computed(() => comparisonName.value !== undefined)
+// Whether a linked query shows on the right-hand map
+const comparing = ref(false)
 const showComparisonPicker = ref(false)
 
 // The view both maps share while comparing: the current map's last view
@@ -1275,34 +1272,25 @@ const showComparisonPicker = ref(false)
 const linkedCamera = shallowRef<MapCamera>()
 
 // Loads a query beside the URL's, and runs the comparison
-async function compareQuery (name: string, query: Record<string, string | string[]>) {
+async function compareQuery (query: LocationQuery) {
   showComparisonPicker.value = false
-  comparison.clear()
   comparisonStore.value = query
-  comparisonName.value = name
+  comparing.value = true
   activeTab.value = { tab: 'map', sub: '' }
-  // The refetches watch the new inputs, and with no run streaming and no data
-  // loaded they ignore the change. Started in the same tick, the run would
-  // make them defer it and fetch everything again once the run ends.
-  await nextTick()
-  await comparison.runQuery(`Loaded "${name}" to compare`)
+  await comparison.runQuery('Loaded the linked query to compare')
 }
 
 function exitComparison () {
   comparison.clear()
   comparisonQuery.discard()
   comparisonStore.value = {}
-  comparisonName.value = undefined
+  comparing.value = false
 }
-
-// Whether each scenario's run or refetches reported a failure
-const scenarioFailed = computed(() => !!error.value || requestErrors.value.length > 0)
-const comparisonFailed = computed(() => !!comparison.error || comparison.requestErrors.length > 0)
 
 // Closable once a scenario reports a failure, which stays on screen
 const loadingModalClosable = computed(() =>
   (showLoadingModal.value && scenarioFailed.value)
-  || (comparison.showLoadingModal && comparisonFailed.value))
+  || (comparison.showLoadingModal && comparison.failed))
 
 // Closes the failure reports. A scenario still loading stays on screen, so a
 // failure it reports later is seen.
@@ -1310,7 +1298,7 @@ function closeLoadingModal () {
   if (scenarioFailed.value) {
     showLoadingModal.value = false
   }
-  if (comparisonFailed.value) {
+  if (comparison.failed) {
     comparison.showLoadingModal = false
   }
 }
@@ -1462,10 +1450,10 @@ function itemHelper (p: string): string {
   }
 }
 
-// Which query each map of a comparison shows
-.cal-map-pane-label {
+// Labels over a map pane's corner
+.cal-map-pane-label,
+.cal-acs-vintage {
   position: absolute;
-  top: 12px;
   left: 12px;
   z-index: 9;
   padding: 4px 10px;
@@ -1475,18 +1463,15 @@ function itemHelper (p: string): string {
   pointer-events: none;
 }
 
+// Which query each map of a comparison shows
+.cal-map-pane-label {
+  top: 12px;
+}
+
 .cal-acs-vintage {
-  position: absolute;
   bottom: 12px;
-  left: 12px;
-  z-index: 9;
-  padding: 4px 10px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--bulma-border);
-  border-radius: 4px;
   font-size: 12px;
   color: var(--bulma-text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  pointer-events: none;
 }
 </style>

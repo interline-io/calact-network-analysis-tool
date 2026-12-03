@@ -22,10 +22,14 @@ describe('createScenarioDisplay', () => {
       getArrayParam: () => undefined,
       setArrayParam: () => {},
     })
+    // Each setting falls back to a default, and reading it records its keys.
     // The read-only isAllDayMode derives from the time filters, which each
     // query keeps for itself.
-    const settings = Object.values(display).filter(setting => !isReadonly(setting))
-    expect(settings.map(setting => setting.value)).not.toHaveLength(0)
+    for (const setting of Object.values(display)) {
+      if (!isReadonly(setting)) {
+        expect(setting.value).toBeDefined()
+      }
+    }
     expect(read.size).toBeGreaterThan(0)
     const shared: readonly string[] = SCENARIO_DISPLAY_KEYS
     expect([...read].filter(key => !shared.includes(key))).toEqual([])
