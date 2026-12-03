@@ -49,3 +49,24 @@ export function censusGeographyStateName (geo: {
   }
   return `${name}, ${state}`
 }
+
+// What a query's area is, in a few words, as the Filters summary and saved
+// queries describe it: an uploaded or saved boundary's name, the selected
+// administrative boundaries, or the kind of box
+export function queryAreaLabel (area: {
+  geomSource: string
+  // The name of an uploaded or saved query area
+  queryAreaName?: string
+  censusGeographies?: Parameters<typeof censusGeographyStateName>[0][]
+}): string {
+  if (area.geomSource === 'custom' && area.queryAreaName) {
+    return area.queryAreaName
+  }
+  if (area.geomSource === 'adminBoundary' && area.censusGeographies?.length) {
+    return area.censusGeographies.map(censusGeographyStateName).join('; ')
+  }
+  if (area.geomSource === 'mapExtent') {
+    return 'Selected map extent'
+  }
+  return 'Selected bounding box'
+}

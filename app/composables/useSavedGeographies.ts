@@ -4,66 +4,27 @@
 // page without each fetching it again.
 
 import {
-  SAVED_GEOGRAPHY_ROLES,
-  sortSavedGeographies,
+  sortSavedAssets,
   withFavorite,
   type SavedGeography,
   type SavedGeographyCreate,
-  type SavedGeographyPermission,
   type SavedGeographyWithContent,
 } from '~~/src/core'
-import type { IwaMe } from '~~/server/api/iwa/me.get'
-
-export type SavedGeographyAccess = Record<SavedGeographyPermission, boolean>
-
-const NO_ACCESS: SavedGeographyAccess = { list: false, save: false, update: false, delete: false, download: false }
-
-// A failed request to the server's IWA routes, as a message: the server's
-// statusMessage, which carries IWA's own explanation. Over HTTP/2 a response has no status text, so $fetch's own
-// statusMessage is empty.
-export function iwaErrorMessage (e: unknown): string {
-  const err = e as { statusCode?: number, statusMessage?: string, data?: { statusMessage?: string, message?: string } }
-  return err.data?.statusMessage || err.data?.message || err.statusMessage || String(e)
-}
+import { iwaErrorMessage, useUserAssetAccess } from './useUserAssetAccess'
 
 export function useSavedGeographies () {
-  const access = useState<SavedGeographyAccess | null>('cal-saved-geography-access', () => null)
-  // Why access couldn't be checked, as opposed to the plan not allowing it
-  const accessError = useState<string>('cal-saved-geography-access-error', () => '')
+  // Shared with saved queries, which the same roles allow
+  const { access, accessError, loadAccess } = useUserAssetAccess()
   const geographies = useState<SavedGeography[] | null>('cal-saved-geographies', () => null)
   const loading = useState<boolean>('cal-saved-geographies-loading', () => false)
   const error = useState<string>('cal-saved-geographies-error', () => '')
-
-  // What the user's plan allows, from their IWA roles. Without an Interline
-  // account (or signed out, as in local development) it allows nothing.
-  // Checked once per session, except that a check that failed is tried again.
-  async function loadAccess (): Promise<SavedGeographyAccess> {
-    if (access.value && !accessError.value) {
-      return access.value
-    }
-    try {
-      const me = await $fetch<IwaMe>('/api/iwa/me')
-      const roles = new Set(Object.values(me.roles || {}).flat())
-      const allowed = { ...NO_ACCESS }
-      for (const [permission, role] of Object.entries(SAVED_GEOGRAPHY_ROLES)) {
-        allowed[permission as SavedGeographyPermission] = roles.has(role)
-      }
-      access.value = allowed
-      accessError.value = ''
-    } catch (e) {
-      accessError.value = iwaErrorMessage(e)
-      console.warn('[saved-geographies] No Interline account access:', accessError.value)
-      access.value = { ...NO_ACCESS }
-    }
-    return access.value
-  }
 
   async function refresh () {
     loading.value = true
     error.value = ''
     try {
       const resp = await $fetch<{ geographies: SavedGeography[] }>('/api/iwa/geographies')
-      geographies.value = sortSavedGeographies(resp.geographies)
+      geographies.value = sortSavedAssets(resp.geographies)
     } catch (e) {
       error.value = iwaErrorMessage(e)
     } finally {
@@ -81,7 +42,7 @@ export function useSavedGeographies () {
 
   function replace (saved: SavedGeography) {
     const others = (geographies.value || []).filter(g => g.id !== saved.id)
-    geographies.value = sortSavedGeographies([...others, saved])
+    geographies.value = sortSavedAssets([...others, saved])
   }
 
   async function create (body: SavedGeographyCreate): Promise<SavedGeography> {

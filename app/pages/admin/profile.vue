@@ -40,7 +40,7 @@
           <li class="is-flex mb-3">
             <cat-icon :icon="savedBoundaryStatus.icon" :variant="savedBoundaryStatus.variant" class="mr-2" />
             <div>
-              <strong>Saved boundaries</strong>
+              <strong>Saved boundaries and queries</strong>
               <p class="help">
                 {{ savedBoundaryStatus.text }}
               </p>
@@ -67,6 +67,18 @@
         </section>
       </div>
 
+      <div id="saved-queries">
+        <section v-if="savedGeographyAccess?.list" class="mb-5">
+          <h2 class="title is-4">
+            Saved queries
+          </h2>
+          <p class="mb-2">
+            Queries you've saved from the Filter tab, to load again or to compare with another query. Starred ones are listed first when you choose a saved query.
+          </p>
+          <cal-saved-query-manager />
+        </section>
+      </div>
+
       <!-- For troubleshooting: what the sign-in carries, and whether Interline
            accepts it. Shown only with the sidebar's debug toggle on. -->
       <cat-card v-if="debugMenu" label="Advanced" expandable class="mb-5">
@@ -86,7 +98,7 @@
           Interline account
         </h3>
         <p class="mb-2">
-          Checks that Interline accepts this app's sign-in, which saved boundaries rely on.
+          Checks that Interline accepts this app's sign-in, which saved boundaries and queries rely on.
         </p>
         <cat-button :loading="iwaLoading" class="mb-3" @click="checkIwa">
           Check Interline account
@@ -111,20 +123,22 @@
 
 <script setup lang="ts">
 import type { IwaMe } from '~~/server/api/iwa/me.get'
-import { capitalize, SAVED_GEOGRAPHY_ACTIONS, type SavedGeographyPermission } from '~~/src/core'
+import { capitalize, USER_ASSET_ACTIONS, type UserAssetPermission } from '~~/src/core'
 import CalSavedGeographyManager from '~/components/cal/saved-geography-manager.vue'
+import CalSavedQueryManager from '~/components/cal/saved-query/manager.vue'
 import { useInterlineAccountUrl } from '~/composables/useInterlineAccount'
-import { iwaErrorMessage, useSavedGeographies } from '~/composables/useSavedGeographies'
+import { iwaErrorMessage, useUserAssetAccess } from '~/composables/useUserAssetAccess'
 
 const user = useUser()
 const debugMenu = useDebugMenu()
 const accountUrl = useInterlineAccountUrl()
 
-const { access: savedGeographyAccess, accessError: savedGeographyAccessError, loadAccess } = useSavedGeographies()
+// Saved boundaries and saved queries take the same roles
+const { access: savedGeographyAccess, accessError: savedGeographyAccessError, loadAccess } = useUserAssetAccess()
 onMounted(() => { void loadAccess() })
 
-// What the user's plan lets them do with saved boundaries ("View, save and
-// rename boundaries..."), or why it isn't known
+// What the user's plan lets them do with saved boundaries and queries ("View,
+// save and rename boundaries and queries..."), or why it isn't known
 const savedBoundaryStatus = computed((): { icon: string, variant?: 'success', text: string } => {
   const a = savedGeographyAccess.value
   if (!a) {
@@ -136,11 +150,11 @@ const savedBoundaryStatus = computed((): { icon: string, variant?: 'success', te
   if (!a.list) {
     return { icon: 'minus-circle-outline', text: 'Not included with your account. To add it, contact the project managers.' }
   }
-  const verbs = (Object.keys(SAVED_GEOGRAPHY_ACTIONS) as SavedGeographyPermission[])
+  const verbs = (Object.keys(USER_ASSET_ACTIONS) as UserAssetPermission[])
     .filter(p => a[p])
-    .map(p => SAVED_GEOGRAPHY_ACTIONS[p])
+    .map(p => USER_ASSET_ACTIONS[p])
   const phrase = new Intl.ListFormat('en', { type: 'conjunction' }).format(verbs)
-  return { icon: 'check-circle', variant: 'success', text: `${capitalize(phrase)} boundaries in your Interline account.` }
+  return { icon: 'check-circle', variant: 'success', text: `${capitalize(phrase)} boundaries and queries in your Interline account.` }
 })
 
 function logout () {

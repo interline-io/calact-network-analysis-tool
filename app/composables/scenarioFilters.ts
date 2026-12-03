@@ -9,6 +9,29 @@ import {
 import { FARE_CATEGORIES, type FareCategory } from '~~/src/tl'
 import type { QuerySource } from './pendingQuery'
 
+// The query keys that hold the filters
+export const SCENARIO_FILTER_KEYS = [
+  'startTime',
+  'endTime',
+  'selectedWeekdayMode',
+  'selectedRouteTypes',
+  'selectedAgencies',
+  'selectedWeekdays',
+  'frequencyUnder',
+  'frequencyOver',
+  'stopVisitsUnder',
+  'stopVisitsOver',
+  'fareCategories',
+  'fareMax',
+  'fareMin',
+  'flexServicesEnabled',
+  'flexAdvanceNotice',
+  'flexAreaTypesSelected',
+  'flexRiderEligibility',
+  'flexColorBy',
+  'clusterMaxTransferMinutes',
+] as const
+
 export interface ScenarioFilters {
   startTime: WritableComputedRef<Date | undefined>
   endTime: WritableComputedRef<Date | undefined>

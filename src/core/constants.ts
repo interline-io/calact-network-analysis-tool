@@ -122,9 +122,10 @@ export const UPLOAD_COORDINATE_PRECISION = 5
 export const UPLOAD_SIMPLIFY_MIN_WEIGHT = 1e-7
 // Larger files aren't read at all.
 export const UPLOAD_MAX_FILE_BYTES = 50 * 1024 * 1024
-// The largest geography that can be saved: Interline stores saved geographies
-// as documents of at most 2 MB, less room for the rest of the document.
-export const SAVED_GEOGRAPHY_MAX_BYTES = 1.9 * 1024 * 1024
+// The largest content a saved geography or query can have: Interline stores
+// user assets as documents of at most 2 MB, less room for the rest of the
+// document.
+export const USER_ASSET_MAX_BYTES = 1.9 * 1024 * 1024
 
 export const routeColorModes = [
   'Mode',
@@ -319,7 +320,9 @@ export const CHOROPLETH_INSUFFICIENT_COLOR = '#e0e0e0'
 // Side-panel layout sizes (px). Shared between tne.vue and the panel
 // components so widths and the map's left padding stay in sync.
 export const PANEL_PADDING = 20
-export const QUERY_PANEL_WIDTH = 620
+// Wide enough for the Transit Network Explorer title on one line beside a
+// scrollbar's gutter
+export const QUERY_PANEL_WIDTH = 640
 export const FILTER_MAIN_WIDTH = 300
 export const FILTER_SUB_WIDTH = 400
 export const FILTER_COLLAPSED_WIDTH = FILTER_MAIN_WIDTH + PANEL_PADDING
