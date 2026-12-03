@@ -151,7 +151,7 @@
           />
         </div>
 
-        <!-- The map and its legend; while comparing, the saved query's map
+        <!-- The map and its legend; while comparing, the linked query's map
              beside the current one, moving in step -->
         <div class="cal-map-panes">
           <div class="cal-map-pane">
@@ -269,6 +269,7 @@
           v-if="comparing"
           :scenario-params="scenarioParams"
           :census-geography-layer-options="censusGeographyLayerOptions"
+          :comparison-stop-buffer-radius="comparisonStopBufferRadius"
           @exit="exitComparison"
         />
       </div>
@@ -382,7 +383,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { useLazyQuery } from '@vue/apollo-composable'
 import { useBufferDetails } from '~/composables/useBufferDetails'
@@ -1276,9 +1277,14 @@ const linkedCamera = shallowRef<MapCamera>()
 // Loads a query beside the URL's, and runs the comparison
 async function compareQuery (name: string, query: Record<string, string | string[]>) {
   showComparisonPicker.value = false
+  comparison.clear()
   comparisonStore.value = query
   comparisonName.value = name
   activeTab.value = { tab: 'map', sub: '' }
+  // The refetches watch the new inputs, and with no run streaming and no data
+  // loaded they ignore the change. Started in the same tick, the run would
+  // make them defer it and fetch everything again once the run ends.
+  await nextTick()
   await comparison.runQuery(`Loaded "${name}" to compare`)
 }
 
@@ -1289,14 +1295,24 @@ function exitComparison () {
   comparisonName.value = undefined
 }
 
-// Closable once a scenario's run reports a failure, which stays on screen
-const loadingModalClosable = computed(() =>
-  (showLoadingModal.value && (!!error.value || requestErrors.value.length > 0))
-  || (comparison.showLoadingModal && (!!comparison.error || comparison.requestErrors.length > 0)))
+// Whether each scenario's run or refetches reported a failure
+const scenarioFailed = computed(() => !!error.value || requestErrors.value.length > 0)
+const comparisonFailed = computed(() => !!comparison.error || comparison.requestErrors.length > 0)
 
+// Closable once a scenario reports a failure, which stays on screen
+const loadingModalClosable = computed(() =>
+  (showLoadingModal.value && scenarioFailed.value)
+  || (comparison.showLoadingModal && comparisonFailed.value))
+
+// Closes the failure reports. A scenario still loading stays on screen, so a
+// failure it reports later is seen.
 function closeLoadingModal () {
-  showLoadingModal.value = false
-  comparison.showLoadingModal = false
+  if (scenarioFailed.value) {
+    showLoadingModal.value = false
+  }
+  if (comparisonFailed.value) {
+    comparison.showLoadingModal = false
+  }
 }
 
 //////////////////////
@@ -1351,9 +1367,9 @@ async function resetFilters () {
   })
 }
 
-// Left-rail navigation. Filter/Map/Report require a loaded scenario; Query and
-// Analysis are always available. The disabled styling/labels derive from
-// railItemBlock so the buttons render from one template.
+// Left-rail navigation. Filter, Map and Report require a loaded scenario, and
+// a comparison leaves only Map available. The disabled styling and labels
+// derive from railItemBlock, so the buttons render from one template.
 interface RailItem { tab: string, icon: string, label: string, requiresScenario: boolean }
 const menuRailItems: RailItem[] = [
   { tab: 'query', icon: 'magnify', label: 'Query', requiresScenario: false },

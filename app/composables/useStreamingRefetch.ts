@@ -82,8 +82,8 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
 
   // A new run installs its own receiver, superseding the one a refetch captured
   // when it started. Publishing that one afterwards would put the previous
-  // run's results back on screen, so a superseded refetch accumulates in
-  // private and never reaches the shared data.
+  // run's results back on screen, so a superseded refetch never reaches the
+  // shared data, even one whose stream ended just before the abort below.
   function publish (receiver: ScenarioDataReceiver): void {
     if (deps.scenarioReceiver.value === receiver) {
       deps.scenarioData.value = markRaw(receiver.getCurrentData())
@@ -177,8 +177,8 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       }
       // Only the last refetch standing tears down the shared loading state, and
       // the modal closes only when nothing failed: a failure report, fatal or
-      // per-request, has to stay on screen.
-      if (deps.refetchInFlight.value === 0) {
+      // per-request, has to stay on screen. A run streaming now owns the modal.
+      if (deps.refetchInFlight.value === 0 && deps.runInFlight.value === 0) {
         deps.loadingProgress.value = undefined
         if (!deps.error.value && deps.requestErrors.value.length === 0) {
           deps.showLoadingModal.value = false
@@ -227,6 +227,13 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       schedule()
     }
   })
+
+  // A new run or a clear replaces the receiver, which will never show this
+  // refetch's result, so stop the refetch. Sync, so a failure arriving in
+  // the meantime can't land in the shared error state.
+  watch(deps.scenarioReceiver, () => {
+    abort?.abort()
+  }, { flush: 'sync' })
 
   onScopeDispose(() => {
     if (timer) { clearTimeout(timer) }

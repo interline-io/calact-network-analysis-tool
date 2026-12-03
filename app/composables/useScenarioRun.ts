@@ -45,6 +45,8 @@ export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
   runInFlight: Ref<number>
   // Streams a scenario inside the shared modal/toast lifecycle.
   runQuery: (successToast: string) => Promise<void>
+  // Stops the run and drops the receiver, which stops the refetches too.
+  cancel: () => void
 }
 
 export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn {
@@ -122,5 +124,9 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
     runInFlight,
     stopDepartureCount: stream.stopDepartureCount,
     runQuery: successToast => stream.runQuery(fetchScenario, successToast),
+    cancel: () => {
+      stream.cancel()
+      scenarioReceiver.value = undefined
+    },
   }
 }

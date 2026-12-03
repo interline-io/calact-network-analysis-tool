@@ -444,9 +444,10 @@ export function useScenario (deps: UseScenarioDeps) {
     return tags
   })
 
-  // Drops the loaded data and its filtered result, and resets the census clip
-  // for the next run.
+  // Stops the run and its refetches, drops the loaded data and its filtered
+  // result, and resets the census clip for the next run.
   function clear () {
+    run.cancel()
     scenarioData.value = undefined
     scenarioFilterResult.value = undefined
     resetCensusClip()
