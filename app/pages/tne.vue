@@ -69,7 +69,6 @@
             :active-tab="activeTab.sub"
             @reset-filters="resetFilters"
             @show-query="activeTab = { tab: 'query', sub: '' }"
-            @refresh-census="refreshCensusClip"
             @load-comparison="showComparisonPicker = true"
           />
         </div>
@@ -503,7 +502,6 @@ const {
   refetchInFlight,
   runInFlight,
   runQuery: runScenarioQuery,
-  refreshCensusClip,
   clear: clearScenarioData,
 } = useScenario({ scenarioParams, fetchMode })
 
