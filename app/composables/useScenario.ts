@@ -334,6 +334,7 @@ export function useScenario (deps: UseScenarioDeps) {
   // The state each refetch shares with the run.
   const refetchDeps = {
     scenarioReceiver: run.scenarioReceiver,
+    runConfig: run.runConfig,
     scenarioData,
     scenarioConfig,
     loadingProgress: run.loadingProgress,

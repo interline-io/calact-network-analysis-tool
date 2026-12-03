@@ -10,7 +10,7 @@ export type UseStopCensusRefetchDeps = StreamingRefetchDeps
 
 export function useStopCensusRefetch (deps: UseStopCensusRefetchDeps): void {
   useStreamingRefetch(deps, {
-    watchSources: [() => deps.scenarioConfig.value.aggregateLayer],
+    inputs: ['aggregateLayer'],
     endpoint: 'scenario/stop-census',
     loadingMessage: 'Reloading stop census areas...',
     // Every consumer filters on layer_name, so keeping the old layer's entries

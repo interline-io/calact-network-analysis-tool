@@ -51,8 +51,8 @@ export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { reset: ()
   // run would be followed by a recompute of what it just fetched.
   let loaded: ClipRequest | undefined
   watch(deps.scenarioReceiver, () => {
-    const config = deps.scenarioConfig.value
-    loaded = {
+    const config = deps.runConfig.value
+    loaded = config && {
       layer: config.aggregateLayer,
       radius: config.stopBufferRadius,
       geometry: !!config.includeIntersectionGeometry,
@@ -62,12 +62,8 @@ export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { reset: ()
   useStreamingRefetch(deps, {
     // The radius defines the stop buffer clip, so changing it changes the
     // numbers just as much as changing the layer does.
-    watchSources: [
-      () => deps.scenarioConfig.value.aggregateLayer,
-      () => deps.scenarioConfig.value.stopBufferRadius,
-      geometryLatch,
-      markedStops,
-    ],
+    inputs: ['aggregateLayer', 'stopBufferRadius'],
+    watchSources: [geometryLatch, markedStops],
     // Reuse the standalone census-values phase endpoint (it takes
     // geographyIds or a plain bbox) rather than a bespoke one.
     endpoint: 'scenario/census-values',
@@ -108,8 +104,8 @@ export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { reset: ()
         tableDatasetName: config.tableDatasetName!,
         aggregateLayer: config.aggregateLayer!,
         stopBufferRadius: config.stopBufferRadius,
-        // An empty marked set means the filter excluded everything, so the
-        // clip pass correctly skips and the values stay query-area.
+        // Even when empty: a filter that keeps no stop leaves nothing in
+        // reach, and the phase returns an empty clip.
         stopIds: deps.markedStopIds.value,
         includeIntersectionGeometry: geometryLatch.value,
         includeOutsideClip: config.includeOutsideClip,
