@@ -17,6 +17,15 @@ export interface Point {
   lat: number
 }
 
+// A map's view: where it's centered, how far it's zoomed, and how it's turned
+// (bearing) and tilted (pitch).
+export interface MapCamera {
+  center: Point
+  zoom: number
+  bearing: number
+  pitch: number
+}
+
 export interface Bbox {
   sw: Point
   ne: Point

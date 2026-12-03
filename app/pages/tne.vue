@@ -8,17 +8,17 @@
           <button
             type="button"
             class="cal-icon-button"
-            :class="[itemHelper(item.tab), { 'is-disabled': item.requiresScenario && !scenarioFilterResult }]"
-            :title="item.requiresScenario && !scenarioFilterResult ? `${item.label} (Run a query first)` : item.label"
-            :aria-label="item.requiresScenario && !scenarioFilterResult ? `${item.label} (Run a query first)` : item.label"
-            :aria-disabled="(item.requiresScenario && !scenarioFilterResult) || undefined"
-            @click="(!item.requiresScenario || scenarioFilterResult) && setTab({ tab: item.tab, sub: '' })"
+            :class="[itemHelper(item.tab), { 'is-disabled': !!railItemBlock(item) }]"
+            :title="railItemBlock(item) ? `${item.label} (${railItemBlock(item)})` : item.label"
+            :aria-label="railItemBlock(item) ? `${item.label} (${railItemBlock(item)})` : item.label"
+            :aria-disabled="!!railItemBlock(item) || undefined"
+            @click="!railItemBlock(item) && setTab({ tab: item.tab, sub: '' })"
           >
             <cat-icon
               :icon="item.icon"
               class="is-fullwidth"
               size="large"
-              :variant="!item.requiresScenario || scenarioFilterResult ? 'white' : 'dark'"
+              :variant="railItemBlock(item) ? 'dark' : 'white'"
             />
           </button>
         </li>
@@ -70,6 +70,7 @@
             @reset-filters="resetFilters"
             @show-query="activeTab = { tab: 'query', sub: '' }"
             @refresh-census="refreshCensusClip"
+            @load-comparison="showComparisonPicker = true"
           />
         </div>
 
@@ -150,90 +151,171 @@
           />
         </div>
 
-        <!-- This is a component for displaying the map and legend -->
-        <cal-map
-          :scenario-params="scenarioParams"
-          :census-geographies-selected="censusGeographiesSelected"
-          :query-polygon="queryPolygon"
-          :viewport-geographies="viewportGeographies"
-          :scenario-filter-result="scenarioFilterResult"
-          :display-edit-bbox-mode="displayEditBboxMode"
-          :show-bbox="showBboxOnMap"
-          :choropleth-features="choroplethFeatures"
-          :stop-buffer-features="stopBufferFeatures"
-          :choropleth-classification="choroplethClassification"
-          :flex-display-features="flexDisplayFeatures"
-          :loading-stage="loadingProgress?.currentStage"
-          :panel-width="activeTabPanelWidth"
-          :fit-overlay-key="fitOverlayKey"
-          :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row"
-          :clear-selection-key="mapSelectionClearKey"
-          :focus="mapFocus"
-          :selected-geoid="selectedAggregationGeoid"
-          @set-map-extent="setMapExtent"
-          @set-export-features="exportFeatures = $event"
-          @toggle-geography="toggleGeography"
-          @select-aggregation="onSelectAggregation"
-          @view-census-details="openCensusDetails"
-          @show-trips="openTripPanel"
-          @open-transfers="openTransfers"
-          @see-in-table="seeInTable"
-          @selection-cleared="closeTripPanel"
-        >
-          <template #sidebar-top>
-            <!-- Keyed by subject, so each feature opens fresh. -->
-            <cal-trip-panel
-              v-if="tripPanelSubject && tripPanelTrips"
-              :key="JSON.stringify(tripPanelOpenedSubject)"
-              :subject="tripPanelSubject"
-              :title="tripPanelTitle"
-              :trips="tripPanelTrips"
-              :rows="tripPanelRows"
-              :routes="tripPanelRoutes"
-              :details-loading="tripPanelDetailsLoading"
-              :details-error="tripPanelDetailsError"
-              @close="onTripPanelClose"
-              @load-details="loadTripPanelDetails('preview')"
-              @expand-trips="openTripTable"
-              @open-transfers="tripPanelOpenedSubject && openTransfers(tripPanelOpenedSubject)"
-            />
-            <cal-census-panel
-              v-model:choropleth-element="choroplethElement"
-              :row="selectedPanelData?.row ?? null"
-              :layer-label="aggregateLayerLabel"
-              :geography="selectedPanelData?.geography ?? null"
-              :analysis-area="analysisAreaPanelData"
-              :unit-system="unitSystem"
-              :stop-buffer-radius="stopBufferRadius"
-              :in-table="fixedRouteEnabled"
-              @close="selectedAggregationGeoid = null"
-              @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined)"
-              @see-in-table="selectedAggregationGeoid && seeInTable({ kind: 'geography', geoid: selectedAggregationGeoid })"
-            />
-          </template>
-        </cal-map>
+        <!-- The map and its legend; while comparing, the linked query's map
+             beside the current one, moving in step -->
+        <div class="cal-map-panes">
+          <div class="cal-map-pane">
+            <cal-map
+              :scenario-params="scenarioParams"
+              :census-geographies-selected="censusGeographiesSelected"
+              :query-polygon="queryPolygon"
+              :viewport-geographies="viewportGeographies"
+              :scenario-filter-result="scenarioFilterResult"
+              :display-edit-bbox-mode="displayEditBboxMode"
+              :show-bbox="showBboxOnMap"
+              :choropleth-features="choroplethFeatures"
+              :stop-buffer-features="stopBufferFeatures"
+              :choropleth-classification="choroplethClassification"
+              :flex-display-features="flexDisplayFeatures"
+              :loading-stage="loadingProgress?.currentStage"
+              :panel-width="activeTabPanelWidth"
+              :fit-overlay-key="fitOverlayKey"
+              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row"
+              :clear-selection-key="mapSelectionClearKey"
+              :focus="mapFocus"
+              :selected-geoid="selectedAggregationGeoid"
+              :camera="comparing ? linkedCamera : undefined"
+              @set-map-extent="setMapExtent"
+              @set-export-features="exportFeatures = $event"
+              @toggle-geography="toggleGeography"
+              @select-aggregation="onSelectAggregation"
+              @view-census-details="openCensusDetails"
+              @show-trips="openTripPanel"
+              @open-transfers="openTransfers"
+              @see-in-table="seeInTable"
+              @selection-cleared="closeTripPanel"
+              @update:camera="linkedCamera = $event"
+            >
+              <template #sidebar-top>
+                <!-- Keyed by subject, so each feature opens fresh. -->
+                <cal-trip-panel
+                  v-if="tripPanelSubject && tripPanelTrips"
+                  :key="JSON.stringify(tripPanelOpenedSubject)"
+                  :subject="tripPanelSubject"
+                  :title="tripPanelTitle"
+                  :trips="tripPanelTrips"
+                  :rows="tripPanelRows"
+                  :routes="tripPanelRoutes"
+                  :details-loading="tripPanelDetailsLoading"
+                  :details-error="tripPanelDetailsError"
+                  @close="onTripPanelClose"
+                  @load-details="loadTripPanelDetails('preview')"
+                  @expand-trips="openTripTable"
+                  @open-transfers="tripPanelOpenedSubject && openTransfers(tripPanelOpenedSubject)"
+                />
+                <cal-census-panel
+                  v-model:choropleth-element="choroplethElement"
+                  :row="selectedPanelData?.row ?? null"
+                  :layer-label="aggregateLayerLabel"
+                  :geography="selectedPanelData?.geography ?? null"
+                  :analysis-area="analysisAreaPanelData"
+                  :unit-system="unitSystem"
+                  :stop-buffer-radius="stopBufferRadius"
+                  :in-table="fixedRouteEnabled"
+                  @close="selectedAggregationGeoid = null"
+                  @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined)"
+                  @see-in-table="selectedAggregationGeoid && seeInTable({ kind: 'geography', geoid: selectedAggregationGeoid })"
+                />
+              </template>
+            </cal-map>
+            <div v-if="comparing" class="cal-map-pane-label">
+              Current query
+            </div>
+            <div v-if="acsDatasetLabel" class="cal-acs-vintage">
+              Showing data for {{ acsDatasetLabel }}
+            </div>
+          </div>
 
-        <div v-if="acsDatasetLabel" class="cal-acs-vintage">
-          Showing data for {{ acsDatasetLabel }}
+          <div v-if="comparing" class="cal-map-pane">
+            <cal-map
+              v-model:camera="linkedCamera"
+              :scenario-params="comparisonParams"
+              :census-geographies-selected="comparison.censusGeographiesSelected"
+              :query-polygon="comparison.queryPolygon"
+              :scenario-filter-result="comparison.scenarioFilterResult"
+              :show-bbox="showBbox"
+              :choropleth-features="comparison.choroplethFeatures"
+              :stop-buffer-features="comparison.stopBufferFeatures"
+              :choropleth-classification="comparison.choroplethClassification"
+              :flex-display-features="comparison.flexDisplayFeatures"
+              :loading-stage="comparison.loadingProgress?.currentStage"
+              :sidebar-panel-open="comparisonPanelOpen"
+              :selected-geoid="selectedAggregationGeoid"
+              @select-aggregation="onSelectAggregation"
+            >
+              <template #sidebar-top>
+                <cal-census-panel
+                  v-model:choropleth-element="choroplethElement"
+                  :row="comparisonPanelData?.row ?? null"
+                  :layer-label="comparison.aggregateLayerLabel"
+                  :geography="comparisonPanelData?.geography ?? null"
+                  :analysis-area="comparisonAnalysisArea"
+                  :unit-system="unitSystem"
+                  :stop-buffer-radius="comparisonStopBufferRadius"
+                  :in-table="comparisonFixedRouteEnabled"
+                  @close="selectedAggregationGeoid = null"
+                  @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined)"
+                  @see-in-table="selectedAggregationGeoid && seeInTable({ kind: 'geography', geoid: selectedAggregationGeoid })"
+                />
+              </template>
+            </cal-map>
+            <div class="cal-map-pane-label">
+              Linked query
+            </div>
+          </div>
         </div>
+
+        <cal-compare-drawer
+          v-if="comparing"
+          :scenario-params="scenarioParams"
+          :census-geography-layer-options="censusGeographyLayerOptions"
+          :comparison-stop-buffer-radius="comparisonStopBufferRadius"
+          @exit="exitComparison"
+        />
       </div>
 
-      <!-- Loading Progress Modal - positioned at the end for highest z-index -->
+      <!-- Loading Progress Modal - positioned at the end for highest z-index.
+           While comparing, an Aggregate by change reloads both scenarios. -->
       <cat-modal
-        v-model="showLoadingModal"
+        :model-value="showLoadingModal || comparison.showLoadingModal"
         title="Loading"
-        :closable="!!error || requestErrors.length > 0"
+        :closable="loadingModalClosable"
+        @update:model-value="!$event && closeLoadingModal()"
       >
-        <cal-scenario-loading
-          :progress="loadingProgress"
-          :error="error"
-          :request-errors="requestErrors"
-          :stop-departure-count="stopDepartureCount"
-          :scenario-data="scenarioData"
-          :phase-plan="scenarioPhasePlan"
-          :phase-fractions="scenarioPhaseFractions"
-        />
+        <template v-if="showLoadingModal">
+          <p v-if="comparing">
+            <strong>Current query</strong>
+          </p>
+          <cal-scenario-loading
+            :progress="loadingProgress"
+            :error="error"
+            :request-errors="requestErrors"
+            :stop-departure-count="stopDepartureCount"
+            :scenario-data="scenarioData"
+            :phase-plan="scenarioPhasePlan"
+            :phase-fractions="scenarioPhaseFractions"
+          />
+        </template>
+        <template v-if="comparison.showLoadingModal">
+          <p>
+            <strong>Linked query</strong>
+          </p>
+          <cal-scenario-loading
+            :progress="comparison.loadingProgress"
+            :error="comparison.error"
+            :request-errors="comparison.requestErrors"
+            :stop-departure-count="comparison.stopDepartureCount"
+            :scenario-data="comparison.scenarioData"
+            :phase-plan="comparison.phasePlan"
+            :phase-fractions="comparison.phaseFractions"
+          />
+        </template>
       </cat-modal>
+
+      <cal-compare-picker
+        v-model:open="showComparisonPicker"
+        @load="compareQuery"
+      />
 
       <!-- Every trip behind the trip panel, or behind a Reports row, at full
            size; for a route, with how its report numbers are worked out -->
@@ -302,6 +384,7 @@
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
+import type { LocationQuery } from 'vue-router'
 import { useLazyQuery } from '@vue/apollo-composable'
 import { useBufferDetails } from '~/composables/useBufferDetails'
 import { createTripDetailsStore, useTripPanel } from '~/composables/useTripPanel'
@@ -311,19 +394,23 @@ import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
 import { useFetchMode } from '~/composables/useFetchMode'
 import { useUrlQuery } from '~/composables/useUrlQuery'
+import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
 import { createScenarioParams } from '~/composables/scenarioParams'
+import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
   CensusGeography,
+  StopGeoAggregateCsv,
 } from '~~/src/tl'
 import {
   type Bbox,
   type Point,
   type Feature,
   type AgencyFilterItem,
+  type MapCamera,
   convertBbox,
   SCENARIO_DEFAULTS,
   formatAcsDatasetLabel,
@@ -337,7 +424,7 @@ import {
   STOP_CLUSTER_DEFAULT_DISTANCE,
 } from '~~/src/core'
 import { useRouter } from '#imports'
-import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
+import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
 
 // The URL's query, and the scenario parameters it holds. Components and
 // composables below the page take the parameters they use from here.
@@ -409,6 +496,7 @@ const {
   showLoadingModal,
   error,
   requestErrors,
+  failed: scenarioFailed,
   phasePlan: scenarioPhasePlan,
   phaseFractions: scenarioPhaseFractions,
   stopDepartureCount,
@@ -418,6 +506,17 @@ const {
   refreshCensusClip,
   clear: clearScenarioData,
 } = useScenario({ scenarioParams, fetchMode })
+
+// Another query, loaded beside the URL's to compare. Its parameters are held
+// in memory, and it shares the URL's display settings, so both maps display
+// alike. Its scenario sits idle until a comparison loads.
+const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
+const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, SCENARIO_DISPLAY_KEYS))
+const {
+  stopBufferRadius: comparisonStopBufferRadius,
+  fixedRouteEnabled: comparisonFixedRouteEnabled,
+} = comparisonParams.inputs
+const comparison = reactive(useScenario({ scenarioParams: comparisonParams, fetchMode }))
 
 definePageMeta({
   layout: false
@@ -429,6 +528,7 @@ const router = useRouter()
 function clearScenario () {
   const { clearAllResults } = useAnalysisResults()
   clearScenarioData()
+  exitComparison()
   exportFeatures.value = []
   resetCrossref()
   querySubmitted.value = false
@@ -541,28 +641,35 @@ function onSelectAggregation (row: Record<string, any>) {
   selectedAggregationGeoid.value = typeof geoid === 'string' ? geoid : null
 }
 
-// Right-side census panel inputs, all derived from the selected geoid.
+// A census panel's inputs for the selected geoid, in one scenario's results.
 // Null when no polygon is selected or the row hasn't streamed in yet.
-const selectedPanelData = computed(() => {
-  const geoid = selectedAggregationGeoid.value
+function censusPanelData (geoid: string | null, rows: StopGeoAggregateCsv[], result: ScenarioFilterResult | undefined) {
   if (!geoid) { return null }
-  const row = aggregateRows.value.find(r => r.geoid === geoid)
+  const row = rows.find(r => r.geoid === geoid)
   if (!row) { return null }
-  const geo = scenarioFilterResult.value?.censusGeographies?.get(geoid)
+  const geo = result?.censusGeographies?.get(geoid)
   return { row, geography: geo ? censusPanelGeography(geo) : null }
-})
+}
 
-// The panel's Analysis area tab, summed only while the panel is open: a
+// A panel's Analysis area tab, summed only while the panel is open: a
 // statewide run makes the sums slow enough to feel on every filter change.
 // Keyed on a boolean, so clicking between geographies doesn't redo them.
-const censusPanelOpen = computed(() => selectedPanelData.value !== null)
-const analysisAreaPanelData = computed(() => {
-  const geos = scenarioFilterResult.value?.censusGeographies
-  if (!censusPanelOpen.value || !geos || geos.size === 0) {
+function analysisAreaData (open: boolean, result: ScenarioFilterResult | undefined) {
+  const geos = result?.censusGeographies
+  if (!open || !geos || geos.size === 0) {
     return null
   }
   return censusPanelAnalysisArea(geos)
-})
+}
+
+const selectedPanelData = computed(() => censusPanelData(selectedAggregationGeoid.value, aggregateRows.value, scenarioFilterResult.value))
+const censusPanelOpen = computed(() => selectedPanelData.value !== null)
+const analysisAreaPanelData = computed(() => analysisAreaData(censusPanelOpen.value, scenarioFilterResult.value))
+
+// The comparison map's panel: the same selection, in the comparison's results
+const comparisonPanelData = computed(() => censusPanelData(selectedAggregationGeoid.value, comparison.aggregateRows, comparison.scenarioFilterResult))
+const comparisonPanelOpen = computed(() => comparisonPanelData.value !== null)
+const comparisonAnalysisArea = computed(() => analysisAreaData(comparisonPanelOpen.value, comparison.scenarioFilterResult))
 
 /////////////////////////
 // Event passing
@@ -1153,6 +1260,50 @@ watch(() => [scenarioData.value, scenarioData.value?.stops.length, scenarioData.
 })
 
 //////////////////////
+// Comparison
+//////////////////////
+
+// Whether a linked query shows on the right-hand map
+const comparing = ref(false)
+const showComparisonPicker = ref(false)
+
+// The view both maps share while comparing: the current map's last view
+// until then, so the comparison's map opens on the current view.
+const linkedCamera = shallowRef<MapCamera>()
+
+// Loads a query beside the URL's, and runs the comparison
+async function compareQuery (query: LocationQuery) {
+  showComparisonPicker.value = false
+  comparisonStore.value = query
+  comparing.value = true
+  activeTab.value = { tab: 'map', sub: '' }
+  await comparison.runQuery('Loaded the linked query to compare')
+}
+
+function exitComparison () {
+  comparison.clear()
+  comparisonQuery.discard()
+  comparisonStore.value = {}
+  comparing.value = false
+}
+
+// Closable once a scenario reports a failure, which stays on screen
+const loadingModalClosable = computed(() =>
+  (showLoadingModal.value && scenarioFailed.value)
+  || (comparison.showLoadingModal && comparison.failed))
+
+// Closes the failure reports. A scenario still loading stays on screen, so a
+// failure it reports later is seen.
+function closeLoadingModal () {
+  if (scenarioFailed.value) {
+    showLoadingModal.value = false
+  }
+  if (comparison.failed) {
+    comparison.showLoadingModal = false
+  }
+}
+
+//////////////////////
 // Helpers
 //////////////////////
 
@@ -1204,16 +1355,29 @@ async function resetFilters () {
   })
 }
 
-// Left-rail navigation. Filter/Map/Report require a loaded scenario; Query and
-// Analysis are always available. The disabled styling/labels derive from
-// requiresScenario so the buttons render from one template.
-const menuRailItems: { tab: string, icon: string, label: string, requiresScenario: boolean }[] = [
+// Left-rail navigation. Filter, Map and Report require a loaded scenario, and
+// a comparison leaves only Map available. The disabled styling and labels
+// derive from railItemBlock, so the buttons render from one template.
+interface RailItem { tab: string, icon: string, label: string, requiresScenario: boolean }
+const menuRailItems: RailItem[] = [
   { tab: 'query', icon: 'magnify', label: 'Query', requiresScenario: false },
   { tab: 'filter', icon: 'filter', label: 'Filter', requiresScenario: true },
   { tab: 'map', icon: 'map', label: 'Map', requiresScenario: true },
   { tab: 'report', icon: 'file-chart', label: 'Report', requiresScenario: true },
   { tab: 'analysis', icon: 'chart-scatter-plot', label: 'Analysis', requiresScenario: false },
 ]
+
+// Why a rail tab is unavailable, or '' when it's available. A comparison
+// shows only the maps.
+function railItemBlock (item: RailItem): string {
+  if (comparing.value && item.tab !== 'map') {
+    return 'Exit the comparison first'
+  }
+  if (item.requiresScenario && !scenarioFilterResult.value) {
+    return 'Run a query first'
+  }
+  return ''
+}
 
 function itemHelper (p: string): string {
   if (activeTab.value.tab === p) {
@@ -1271,18 +1435,43 @@ function itemHelper (p: string): string {
   }
 }
 
+// The map, or while comparing, the two maps side by side
+.cal-map-panes {
+  display: flex;
+}
+
+.cal-map-pane {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+
+  & + & {
+    border-left: 2px solid var(--bulma-border);
+  }
+}
+
+// Labels over a map pane's corner
+.cal-map-pane-label,
 .cal-acs-vintage {
   position: absolute;
-  bottom: 12px;
   left: 12px;
   z-index: 9;
   padding: 4px 10px;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--bulma-border);
   border-radius: 4px;
+  pointer-events: none;
+}
+
+// Which query each map of a comparison shows
+.cal-map-pane-label {
+  top: 12px;
+}
+
+.cal-acs-vintage {
+  bottom: 12px;
   font-size: 12px;
   color: var(--bulma-text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  pointer-events: none;
 }
 </style>

@@ -4,7 +4,7 @@
 // same state), run() for one run's lifecycle, and runQuery() for the
 // modal/toast framing around it.
 
-import { ref, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, ref, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useToastNotification } from './useToastNotification'
 import { useOpenStream, type FetchMode } from './useOpenStream'
 import {
@@ -24,6 +24,8 @@ export interface UseScenarioStreamReturn {
   // Requests that failed after all retries; non-fatal, but the results are
   // incomplete and the user has to see that.
   requestErrors: Ref<RequestFailure[]>
+  // A fatal error or a failed request, either of which holds the modal open
+  failed: ComputedRef<boolean>
   // Weighted progress-bar state, accumulated in foldProgress so no events are
   // missed (template watchers only sample the latest event).
   phasePlan: Ref<ScenarioPhaseName[] | undefined>
@@ -41,6 +43,9 @@ export interface UseScenarioStreamReturn {
   // The modal/toast lifecycle around `fetch`, which returns false when it
   // declined to run (failed validation) — the modal then closes with no toast.
   runQuery: (fetch: () => Promise<boolean>, successToast: string) => Promise<void>
+  // Abandons the current run: aborts its stream, drops its modal and toast,
+  // and clears the state the modal shows.
+  cancel: () => void
 }
 
 export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseScenarioStreamReturn {
@@ -48,6 +53,7 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
   const loadingProgress = ref<ScenarioProgress>()
   const error = ref<Error>()
   const requestErrors = ref<RequestFailure[]>([])
+  const failed = computed(() => !!error.value || requestErrors.value.length > 0)
   const phasePlan = ref<ScenarioPhaseName[] | undefined>()
   const phaseFractions = ref<Partial<Record<ScenarioPhaseName, number>>>({})
   const stopDepartureCount = ref<number>(0)
@@ -85,6 +91,16 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
   // fetching until the run finishes.
   let abort: AbortController | undefined
 
+  // Clears a run's progress, errors and counts
+  const resetState = (): void => {
+    loadingProgress.value = undefined
+    error.value = undefined
+    requestErrors.value = []
+    stopDepartureCount.value = 0
+    phasePlan.value = undefined
+    phaseFractions.value = {}
+  }
+
   const run = async (receiver: ScenarioDataReceiver, endpoint: StreamEndpoint, body: unknown): Promise<void> => {
     abort?.abort()
     const controller = new AbortController()
@@ -92,12 +108,7 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
 
     // Clear state left by a prior run so a fresh run starts clean — a stale
     // error would keep the success path (gated on !error) suppressed.
-    loadingProgress.value = undefined
-    error.value = undefined
-    requestErrors.value = []
-    stopDepartureCount.value = 0
-    phasePlan.value = undefined
-    phaseFractions.value = {}
+    resetState()
 
     let stream: ReadableStream<Uint8Array>
     try {
@@ -152,17 +163,28 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     }
     // Request failures hold the modal open too — the run finished, but the
     // results are incomplete and the user has to see that.
-    if (!error.value && requestErrors.value.length === 0) {
+    if (!failed.value) {
       useToastNotification().showToast(successToast)
       showLoadingModal.value = false
     }
     loadingProgress.value = undefined
   }
 
+  const cancel = (): void => {
+    abort?.abort()
+    abort = undefined
+    // A runQuery still awaiting its run is no longer the latest, so it leaves
+    // the modal and toasts alone.
+    queryToken++
+    showLoadingModal.value = false
+    resetState()
+  }
+
   return {
     loadingProgress,
     error,
     requestErrors,
+    failed,
     phasePlan,
     phaseFractions,
     stopDepartureCount,
@@ -170,5 +192,6 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     foldProgress,
     run,
     runQuery,
+    cancel,
   }
 }

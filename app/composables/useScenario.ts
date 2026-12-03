@@ -340,6 +340,7 @@ export function useScenario (deps: UseScenarioDeps) {
     showLoadingModal: run.showLoadingModal,
     error: run.error,
     requestErrors: run.requestErrors,
+    failed: run.failed,
     phasePlan: run.phasePlan,
     phaseFractions: run.phaseFractions,
     refetchInFlight: run.refetchInFlight,
@@ -444,9 +445,10 @@ export function useScenario (deps: UseScenarioDeps) {
     return tags
   })
 
-  // Drops the loaded data and its filtered result, and resets the census clip
-  // for the next run.
+  // Stops the run and its refetches, drops the loaded data and its filtered
+  // result, and resets the census clip for the next run.
   function clear () {
+    run.cancel()
     scenarioData.value = undefined
     scenarioFilterResult.value = undefined
     resetCensusClip()
@@ -487,6 +489,7 @@ export function useScenario (deps: UseScenarioDeps) {
     showLoadingModal: run.showLoadingModal,
     error: run.error,
     requestErrors: run.requestErrors,
+    failed: run.failed,
     phasePlan: run.phasePlan,
     phaseFractions: run.phaseFractions,
     stopDepartureCount: run.stopDepartureCount,

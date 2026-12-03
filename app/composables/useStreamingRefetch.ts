@@ -3,7 +3,7 @@
 // lifecycle, the NDJSON stream into the existing receiver, and loading-modal
 // wiring. Each feature supplies its inputs/endpoint/body.
 
-import { markRaw, toValue, watch, onScopeDispose, type MaybeRefOrGetter, type Ref, type ShallowRef, type WatchSource } from 'vue'
+import { markRaw, toValue, watch, onScopeDispose, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef, type WatchSource } from 'vue'
 import { useOpenStream, type FetchMode } from './useOpenStream'
 import {
   ScenarioStreamReceiver,
@@ -29,6 +29,8 @@ export interface StreamingRefetchDeps {
   // Shared with the main run: failures reported by this refetch's requests land
   // here too, and hold the modal open so an incomplete recompute is visible.
   requestErrors: Ref<RequestFailure[]>
+  // Either of the two above, which holds the modal open
+  failed: ComputedRef<boolean>
   // Weighted progress-bar state shared with the loading modal; the refetch
   // installs a single-phase plan so the bar tracks just this pass.
   phasePlan: Ref<ScenarioPhaseName[] | undefined>
@@ -82,8 +84,8 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
 
   // A new run installs its own receiver, superseding the one a refetch captured
   // when it started. Publishing that one afterwards would put the previous
-  // run's results back on screen, so a superseded refetch accumulates in
-  // private and never reaches the shared data.
+  // run's results back on screen, so a superseded refetch never reaches the
+  // shared data, even one whose stream ended just before the abort below.
   function publish (receiver: ScenarioDataReceiver): void {
     if (deps.scenarioReceiver.value === receiver) {
       deps.scenarioData.value = markRaw(receiver.getCurrentData())
@@ -177,10 +179,10 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       }
       // Only the last refetch standing tears down the shared loading state, and
       // the modal closes only when nothing failed: a failure report, fatal or
-      // per-request, has to stay on screen.
-      if (deps.refetchInFlight.value === 0) {
+      // per-request, has to stay on screen. A run streaming now owns the modal.
+      if (deps.refetchInFlight.value === 0 && deps.runInFlight.value === 0) {
         deps.loadingProgress.value = undefined
-        if (!deps.error.value && deps.requestErrors.value.length === 0) {
+        if (!deps.failed.value) {
           deps.showLoadingModal.value = false
         }
       }
@@ -217,6 +219,10 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       return
     }
     schedule()
+  }, {
+    // Judged when the input changes, not at the next flush: a run started in
+    // the same tick has already read the new input, so it isn't deferred.
+    flush: 'sync',
   })
 
   // The run that was in the way has finished; apply what it deferred. The plan
@@ -227,6 +233,19 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       schedule()
     }
   })
+
+  // A new run or a clear replaces the receiver. A run reads every input as it
+  // starts, and a clear leaves nothing to refetch into, so drop any pending or
+  // deferred refetch and stop one in flight. Sync, so a failure arriving in
+  // the meantime can't land in the shared error state.
+  watch(deps.scenarioReceiver, () => {
+    if (timer) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+    deferred = false
+    abort?.abort()
+  }, { flush: 'sync' })
 
   onScopeDispose(() => {
     if (timer) { clearTimeout(timer) }

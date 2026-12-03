@@ -64,23 +64,11 @@
         </option>
       </cat-select>
     </cat-field>
-    <cat-field class="mt-2">
-      <template #label>
-        Aggregate by
-      </template>
-      <cat-select
-        v-model="aggregateLayer"
-      >
-        <option
-          v-for="option of props.censusGeographyLayerOptions"
-          :key="option.value"
-          :value="option.value"
-          :disabled="stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(option.value)"
-        >
-          {{ option.label }}{{ stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(option.value) ? ' (needs radius = 0)' : '' }}
-        </option>
-      </cat-select>
-    </cat-field>
+    <cal-aggregate-layer-field
+      class="mt-2"
+      :scenario-params="props.scenarioParams"
+      :census-geography-layer-options="props.censusGeographyLayerOptions"
+    />
     <cat-field class="mt-2">
       <template #label>
         Shade map by
@@ -140,7 +128,6 @@ import {
   baseMapStyles,
   CHOROPLETH_ELEMENT_OPTIONS,
   isElementDensityEligible,
-  HIERARCHICAL_TIGER_LAYERS,
 } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
@@ -156,7 +143,6 @@ defineEmits<{
 const {
   showAggAreas,
   aggClipMode,
-  aggregateLayer,
   choroplethElement,
   shadeByDensity,
   onlyWithStops,

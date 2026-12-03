@@ -13,6 +13,22 @@ import type { QuerySource } from './pendingQuery'
 // clipped modes stay available for context.
 const AGG_CLIP_MODE_DEFAULT: AggClipMode = 'buffer'
 
+// The query keys that hold the display settings
+export const SCENARIO_DISPLAY_KEYS = [
+  'showAggAreas',
+  'aggClip',
+  'showStopBuffer',
+  'aggregateLayer',
+  'choroplethElement',
+  'shadeByDensity',
+  'onlyWithStops',
+  'dataDisplayMode',
+  'hideUnmarked',
+  'baseMap',
+  'unitSystem',
+  'showBbox',
+] as const
+
 export interface ScenarioDisplay {
   showAggAreas: WritableComputedRef<boolean>
   aggClipMode: WritableComputedRef<AggClipMode>

@@ -44,9 +44,9 @@
           v-for="option of censusGeographyLayerOptions"
           :key="option.value"
           :value="option.value"
-          :disabled="stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(option.value)"
+          :disabled="layerNeedsNoRadius(option.value, stopBufferRadius)"
         >
-          {{ option.label }}{{ stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(option.value) ? ' (needs radius = 0)' : '' }}
+          {{ option.label }}{{ layerNeedsNoRadius(option.value, stopBufferRadius) ? ' (needs radius = 0)' : '' }}
         </option>
       </cat-select>
       <cat-tooltip text="The selected geography level determines how stop data is grouped. Enable 'Show Agg. Areas' in Map Display to visualize these areas on the map.">
@@ -59,7 +59,7 @@
          that doesn't exist yet. Surface this honestly rather than silently
          showing un-apportioned values. -->
     <cat-msg
-      v-if="activeReportTab === 'stops-aggregated' && stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(aggregateLayer)"
+      v-if="activeReportTab === 'stops-aggregated' && layerNeedsNoRadius(aggregateLayer, stopBufferRadius)"
       variant="warning"
       title="Buffer apportionment not available for this layer"
       class="mb-4"
@@ -201,7 +201,7 @@ import type { TripDetailsTab } from './trip-details.vue'
 import type { DatagridRowAction, DatagridView } from './datagrid.vue'
 import { stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
 import { stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
-import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, SCENARIO_DEFAULTS, type Feature, type FilterTag, type TableReport } from '~~/src/core'
+import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, SCENARIO_DEFAULTS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const props = defineProps<{
