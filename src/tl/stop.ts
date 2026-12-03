@@ -153,6 +153,7 @@ export type StopCsv = StopGtfs & {
   visit_count_sunday_total?: number
 }
 
+// One aggregation area's row of the aggregated stops table
 export interface StopGeoAggregateCsv {
   geoid: string
   layer_name: string

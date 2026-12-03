@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, type ComputedRef } from 'vue'
+import { computed, nextTick, reactive, ref, type ComputedRef, type Ref } from 'vue'
 import type { LocationQuery, LocationQueryRaw } from 'vue-router'
 
 // A value written to the URL query. null and undefined remove the key.
@@ -96,6 +96,15 @@ export interface QuerySource {
   // explicitly empty → [] (all unchecked), otherwise → split comma list.
   getArrayParam: (key: string) => string[] | undefined
   setArrayParam: (key: string, v: string[] | undefined) => void
+}
+
+// A PendingQuery over a query held in memory rather than in the URL
+export function memoryQuery (initial: LocationQuery = {}): { store: Ref<LocationQuery>, pending: PendingQuery } {
+  const store = ref<LocationQuery>(initial)
+  const pending = new PendingQuery(() => store.value, async (query) => {
+    store.value = query as LocationQuery
+  })
+  return { store, pending }
 }
 
 // The query parameters a PendingQuery holds. setQuery takes several keys at

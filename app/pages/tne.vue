@@ -150,7 +150,7 @@
           />
         </div>
 
-        <!-- The map and its legend; while comparing, the saved query's map
+        <!-- The map and its legend; while comparing, the linked query's map
              beside the current one, moving in step -->
         <div class="cal-map-panes">
           <div class="cal-map-pane">
@@ -238,7 +238,7 @@
               :choropleth-classification="comparison.choroplethClassification"
               :flex-display-features="comparison.flexDisplayFeatures"
               :loading-stage="comparison.loadingProgress?.currentStage"
-              :sidebar-panel-open="!!comparisonPanelData?.row"
+              :sidebar-panel-open="comparisonPanelOpen"
               :selected-geoid="selectedAggregationGeoid"
               @select-aggregation="onSelectAggregation"
             >
@@ -259,7 +259,7 @@
               </template>
             </cal-map>
             <div class="cal-map-pane-label">
-              {{ comparisonName }}
+              Linked query
             </div>
           </div>
         </div>
@@ -268,6 +268,7 @@
           v-if="comparing"
           :scenario-params="scenarioParams"
           :census-geography-layer-options="censusGeographyLayerOptions"
+          :comparison-stop-buffer-radius="comparisonStopBufferRadius"
           @exit="exitComparison"
         />
       </div>
@@ -296,7 +297,7 @@
         </template>
         <template v-if="comparison.showLoadingModal">
           <p>
-            <strong>{{ comparisonName }}</strong>
+            <strong>Linked query</strong>
           </p>
           <cal-scenario-loading
             :progress="comparison.loadingProgress"
@@ -312,7 +313,7 @@
 
       <cal-compare-picker
         v-model:open="showComparisonPicker"
-        @load="compareQuery('Linked query', $event)"
+        @load="compareQuery"
       />
 
       <!-- Every trip behind the trip panel, or behind a Reports row, at full
@@ -392,7 +393,7 @@ import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
 import { useFetchMode } from '~/composables/useFetchMode'
 import { useUrlQuery } from '~/composables/useUrlQuery'
-import { PendingQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
+import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
 import { createScenarioParams } from '~/composables/scenarioParams'
 import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
 import { useScenario } from '~/composables/useScenario'
@@ -494,6 +495,7 @@ const {
   showLoadingModal,
   error,
   requestErrors,
+  failed: scenarioFailed,
   phasePlan: scenarioPhasePlan,
   phaseFractions: scenarioPhaseFractions,
   stopDepartureCount,
@@ -506,10 +508,7 @@ const {
 // Another query, loaded beside the URL's to compare. Its parameters are held
 // in memory, and it shares the URL's display settings, so both maps display
 // alike. Its scenario sits idle until a comparison loads.
-const comparisonStore = ref<LocationQuery>({})
-const comparisonQuery = new PendingQuery(() => comparisonStore.value, async (q) => {
-  comparisonStore.value = q as LocationQuery
-})
+const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
 const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, SCENARIO_DISPLAY_KEYS))
 const {
   stopBufferRadius: comparisonStopBufferRadius,
@@ -1262,9 +1261,8 @@ watch(() => [scenarioData.value, scenarioData.value?.stops.length, scenarioData.
 // Comparison
 //////////////////////
 
-// The query on the right-hand map, while comparing
-const comparisonName = ref<string>()
-const comparing = computed(() => comparisonName.value !== undefined)
+// Whether a linked query shows on the right-hand map
+const comparing = ref(false)
 const showComparisonPicker = ref(false)
 
 // The view both maps share while comparing: the current map's last view
@@ -1272,29 +1270,35 @@ const showComparisonPicker = ref(false)
 const linkedCamera = shallowRef<MapCamera>()
 
 // Loads a query beside the URL's, and runs the comparison
-async function compareQuery (name: string, query: Record<string, string | string[]>) {
+async function compareQuery (query: LocationQuery) {
   showComparisonPicker.value = false
   comparisonStore.value = query
-  comparisonName.value = name
+  comparing.value = true
   activeTab.value = { tab: 'map', sub: '' }
-  await comparison.runQuery(`Loaded "${name}" to compare`)
+  await comparison.runQuery('Loaded the linked query to compare')
 }
 
 function exitComparison () {
   comparison.clear()
   comparisonQuery.discard()
   comparisonStore.value = {}
-  comparisonName.value = undefined
+  comparing.value = false
 }
 
-// Closable once a scenario's run reports a failure, which stays on screen
+// Closable once a scenario reports a failure, which stays on screen
 const loadingModalClosable = computed(() =>
-  (showLoadingModal.value && (!!error.value || requestErrors.value.length > 0))
-  || (comparison.showLoadingModal && (!!comparison.error || comparison.requestErrors.length > 0)))
+  (showLoadingModal.value && scenarioFailed.value)
+  || (comparison.showLoadingModal && comparison.failed))
 
+// Closes the failure reports. A scenario still loading stays on screen, so a
+// failure it reports later is seen.
 function closeLoadingModal () {
-  showLoadingModal.value = false
-  comparison.showLoadingModal = false
+  if (scenarioFailed.value) {
+    showLoadingModal.value = false
+  }
+  if (comparison.failed) {
+    comparison.showLoadingModal = false
+  }
 }
 
 //////////////////////
@@ -1349,9 +1353,9 @@ async function resetFilters () {
   })
 }
 
-// Left-rail navigation. Filter/Map/Report require a loaded scenario; Query and
-// Analysis are always available. The disabled styling/labels derive from
-// railItemBlock so the buttons render from one template.
+// Left-rail navigation. Filter, Map and Report require a loaded scenario, and
+// a comparison leaves only Map available. The disabled styling and labels
+// derive from railItemBlock, so the buttons render from one template.
 interface RailItem { tab: string, icon: string, label: string, requiresScenario: boolean }
 const menuRailItems: RailItem[] = [
   { tab: 'query', icon: 'magnify', label: 'Query', requiresScenario: false },
@@ -1444,10 +1448,10 @@ function itemHelper (p: string): string {
   }
 }
 
-// Which query each map of a comparison shows
-.cal-map-pane-label {
+// Labels over a map pane's corner
+.cal-map-pane-label,
+.cal-acs-vintage {
   position: absolute;
-  top: 12px;
   left: 12px;
   z-index: 9;
   padding: 4px 10px;
@@ -1457,18 +1461,15 @@ function itemHelper (p: string): string {
   pointer-events: none;
 }
 
+// Which query each map of a comparison shows
+.cal-map-pane-label {
+  top: 12px;
+}
+
 .cal-acs-vintage {
-  position: absolute;
   bottom: 12px;
-  left: 12px;
-  z-index: 9;
-  padding: 4px 10px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--bulma-border);
-  border-radius: 4px;
   font-size: 12px;
   color: var(--bulma-text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  pointer-events: none;
 }
 </style>

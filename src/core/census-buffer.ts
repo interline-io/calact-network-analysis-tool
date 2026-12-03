@@ -12,6 +12,12 @@ import {
 // don't nest by FIPS and need server-side geometric containment (see #370).
 export const HIERARCHICAL_TIGER_LAYERS = new Set(['state', 'county', 'tract', 'bg'])
 
+// Whether a stop radius rules out aggregating by a layer: the stop buffers
+// roll up only through layers that nest by FIPS code.
+export function layerNeedsNoRadius (layer: string, stopBufferRadius: number): boolean {
+  return stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(layer)
+}
+
 // Shared shape for `CensusGeographyData` (scenario pipeline) and
 // `BufferGeographyIntersection` (per-entity buffer fetch) — both pass
 // directly into `apportionBuffer` and `<cal-census-details>`.

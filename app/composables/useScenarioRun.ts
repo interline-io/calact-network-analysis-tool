@@ -33,7 +33,7 @@ interface UseScenarioRunDeps {
 // The stream state passes through under its own names; renames happen at the
 // consumer's destructure, as the WSDOT components already do.
 export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
-  'loadingProgress' | 'showLoadingModal' | 'error' | 'requestErrors'
+  'loadingProgress' | 'showLoadingModal' | 'error' | 'requestErrors' | 'failed'
   | 'phasePlan' | 'phaseFractions' | 'stopDepartureCount'> {
   // Live accumulator, shared with the refetch composables so incremental
   // recomputes land in the same data. Reassigned on each fetch.
@@ -45,6 +45,8 @@ export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
   runInFlight: Ref<number>
   // Streams a scenario inside the shared modal/toast lifecycle.
   runQuery: (successToast: string) => Promise<void>
+  // Stops the run and drops the receiver, which stops the refetches too.
+  cancel: () => void
 }
 
 export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn {
@@ -116,11 +118,16 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
     showLoadingModal: stream.showLoadingModal,
     error: stream.error,
     requestErrors: stream.requestErrors,
+    failed: stream.failed,
     phasePlan: stream.phasePlan,
     phaseFractions: stream.phaseFractions,
     refetchInFlight,
     runInFlight,
     stopDepartureCount: stream.stopDepartureCount,
     runQuery: successToast => stream.runQuery(fetchScenario, successToast),
+    cancel: () => {
+      stream.cancel()
+      scenarioReceiver.value = undefined
+    },
   }
 }
