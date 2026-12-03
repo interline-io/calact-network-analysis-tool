@@ -104,7 +104,8 @@ import { useDownload } from '@interline-io/catenary'
 import { censusGeographyName, fmtDate, isAdminBoundaryDocument, isFavorite, type SavedGeography } from '~~/src/core'
 import { geographyLayerQuery, type CensusDataset } from '~~/src/tl/census'
 import { useInterlineAccountUrl } from '~/composables/useInterlineAccount'
-import { iwaErrorMessage, useSavedGeographies } from '~/composables/useSavedGeographies'
+import { useSavedGeographies } from '~/composables/useSavedGeographies'
+import { iwaErrorMessage } from '~/composables/useUserAssetAccess'
 
 // The user's saved geographies, to star, rename, load into a query, download
 // or delete. Self-contained: it reads and writes them itself.

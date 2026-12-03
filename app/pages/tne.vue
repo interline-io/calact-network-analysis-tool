@@ -50,6 +50,7 @@
             @fit-to-geographies="fitToGeographies"
             @clear-geographies="clearGeographies"
             @upload-saved="rememberSavedGeography($event.id, $event.name, $event.polygon)"
+            @load-saved-query="loadSavedQuery"
           />
         </div>
 
@@ -66,11 +67,13 @@
             :census-geography-layer-options="censusGeographyLayerOptions"
             :aggregate-geo-count="aggregateGeoCount"
             :aggregate-layer-label="aggregateLayerLabel"
+            :can-save-query="!!savedGeographyAccess?.save"
             :active-tab="activeTab.sub"
             @reset-filters="resetFilters"
             @show-query="activeTab = { tab: 'query', sub: '' }"
             @refresh-census="refreshCensusClip"
             @load-comparison="showComparisonPicker = true"
+            @save-query="showSaveQueryModal = true"
           />
         </div>
 
@@ -151,7 +154,7 @@
           />
         </div>
 
-        <!-- The map and its legend; while comparing, the linked query's map
+        <!-- The map and its legend; while comparing, the other query's map
              beside the current one, moving in step -->
         <div class="cal-map-panes">
           <div class="cal-map-pane">
@@ -314,7 +317,15 @@
 
       <cal-compare-picker
         v-model:open="showComparisonPicker"
-        @load="compareQuery('Linked query', $event)"
+        @compare-saved="compareSavedQuery"
+        @load="compareQuery($event.name, $event.query)"
+      />
+
+      <cal-saved-query-save-modal
+        v-model:open="showSaveQueryModal"
+        :request="saveQueryRequest"
+        @boundary-saved="onQueryBoundarySaved"
+        @saved="onQuerySaved"
       />
 
       <!-- Every trip behind the trip panel, or behind a Reports row, at full
@@ -384,6 +395,7 @@
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { until } from '@vueuse/core'
 import type { LocationQuery } from 'vue-router'
 import { useLazyQuery } from '@vue/apollo-composable'
 import { useBufferDetails } from '~/composables/useBufferDetails'
@@ -394,8 +406,11 @@ import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
 import { useFetchMode } from '~/composables/useFetchMode'
 import { useUrlQuery } from '~/composables/useUrlQuery'
+import { useUploadedGeography } from '~/composables/useUploadedGeography'
+import { useSavedQueries } from '~/composables/useSavedQueries'
+import { iwaErrorMessage } from '~/composables/useUserAssetAccess'
 import { PendingQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
-import { createScenarioParams } from '~/composables/scenarioParams'
+import { applyScenarioQuery, createScenarioParams, savedScenarioQuery } from '~/composables/scenarioParams'
 import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
@@ -422,6 +437,17 @@ import {
   FILTER_COLLAPSED_WIDTH,
   FILTER_EXPANDED_WIDTH,
   STOP_CLUSTER_DEFAULT_DISTANCE,
+  bboxMetadata,
+  fmtDateRange,
+  isPolygonal,
+  mergePolygons,
+  polygonBbox,
+  queryAreaLabel,
+  savedQueryMetadata,
+  uploadSaveRequest,
+  type SavedGeography,
+  type SavedQuery,
+  type SaveQueryRequest,
 } from '~~/src/core'
 import { useRouter } from '#imports'
 import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
@@ -431,6 +457,9 @@ import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTran
 const urlQuery = useUrlQuery()
 const { query, setQuery } = urlQuery
 const scenarioParams = createScenarioParams(urlQuery)
+// The file being uploaded on the Query tab: part of the URL's query area, as
+// the URL can't hold it, and only the URL's
+const { upload: sessionUpload, clear: clearSessionUpload } = useUploadedGeography()
 const {
   showAggAreas,
   aggClipMode,
@@ -442,6 +471,8 @@ const {
 const {
   bbox,
   cannedBbox,
+  startDate,
+  endDate,
   geographyIds,
   geomSource,
   geomLayer,
@@ -504,7 +535,7 @@ const {
   runQuery: runScenarioQuery,
   refreshCensusClip,
   clear: clearScenarioData,
-} = useScenario({ scenarioParams, fetchMode })
+} = useScenario({ scenarioParams, fetchMode, upload: sessionUpload })
 
 // Another query, loaded beside the URL's to compare. Its parameters are held
 // in memory, and it shares the URL's display settings, so both maps display
@@ -515,6 +546,7 @@ const comparisonQuery = new PendingQuery(() => comparisonStore.value, async (q) 
 })
 const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, SCENARIO_DISPLAY_KEYS))
 const {
+  geomSource: comparisonGeomSource,
   stopBufferRadius: comparisonStopBufferRadius,
   fixedRouteEnabled: comparisonFixedRouteEnabled,
 } = comparisonParams.inputs
@@ -780,10 +812,12 @@ const mapExtentCenter = computed((): Point | undefined => {
 // the map, depends on the window and mustn't replace it. Once the user moves
 // the map, or switches to map-extent mode, the visible extent is the area.
 let holdLinkedExtent = geomSource.value === 'mapExtent' && !!query.value.bbox
+// Set while a saved query opens, as its extent is likewise the area it ran on
+let openingSavedExtent = false
 
 watch(geomSource, () => {
-  holdLinkedExtent = false
-  if (geomSource.value === 'mapExtent' && mapExtent.value) {
+  holdLinkedExtent = openingSavedExtent
+  if (geomSource.value === 'mapExtent' && mapExtent.value && !holdLinkedExtent) {
     bbox.value = mapExtent.value
   }
 })
@@ -1285,6 +1319,17 @@ async function compareQuery (name: string, query: Record<string, string | string
   // loaded they ignore the change. Started in the same tick, the run would
   // make them defer it and fetch everything again once the run ends.
   await nextTick()
+  // A saved boundary the query names loads first, as the main query's Run
+  // button waits for it; otherwise the run would fall back to the box
+  if (comparisonGeomSource.value === 'custom') {
+    await until(() => comparison.savedGeographyLoading).toBe(false)
+    if (!comparison.savedSelectionRunnable) {
+      showToast(comparison.queryGeographyMessages[0]?.text
+        ?? `"${name}" runs on an uploaded file that wasn't saved, so it can't be compared.`, 'danger')
+      exitComparison()
+      return
+    }
+  }
   await comparison.runQuery(`Loaded "${name}" to compare`)
 }
 
@@ -1313,6 +1358,123 @@ function closeLoadingModal () {
   if (comparisonFailed.value) {
     comparison.showLoadingModal = false
   }
+}
+
+//////////////////////
+// Saved queries
+//////////////////////
+
+const showSaveQueryModal = ref(false)
+const { get: getSavedQuery } = useSavedQueries()
+
+// What Save query saves: the URL's scenario parameters, listed with their area
+// and dates. Built only while the modal is open, as it copies a file being
+// uploaded, which is saved with the query.
+const saveQueryRequest = computed((): SaveQueryRequest | null => {
+  if (!showSaveQueryModal.value) {
+    return null
+  }
+  const saved = savedScenarioQuery(query.value)
+  const areaLabel = queryAreaLabel({
+    geomSource: geomSource.value,
+    queryAreaName: queryAreaName.value,
+    censusGeographies: censusGeographiesSelected.value,
+  })
+  const dates = fmtDateRange(startDate.value, endDate.value)
+  // The filters that are on, each with its values
+  const filters = new Map<string, string[]>()
+  for (const tag of filterTags.value) {
+    if (tag.active && tag.label !== 'Dates') {
+      filters.set(tag.label, [...(filters.get(tag.label) || []), tag.value])
+    }
+  }
+  // A name from what sets the query apart: its area, unless it's only a box,
+  // and its first filter
+  const namedArea = geomSource.value === 'custom' || geomSource.value === 'adminBoundary' ? areaLabel : ''
+  const firstFilter = [...filters.values()][0]?.join(', ') ?? ''
+  const upload = geomSource.value === 'custom' ? sessionUpload.value : null
+  return {
+    defaultName: [namedArea, firstFilter, dates].filter(Boolean).join(', ').slice(0, 200),
+    summary: [
+      `Area: ${areaLabel}`,
+      `Dates: ${dates}`,
+      ...[...filters].map(([label, values]) => `${label}: ${values.join(', ')}`),
+    ],
+    query: saved,
+    metadata: savedQueryMetadata(saved, areaLabel, bboxMetadata(queryAreaExtent())),
+    boundary: upload?.result ? uploadSaveRequest(upload.filename, upload.result) : undefined,
+  }
+})
+
+// The query area's extent, for the saved query's bbox
+function queryAreaExtent (): Bbox | undefined {
+  if (queryPolygon.value) {
+    return polygonBbox(queryPolygon.value)
+  }
+  if (geomSource.value === 'adminBoundary') {
+    const outlines = censusGeographiesSelected.value.map(g => g.geometry).filter(isPolygonal)
+    return outlines.length > 0 ? polygonBbox(mergePolygons(outlines)) : undefined
+  }
+  return bbox.value.valid ? bbox.value : undefined
+}
+
+// The uploaded file is saved as a boundary, so the URL names it from now on,
+// as when it's saved from the Query tab
+function onQueryBoundarySaved (boundary: SavedGeography) {
+  const polygon = sessionUpload.value?.result?.polygon
+  if (polygon) {
+    rememberSavedGeography(boundary.id, boundary.name, polygon)
+  }
+  void setQuery({ geomSource: 'custom', savedGeographies: boundary.id })
+  clearSessionUpload()
+}
+
+function onQuerySaved ({ query: saved, boundary }: { query: SavedQuery, boundary?: SavedGeography }) {
+  showToast(boundary
+    ? `Saved "${saved.name}" and its boundary "${boundary.name}" to your profile`
+    : `Saved "${saved.name}" to your profile`, 'success')
+}
+
+// A saved query's parameters, or a toast saying why it couldn't load
+async function fetchSavedQuery (id: string): Promise<{ name: string, query: Record<string, string> } | null> {
+  try {
+    const saved = await getSavedQuery(id)
+    return { name: saved.name, query: saved.content.query }
+  } catch (e) {
+    showToast(`Couldn't load the saved query: ${iwaErrorMessage(e)}`, 'danger')
+    return null
+  }
+}
+
+async function loadSavedQuery (id: string) {
+  const saved = await fetchSavedQuery(id)
+  if (saved) {
+    await openSavedQuery(saved)
+  }
+}
+
+async function compareSavedQuery (id: string) {
+  showComparisonPicker.value = false
+  const saved = await fetchSavedQuery(id)
+  if (saved) {
+    await compareQuery(saved.name, saved.query)
+  }
+}
+
+// Fills in the Query tab from a saved query, ready to run. A file being
+// uploaded would take the place of the query's area, so it goes.
+async function openSavedQuery (saved: { name: string, query: Record<string, string> }) {
+  clearSessionUpload()
+  const keepExtent = saved.query.geomSource === 'mapExtent' && !!saved.query.bbox
+  openingSavedExtent = keepExtent
+  holdLinkedExtent = keepExtent
+  try {
+    await applyScenarioQuery(urlQuery, saved.query)
+  } finally {
+    openingSavedExtent = false
+  }
+  fitToGeographies()
+  showToast(`Loaded "${saved.name}". Check its settings, then run it.`, 'success')
 }
 
 //////////////////////

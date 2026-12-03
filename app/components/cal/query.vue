@@ -4,124 +4,315 @@
       Transit Network Explorer
     </cal-title>
 
-    <cat-msg v-if="props.scenarioLoaded" variant="warning">
-      <p>A browse query is currently loaded.</p>
-      <cat-button variant="warning" class="mt-3" @click="emit('resetScenario')">
-        Reset and start a new query
-      </cat-button>
-    </cat-msg>
-    <cat-msg v-else variant="info">
-      <p>Start by specifying your desired date range and geographic bounds. To explore stops, routes, and frequencies on the map and in tabular view click <em>Run Browse Query</em>. Or for more specialized analysis, click <em>Run Advanced Analysis</em>.</p>
-    </cat-msg>
+    <!-- The intro and the form, defined once: shown in the Start a new query
+         tab, or on their own when there are no tabs -->
+    <define-new-query>
+      <cat-msg v-if="props.scenarioLoaded" variant="warning">
+        <p>A browse query is currently loaded.</p>
+        <cat-button variant="warning" class="mt-3" @click="emit('resetScenario')">
+          Reset and start a new query
+        </cat-button>
+      </cat-msg>
+      <cat-msg v-else variant="info">
+        <p>Start by specifying your desired date range and geographic bounds. To explore stops, routes, and frequencies on the map and in tabular view click <em>Run Browse Query</em>. Or for more specialized analysis, click <em>Run Advanced Analysis</em>.</p>
+      </cat-msg>
 
-    <!-- A named form makes the query controls a landmark screen reader
-         users can jump to. All buttons inside are type=button and the
-         widgets consume their own Enter keys, so there is no implicit
-         submission; submit.prevent guards the residual cases. -->
-    <form
-      class="cal-body"
-      :class="{ 'is-locked': props.scenarioLoaded }"
-      aria-label="Transit network query parameters"
-      @submit.prevent
-    >
-      <cat-msg title="Date range" variant="dark">
-        <cat-field>
-          <template #label>
-            <cat-tooltip text="The start date is used to define which week is used to calculate the days-of-week on which a route runs or a stop is served. By default, the start date is the next Monday.">
-              Start date
-              <cat-icon size="small" icon="information" />
-            </cat-tooltip>
-          </template>
-          <cat-datepicker
-            v-model="startDate"
+      <!-- A named form makes the query controls a landmark screen reader
+           users can jump to. All buttons inside are type=button and the
+           widgets consume their own Enter keys, so there is no implicit
+           submission; submit.prevent guards the residual cases. -->
+      <form
+        class="cal-body"
+        :class="{ 'is-locked': props.scenarioLoaded }"
+        aria-label="Transit network query parameters"
+        @submit.prevent
+      >
+        <cat-msg title="Date range" variant="dark">
+          <cat-field>
+            <template #label>
+              <cat-tooltip text="The start date is used to define which week is used to calculate the days-of-week on which a route runs or a stop is served. By default, the start date is the next Monday.">
+                Start date
+                <cat-icon size="small" icon="information" />
+              </cat-tooltip>
+            </template>
+            <cat-datepicker
+              v-model="startDate"
+              :min-date="pickerMinDate"
+              :max-date="pickerMaxDate"
+              :years-range="datePickerYearsRange"
+              :variant="isStartDateInRange ? undefined : 'danger'"
+            />
+          </cat-field>
+          <cal-end-date-field
+            v-model:end="endDate"
+            v-model:single-day="selectSingleDay"
             :min-date="pickerMinDate"
             :max-date="pickerMaxDate"
             :years-range="datePickerYearsRange"
-            :variant="isStartDateInRange ? undefined : 'danger'"
-          />
-        </cat-field>
-        <cal-end-date-field
-          v-model:end="endDate"
-          v-model:single-day="selectSingleDay"
-          :min-date="pickerMinDate"
-          :max-date="pickerMaxDate"
-          :years-range="datePickerYearsRange"
-          :invalid="!(isEndDateInRange && isEndDateValid)"
-          :before-start="!isEndDateValid"
-          single-day-title="Remove end date (query a single day)"
-        >
-          <template #label>
-            <cat-tooltip text="By default, the end date is one week after the start date.">
-              End date
-              <cat-icon size="small" icon="information" />
-            </cat-tooltip>
-          </template>
-        </cal-end-date-field>
-        <p v-if="!isStartDateInRange || !isEndDateInRange" class="help is-danger">
-          Dates must be between {{ fmtDate(validMinDate, 'MMM d, yyyy') }} (the
-          start of the Feed Archive) and {{ fmtDate(validMaxDate, 'MMM d, yyyy') }}.
-        </p>
-        <p v-else-if="datesOutsidePickerRange" class="help">
-          Dates are outside the default range (last 90 days to next year) —
-          results depend on feed versions imported from the Feed Archive.
-        </p>
-
-        <div class="cal-query-archive">
-          <p class="help">
-            Querying past dates? Pin exact feed versions from the Feed Archive.
+            :invalid="!(isEndDateInRange && isEndDateValid)"
+            :before-start="!isEndDateValid"
+            single-day-title="Remove end date (query a single day)"
+          >
+            <template #label>
+              <cat-tooltip text="By default, the end date is one week after the start date.">
+                End date
+                <cat-icon size="small" icon="information" />
+              </cat-tooltip>
+            </template>
+          </cal-end-date-field>
+          <p v-if="!isStartDateInRange || !isEndDateInRange" class="help is-danger">
+            Dates must be between {{ fmtDate(validMinDate, 'MMM d, yyyy') }} (the
+            start of the Feed Archive) and {{ fmtDate(validMaxDate, 'MMM d, yyyy') }}.
           </p>
-          <div class="cal-query-archive-actions">
-            <cat-button variant="ghost" class="cal-query-archive-link" @click="showFvPicker = true">
-              Open Feed Archive…
-              <span v-if="fvOverrideCount > 0" class="cal-query-fv-badge">{{ fvOverrideCount }}</span>
-            </cat-button>
-            <cat-button
-              v-if="fvOverrideCount > 0"
-              variant="ghost"
-              class="cal-query-archive-link"
-              @click="fvids = ''"
-            >
-              Clear overrides
-            </cat-button>
-          </div>
-          <cal-feed-version-override-summary
-            v-if="fvOverrideCount > 0"
-            :fvids="fvids"
-            class="mt-2"
-          />
-        </div>
-      </cat-msg>
+          <p v-else-if="datesOutsidePickerRange" class="help">
+            Dates are outside the default range (last 90 days to next year) —
+            results depend on feed versions imported from the Feed Archive.
+          </p>
 
-      <cat-msg title="Geographic Bounds" variant="dark">
-        <div class="columns is-align-items-flex-end">
-          <div class="column is-half">
-            <cat-field>
-              <template #label>
-                <cat-tooltip text="Specify the area of interest for your query. The area is used to query for transit stops, as well as the routes that serve those stops. Note that routes that traverse the area without any designated stops will not be identified.">
-                  Select geography by
-                  <cat-icon icon="information" />
-                </cat-tooltip>
-              </template>
-              <cat-select v-model="geomSource">
-                <option
-                  v-for="[key, label] of Object.entries(geomSources)"
-                  :key="key"
-                  :value="key"
+          <div class="cal-query-archive">
+            <p class="help">
+              Querying past dates? Pin exact feed versions from the Feed Archive.
+            </p>
+            <div class="cal-query-archive-actions">
+              <cat-button variant="ghost" class="cal-query-archive-link" @click="showFvPicker = true">
+                Open Feed Archive…
+                <span v-if="fvOverrideCount > 0" class="cal-query-fv-badge">{{ fvOverrideCount }}</span>
+              </cat-button>
+              <cat-button
+                v-if="fvOverrideCount > 0"
+                variant="ghost"
+                class="cal-query-archive-link"
+                @click="fvids = ''"
+              >
+                Clear overrides
+              </cat-button>
+            </div>
+            <cal-feed-version-override-summary
+              v-if="fvOverrideCount > 0"
+              :fvids="fvids"
+              class="mt-2"
+            />
+          </div>
+        </cat-msg>
+
+        <cat-msg title="Geographic Bounds" variant="dark">
+          <div class="columns is-align-items-flex-end">
+            <div class="column is-half">
+              <cat-field>
+                <template #label>
+                  <cat-tooltip text="Specify the area of interest for your query. The area is used to query for transit stops, as well as the routes that serve those stops. Note that routes that traverse the area without any designated stops will not be identified.">
+                    Select geography by
+                    <cat-icon icon="information" />
+                  </cat-tooltip>
+                </template>
+                <cat-select v-model="geomSource">
+                  <option
+                    v-for="[key, label] of Object.entries(geomSources)"
+                    :key="key"
+                    :value="key"
+                  >
+                    {{ label }}
+                  </option>
+                </cat-select>
+              </cat-field>
+            </div>
+
+            <div class="column is-half" :class="{ 'is-hidden': geomSource !== 'adminBoundary' }">
+              <cat-field>
+                <template #label>
+                  Boundary type
+                </template>
+                <cat-select v-model="geomLayer">
+                  <option
+                    v-for="option of props.censusGeographyLayerOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </cat-select>
+              </cat-field>
+            </div>
+          </div>
+
+          <div class="container is-max-tablet" :class="{ 'is-hidden': geomSource !== 'adminBoundary' }">
+            <p v-if="props.viewportGeographiesLoading" class="help mb-2">
+              <cat-icon icon="loading" size="small" />
+              Loading boundaries...
+            </p>
+            <p v-else-if="(props.viewportGeographies?.length ?? 0) > 0" class="help mb-2">
+              {{ props.viewportGeographies?.length }} boundaries visible on map<span v-if="geographyIds.length > 0">, {{ geographyIds.length }} selected</span>. Click to select.
+            </p>
+            <p v-if="!props.viewportGeographiesLoading && (props.viewportGeographies?.length ?? 0) >= (props.viewportGeographiesLimit ?? 1000)" class="help has-text-warning-dark mb-2">
+              Results limited to {{ props.viewportGeographiesLimit ?? 1000 }} boundaries. Zoom in to see all boundaries in the viewport.
+            </p>
+
+            <cat-field label="Selected administrative boundaries">
+              <!-- Real buttons outside the label element: the previous href-less
+                   anchors inside the label slot were keyboard-unreachable and
+                   their text polluted the taginput's accessible name. -->
+              <div v-if="geographyIds.length > 0" class="cal-boundary-actions">
+                <cat-button
+                  v-if="props.savedGeographyAccess?.save"
+                  variant="ghost"
+                  size="small"
+                  :disabled="!adminSaveReady"
+                  @click="showSaveModal = true"
                 >
-                  {{ label }}
-                </option>
-              </cat-select>
+                  Save boundaries…
+                </cat-button>
+                <cat-button variant="ghost" size="small" @click="emit('fitToGeographies')">
+                  Show on map
+                </cat-button>
+                <cat-button variant="ghost" size="small" @click="emit('clearGeographies')">
+                  Clear all
+                </cat-button>
+              </div>
+              <cat-taginput
+                v-model="geographyIds"
+                v-model:input="geomSearch"
+                :open-on-focus="true"
+                :options="selectedGeographyTagOptions"
+                icon="magnify"
+                placeholder="Search..."
+                fullwidth
+                :loading="geomResultLoading"
+                @select="emit('fitToGeographies')"
+              >
+                <template #header>
+                  <strong>
+                    <span v-if="geomSearch.length < 2">Type to search...</span>
+                    <span v-else-if="geomResultLoading">Loading...</span>
+                    <span v-else-if="selectedGeographyTagOptions.length === 0">No results found</span>
+                    <span v-else>{{ selectedGeographyTagOptions.length }} results found</span>
+                  </strong>
+                </template>
+                <template #option="{ option }">
+                  <div class="is-flex is-align-items-center">
+                    <span>{{ option.name }}</span>
+                    <span class="tag is-light ml-2">
+                      {{ option.layerName }}
+                    </span>
+                  </div>
+                </template>
+              </cat-taginput>
             </cat-field>
           </div>
 
-          <div class="column is-half" :class="{ 'is-hidden': geomSource !== 'adminBoundary' }">
+          <div v-if="geomSource === 'custom'" class="container is-max-tablet">
+            <!-- A wizard of sorts: choose saved boundaries or upload a file
+                 (Upload a new file adds one with boundaries chosen); review the
+                 file's features, with Cancel to discard it; saving returns to
+                 the saved boundaries with the new one chosen. -->
+            <cal-saved-geography-picker
+              v-if="props.savedGeographyAccess?.list && !upload && !addingFile"
+              v-model="savedGeographies"
+            />
+            <cal-geography-upload v-if="upload || addingFile || savedGeographies.length === 0" @show-on-map="emit('fitToGeographies')" />
+            <template v-else>
+              <p v-if="props.savedGeographyLoading" class="help">
+                <cat-icon icon="loading" size="small" />
+                Loading the saved boundaries...
+              </p>
+              <p
+                v-for="message of props.savedGeographyMessages || []"
+                :key="message.text"
+                class="help"
+                :class="message.variant === 'danger' ? 'is-danger' : 'has-text-warning-dark'"
+                role="alert"
+              >
+                {{ message.text }}
+              </p>
+            </template>
+            <!-- Left, a way out of or into uploading; right, the step's actions -->
+            <div class="level is-mobile mt-2">
+              <div class="level-left">
+                <cat-button v-if="upload || addingFile" size="small" @click="cancelUpload">
+                  Cancel
+                </cat-button>
+                <cat-button v-else-if="savedGeographies.length > 0" size="small" icon-left="cloud-upload" @click="addingFile = true">
+                  Upload a new file…
+                </cat-button>
+              </div>
+              <div class="level-right">
+                <cat-button
+                  v-if="upload && props.savedGeographyAccess?.save"
+                  size="small"
+                  :disabled="!upload.result"
+                  @click="showSaveModal = true"
+                >
+                  Save GeoJSON bounds…
+                </cat-button>
+                <div v-else-if="!upload && !addingFile" class="field is-grouped">
+                  <div v-if="props.accountHasSavedBoundaries" class="control">
+                    <!-- A new tab, as leaving this page drops the results -->
+                    <nuxt-link to="/admin/profile#saved-boundaries" target="_blank" rel="noopener" class="button is-small" title="Your saved boundaries, on your account page">
+                      <span>Manage saved boundaries<span class="is-sr-only"> (opens in a new tab)</span></span>
+                      <cat-icon icon="open-in-new" size="small" />
+                    </nuxt-link>
+                  </div>
+                  <cat-button
+                    v-if="savedGeographies.length > 0 && (props.queryPolygon || (props.censusGeographiesSelected?.length ?? 0) > 0)"
+                    size="small"
+                    @click="emit('fitToGeographies')"
+                  >
+                    Show on map
+                  </cat-button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </cat-msg>
+
+        <cat-msg
+          title="Advanced Settings"
+          variant="dark"
+          expandable
+        >
+          <div class="container is-max-tablet">
+            <!-- Data to Load Section -->
+            <cat-field label="Data to Load">
+              <ul class="cal-query-data-toggles">
+                <li>
+                  <cat-checkbox v-model="includeFixedRoute">
+                    Include Fixed-Route Transit
+                  </cat-checkbox>
+                </li>
+                <li>
+                  <cat-checkbox v-model="includeFlexAreas">
+                    Include Flex Service Areas
+                  </cat-checkbox>
+                </li>
+                <li>
+                  <cat-checkbox v-model="includeCensus">
+                    Include Census Demographics
+                  </cat-checkbox>
+                  <cat-tooltip text="Census (ACS) demographic values for aggregation areas and stop statistical radius buffers. Uncheck to skip loading demographics; demographic columns and area details will be unavailable.">
+                    <cat-icon size="small" icon="information" />
+                  </cat-tooltip>
+                </li>
+              </ul>
+            </cat-field>
+
+            <!-- Census Geography Dataset -->
+            <cal-census-dataset-picker
+              v-model="geoDatasetName"
+              label="Census geography dataset"
+              tooltip="Select which version of TIGER census boundaries to use for admin boundary selection and geographic aggregation."
+              name-filter="tiger"
+            />
+
+            <!-- Aggregation Section -->
             <cat-field>
               <template #label>
-                Boundary type
+                <cat-tooltip text="Group data within the Report tab by geographic boundaries (cities, counties, etc.). This creates a summary table showing aggregated statistics for each geographic area. Currently only available when 'Stop' is selected as the data view.">
+                  Aggregate by Census geographic hierarchy level
+                  <cat-icon icon="information" />
+                </cat-tooltip>
               </template>
-              <cat-select v-model="geomLayer">
+              <cat-select v-model="aggregateLayer">
                 <option
-                  v-for="option of props.censusGeographyLayerOptions"
+                  v-for="option of censusGeographyLayerOptions"
                   :key="option.value"
                   :value="option.value"
                 >
@@ -130,239 +321,85 @@
               </cat-select>
             </cat-field>
           </div>
-        </div>
+        </cat-msg>
 
-        <div class="container is-max-tablet" :class="{ 'is-hidden': geomSource !== 'adminBoundary' }">
-          <p v-if="props.viewportGeographiesLoading" class="help mb-2">
-            <cat-icon icon="loading" size="small" />
-            Loading boundaries...
-          </p>
-          <p v-else-if="(props.viewportGeographies?.length ?? 0) > 0" class="help mb-2">
-            {{ props.viewportGeographies?.length }} boundaries visible on map<span v-if="geographyIds.length > 0">, {{ geographyIds.length }} selected</span>. Click to select.
-          </p>
-          <p v-if="!props.viewportGeographiesLoading && (props.viewportGeographies?.length ?? 0) >= (props.viewportGeographiesLimit ?? 1000)" class="help has-text-warning-dark mb-2">
-            Results limited to {{ props.viewportGeographiesLimit ?? 1000 }} boundaries. Zoom in to see all boundaries in the viewport.
-          </p>
-
-          <cat-field label="Selected administrative boundaries">
-            <!-- Real buttons outside the label element: the previous href-less
-                 anchors inside the label slot were keyboard-unreachable and
-                 their text polluted the taginput's accessible name. -->
-            <div v-if="geographyIds.length > 0" class="cal-boundary-actions">
-              <cat-button
-                v-if="props.savedGeographyAccess?.save"
-                variant="ghost"
-                size="small"
-                :disabled="!adminSaveReady"
-                @click="showSaveModal = true"
-              >
-                Save boundaries…
-              </cat-button>
-              <cat-button variant="ghost" size="small" @click="emit('fitToGeographies')">
-                Show on map
-              </cat-button>
-              <cat-button variant="ghost" size="small" @click="emit('clearGeographies')">
-                Clear all
-              </cat-button>
+        <cat-msg v-if="debugMenu" title="Debug menu" variant="warning">
+          <cat-field label="Preset bounding box">
+            <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
+              <cat-select v-model="cannedBbox">
+                <option v-for="[cannedBboxName, cannedBboxDetails] of Object.entries(cannedBboxes)" :key="cannedBboxName" :value="cannedBboxName">
+                  {{ cannedBboxDetails.label }}
+                </option>
+              </cat-select>
             </div>
-            <cat-taginput
-              v-model="geographyIds"
-              v-model:input="geomSearch"
-              :open-on-focus="true"
-              :options="selectedGeographyTagOptions"
-              icon="magnify"
-              placeholder="Search..."
-              fullwidth
-              :loading="geomResultLoading"
-              @select="emit('fitToGeographies')"
-            >
-              <template #header>
-                <strong>
-                  <span v-if="geomSearch.length < 2">Type to search...</span>
-                  <span v-else-if="geomResultLoading">Loading...</span>
-                  <span v-else-if="selectedGeographyTagOptions.length === 0">No results found</span>
-                  <span v-else>{{ selectedGeographyTagOptions.length }} results found</span>
-                </strong>
-              </template>
-              <template #option="{ option }">
-                <div class="is-flex is-align-items-center">
-                  <span>{{ option.name }}</span>
-                  <span class="tag is-light ml-2">
-                    {{ option.layerName }}
-                  </span>
-                </div>
-              </template>
-            </cat-taginput>
           </cat-field>
-        </div>
+          <cat-field label="GraphQL requests">
+            <cat-select v-model="fetchMode">
+              <option value="bff">
+                From the server (BFF)
+              </option>
+              <option value="direct">
+                From the browser (direct)
+              </option>
+            </cat-select>
+          </cat-field>
+        </cat-msg>
 
-        <div v-if="geomSource === 'custom'" class="container is-max-tablet">
-          <!-- A wizard of sorts: choose saved boundaries or upload a file
-               (Upload a new file adds one with boundaries chosen); review the
-               file's features, with Cancel to discard it; saving returns to
-               the saved boundaries with the new one chosen. -->
-          <cal-saved-geography-picker
-            v-if="props.savedGeographyAccess?.list && !upload && !addingFile"
-            v-model="savedGeographies"
-          />
-          <cal-geography-upload v-if="upload || addingFile || savedGeographies.length === 0" @show-on-map="emit('fitToGeographies')" />
-          <template v-else>
-            <p v-if="props.savedGeographyLoading" class="help">
-              <cat-icon icon="loading" size="small" />
-              Loading the saved boundaries...
-            </p>
-            <p
-              v-for="message of props.savedGeographyMessages || []"
-              :key="message.text"
-              class="help"
-              :class="message.variant === 'danger' ? 'is-danger' : 'has-text-warning-dark'"
-              role="alert"
-            >
-              {{ message.text }}
-            </p>
-          </template>
-          <!-- Left, a way out of or into uploading; right, the step's actions -->
-          <div class="level is-mobile mt-2">
-            <div class="level-left">
-              <cat-button v-if="upload || addingFile" size="small" @click="cancelUpload">
-                Cancel
-              </cat-button>
-              <cat-button v-else-if="savedGeographies.length > 0" size="small" icon-left="cloud-upload" @click="addingFile = true">
-                Upload a new file…
-              </cat-button>
-            </div>
-            <div class="level-right">
-              <cat-button
-                v-if="upload && props.savedGeographyAccess?.save"
-                size="small"
-                :disabled="!upload.result"
-                @click="showSaveModal = true"
-              >
-                Save GeoJSON bounds…
-              </cat-button>
-              <div v-else-if="!upload && !addingFile" class="field is-grouped">
-                <div v-if="props.accountHasSavedBoundaries" class="control">
-                  <!-- A new tab, as leaving this page drops the results -->
-                  <nuxt-link to="/admin/profile#saved-boundaries" target="_blank" rel="noopener" class="button is-small" title="Your saved boundaries, on your account page">
-                    <span>Manage saved boundaries<span class="is-sr-only"> (opens in a new tab)</span></span>
-                    <cat-icon icon="open-in-new" size="small" />
-                  </nuxt-link>
-                </div>
-                <cat-button
-                  v-if="savedGeographies.length > 0 && (props.queryPolygon || (props.censusGeographiesSelected?.length ?? 0) > 0)"
-                  size="small"
-                  @click="emit('fitToGeographies')"
-                >
-                  Show on map
-                </cat-button>
+        <div class="field has-addons cal-query-actions">
+          <cat-button variant="primary" :disabled="!validQueryParams" v-bind="runButtonA11y" class="is-fullwidth is-large" @click="emit('explore')">
+            Run Browse Query
+          </cat-button>
+          <cat-button variant="primary" outlined :disabled="!validQueryParams" v-bind="runButtonA11y" class="is-fullwidth is-large" @click="emit('switchToAnalysisTab')">
+            Run Advanced Analysis
+          </cat-button>
+        </div>
+        <!-- Explains why the run buttons are disabled (#390: a screen reader
+             user could not tell). Referenced by both buttons via
+             aria-describedby, and always rendered so the polite live region
+             reliably announces when the blocker appears or clears. -->
+        <p
+          id="cal-query-blocked-reason"
+          class="help cal-query-blocked-reason"
+          :class="{ 'is-danger': queryBlockedReason }"
+          aria-live="polite"
+        >
+          {{ queryBlockedReason }}
+        </p>
+      </form>
+    </define-new-query>
+
+    <!-- For an account that can keep queries: start one, or load a saved one -->
+    <cat-tabs v-if="showStartTabs" v-model="startMode" expanded class="cal-query-start">
+      <cat-tab-item value="new" label="Start a new query">
+        <reuse-new-query />
+      </cat-tab-item>
+      <cat-tab-item value="saved" label="Load a saved query">
+        <cat-msg variant="info">
+          <p>Load a query you've saved. Its dates, area and filters fill in the form, ready to check and run.</p>
+        </cat-msg>
+        <div class="cal-body">
+          <cat-msg title="Saved queries" variant="dark">
+            <cal-saved-query-list v-model:selected="savedQueryId" label="Saved queries" />
+            <div class="level is-mobile mt-4">
+              <div class="level-left" />
+              <div class="level-right">
+                <!-- A new tab, as leaving this page drops the results -->
+                <nuxt-link to="/admin/profile#saved-queries" target="_blank" rel="noopener" class="button is-small" title="Your saved queries, on your account page">
+                  <span>Manage saved queries<span class="is-sr-only"> (opens in a new tab)</span></span>
+                  <cat-icon icon="open-in-new" size="small" />
+                </nuxt-link>
               </div>
             </div>
+          </cat-msg>
+          <div class="field cal-query-actions">
+            <cat-button variant="primary" :disabled="!savedQueryId" class="is-fullwidth is-large" @click="loadSavedQuery">
+              Load Saved Query
+            </cat-button>
           </div>
         </div>
-      </cat-msg>
-
-      <cat-msg
-        title="Advanced Settings"
-        variant="dark"
-        expandable
-      >
-        <div class="container is-max-tablet">
-          <!-- Data to Load Section -->
-          <cat-field label="Data to Load">
-            <ul class="cal-query-data-toggles">
-              <li>
-                <cat-checkbox v-model="includeFixedRoute">
-                  Include Fixed-Route Transit
-                </cat-checkbox>
-              </li>
-              <li>
-                <cat-checkbox v-model="includeFlexAreas">
-                  Include Flex Service Areas
-                </cat-checkbox>
-              </li>
-              <li>
-                <cat-checkbox v-model="includeCensus">
-                  Include Census Demographics
-                </cat-checkbox>
-                <cat-tooltip text="Census (ACS) demographic values for aggregation areas and stop statistical radius buffers. Uncheck to skip loading demographics; demographic columns and area details will be unavailable.">
-                  <cat-icon size="small" icon="information" />
-                </cat-tooltip>
-              </li>
-            </ul>
-          </cat-field>
-
-          <!-- Census Geography Dataset -->
-          <cal-census-dataset-picker
-            v-model="geoDatasetName"
-            label="Census geography dataset"
-            tooltip="Select which version of TIGER census boundaries to use for admin boundary selection and geographic aggregation."
-            name-filter="tiger"
-          />
-
-          <!-- Aggregation Section -->
-          <cat-field>
-            <template #label>
-              <cat-tooltip text="Group data within the Report tab by geographic boundaries (cities, counties, etc.). This creates a summary table showing aggregated statistics for each geographic area. Currently only available when 'Stop' is selected as the data view.">
-                Aggregate by Census geographic hierarchy level
-                <cat-icon icon="information" />
-              </cat-tooltip>
-            </template>
-            <cat-select v-model="aggregateLayer">
-              <option
-                v-for="option of censusGeographyLayerOptions"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </option>
-            </cat-select>
-          </cat-field>
-        </div>
-      </cat-msg>
-
-      <cat-msg v-if="debugMenu" title="Debug menu" variant="warning">
-        <cat-field label="Preset bounding box">
-          <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
-            <cat-select v-model="cannedBbox">
-              <option v-for="[cannedBboxName, cannedBboxDetails] of Object.entries(cannedBboxes)" :key="cannedBboxName" :value="cannedBboxName">
-                {{ cannedBboxDetails.label }}
-              </option>
-            </cat-select>
-          </div>
-        </cat-field>
-        <cat-field label="GraphQL requests">
-          <cat-select v-model="fetchMode">
-            <option value="bff">
-              From the server (BFF)
-            </option>
-            <option value="direct">
-              From the browser (direct)
-            </option>
-          </cat-select>
-        </cat-field>
-      </cat-msg>
-
-      <div class="field has-addons cal-query-actions">
-        <cat-button variant="primary" :disabled="!validQueryParams" v-bind="runButtonA11y" class="is-fullwidth is-large" @click="emit('explore')">
-          Run Browse Query
-        </cat-button>
-        <cat-button variant="primary" outlined :disabled="!validQueryParams" v-bind="runButtonA11y" class="is-fullwidth is-large" @click="emit('switchToAnalysisTab')">
-          Run Advanced Analysis
-        </cat-button>
-      </div>
-      <!-- Explains why the run buttons are disabled (#390: a screen reader
-           user could not tell). Referenced by both buttons via
-           aria-describedby, and always rendered so the polite live region
-           reliably announces when the blocker appears or clears. -->
-      <p
-        id="cal-query-blocked-reason"
-        class="help cal-query-blocked-reason"
-        :class="{ 'is-danger': queryBlockedReason }"
-        aria-live="polite"
-      >
-        {{ queryBlockedReason }}
-      </p>
-    </form>
+      </cat-tab-item>
+    </cat-tabs>
+    <reuse-new-query v-else />
 
     <cal-feed-version-picker-modal
       v-model:open="showFvPicker"
@@ -383,6 +420,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import { createReusableTemplate } from '@vueuse/core'
 import { useLazyQuery } from '@vue/apollo-composable'
 import {
   asDateString,
@@ -396,8 +434,7 @@ import {
   PANEL_PADDING,
   polygonBbox,
   QUERY_PANEL_WIDTH,
-  suggestUploadName,
-  uploadFeatureCollection,
+  uploadSaveRequest,
   validEndDate,
   wideMaxAllowedDate,
   wideMinAllowedDate,
@@ -413,12 +450,13 @@ import CalFeedVersionOverrideSummary from '~/components/cal/feed-version-overrid
 import CalEndDateField from '~/components/cal/end-date-field.vue'
 import { useFetchMode } from '~/composables/useFetchMode'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
-import type { SavedGeographyAccess } from '~/composables/useSavedGeographies'
+import type { UserAssetAccess } from '~/composables/useUserAssetAccess'
 import type { QueryGeographyMessage, SavedSelectionKind } from '~/composables/useQueryGeography'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 import CalGeographyUpload from '~/components/cal/geography-upload.vue'
 import CalSavedGeographyPicker from '~/components/cal/saved-geography-picker.vue'
 import CalSaveGeographyModal from '~/components/cal/save-geography-modal.vue'
+import CalSavedQueryList from '~/components/cal/saved-query/list.vue'
 
 const emit = defineEmits([
   'fitToGeographies',
@@ -428,6 +466,8 @@ const emit = defineEmits([
   'resetScenario',
   // A file was saved as a boundary, so its polygon is already in hand
   'uploadSaved',
+  // A saved query was chosen, by id, to fill in the form
+  'loadSavedQuery',
 ])
 
 const props = defineProps<{
@@ -441,8 +481,8 @@ const props = defineProps<{
   scenarioLoaded?: boolean
   // The uploaded or saved area a query would run on
   queryPolygon?: QueryPolygon
-  // What the user's Interline plan allows with saved geographies
-  savedGeographyAccess?: SavedGeographyAccess
+  // What the user's Interline plan allows with saved geographies and queries
+  savedGeographyAccess?: UserAssetAccess
   savedGeographyLoading?: boolean
   // The chosen saved boundaries have loaded and can run together
   savedSelectionRunnable?: boolean
@@ -453,6 +493,23 @@ const props = defineProps<{
   // Problems loading the chosen saved geography
   savedGeographyMessages?: QueryGeographyMessage[]
 }>()
+
+// Starting a new query, or loading a saved one: tabs for an account whose
+// plan keeps saved queries, until a query is loaded
+const startMode = ref<'new' | 'saved'>('new')
+const showStartTabs = computed(() => !!props.savedGeographyAccess?.list && !props.scenarioLoaded)
+const [DefineNewQuery, ReuseNewQuery] = createReusableTemplate()
+
+// The saved query chosen to load. Loading it fills in the form, which shows
+// again to check and run it.
+const savedQueryId = ref<string | null>(null)
+function loadSavedQuery () {
+  if (!savedQueryId.value) {
+    return
+  }
+  emit('loadSavedQuery', savedQueryId.value)
+  startMode.value = 'new'
+}
 
 const panelWidthPx = `${QUERY_PANEL_WIDTH}px`
 const panelPaddingPx = `${PANEL_PADDING}px`
@@ -654,16 +711,7 @@ const saveRequest = computed((): SaveGeographyRequest | null => {
     return null
   }
   if (geomSource.value === 'custom' && upload.value?.result) {
-    const { filename } = upload.value
-    const { features, polygon, vertexCount } = upload.value.result
-    return {
-      defaultName: suggestUploadName(filename, features),
-      summary: `${features.length} ${features.length === 1 ? 'feature' : 'features'} from ${filename}, with ${vertexCount.toLocaleString()} points.`,
-      geography: {
-        metadata: { source: 'upload', bbox: bboxMetadata(polygonBbox(polygon)), feature_count: features.length, filename },
-        content: uploadFeatureCollection(features),
-      },
-    }
+    return uploadSaveRequest(upload.value.filename, upload.value.result)
   }
   if (geomSource.value === 'adminBoundary' && adminSaveReady.value) {
     const geos = props.censusGeographiesSelected || []
@@ -840,9 +888,13 @@ const validQueryParams = computed(() => {
     background: var(--bulma-scheme-main);
     height:100%;
     overflow-y: auto;
+    // The same width whether or not the tab scrolls, so the title doesn't
+    // rewrap when switching between starting a query and loading one
+    scrollbar-gutter: stable;
     padding-left: v-bind(panelPaddingPx);
     padding-right: v-bind(panelPaddingPx);
-    > .cal-body {
+    // Inside the Start a new query tab, when there are tabs
+    .cal-body {
       > div, > article {
         margin-bottom:10px;
       }

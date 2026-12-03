@@ -100,6 +100,19 @@ export function fmtDate (d: Date | string | undefined, fmt: string = dateFmt): s
 }
 
 /**
+ * A date range as the app describes a query's: "2026-12-07 to 2026-12-13",
+ * or one date when the range is a single day.
+ */
+export function fmtDateRange (start: Date | string | undefined, end: Date | string | undefined): string {
+  const s = typeof start === 'string' ? start : fmtDate(start)
+  const e = typeof end === 'string' ? end : fmtDate(end)
+  if (s && e && s !== e) {
+    return `${s} to ${e}`
+  }
+  return s || e
+}
+
+/**
  * Parse a time string in HH:mm:ss format to a Date object.
  * @param s - Time string in HH:mm:ss format
  * @returns Date object with time set or undefined if parsing fails

@@ -39,8 +39,9 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { jsonByteLength, SAVED_GEOGRAPHY_MAX_BYTES, type SavedGeography, type SaveGeographyRequest } from '~~/src/core'
-import { iwaErrorMessage, useSavedGeographies } from '~/composables/useSavedGeographies'
+import { jsonByteLength, USER_ASSET_MAX_BYTES, type SavedGeography, type SaveGeographyRequest } from '~~/src/core'
+import { useSavedGeographies } from '~/composables/useSavedGeographies'
+import { iwaErrorMessage } from '~/composables/useUserAssetAccess'
 
 // Saves a geography to the user's Interline account: the caller builds what's
 // saved, and the user names it.
@@ -69,9 +70,9 @@ watch(() => props.open, (open) => {
 })
 
 const size = computed(() => props.request ? jsonByteLength(props.request.geography.content) : 0)
-const tooLarge = computed(() => size.value > SAVED_GEOGRAPHY_MAX_BYTES)
+const tooLarge = computed(() => size.value > USER_ASSET_MAX_BYTES)
 const sizeMb = computed(() => (size.value / 1024 / 1024).toFixed(1))
-const maxMb = (SAVED_GEOGRAPHY_MAX_BYTES / 1024 / 1024).toFixed(1)
+const maxMb = (USER_ASSET_MAX_BYTES / 1024 / 1024).toFixed(1)
 
 async function save () {
   if (!props.request || !name.value.trim() || tooLarge.value || saving.value) {

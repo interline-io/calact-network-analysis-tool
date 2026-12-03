@@ -4,7 +4,8 @@
 import { readBody } from 'h3'
 import type { SavedGeography, SavedGeographyUpdate } from '~~/src/core'
 import { iwaFetch } from '~~/server/utils/iwa'
-import { checkMetadata, checkName, findSavedGeographyAsset, toSavedGeography, type IwaAsset } from '~~/server/utils/saved-geographies'
+import { checkName, type IwaAsset } from '~~/server/utils/iwa-assets'
+import { checkMetadata, findSavedGeographyAsset, toSavedGeography } from '~~/server/utils/saved-geographies'
 
 export default defineEventHandler(async (event): Promise<SavedGeography> => {
   // Only this app's saved geographies can be changed here
@@ -12,7 +13,7 @@ export default defineEventHandler(async (event): Promise<SavedGeography> => {
   const body = await readBody<SavedGeographyUpdate>(event)
   const update: SavedGeographyUpdate = {}
   if (body?.name !== undefined) {
-    update.name = checkName(body.name)
+    update.name = checkName(body.name, 'geography')
   }
   if (body?.metadata !== undefined) {
     // IWA replaces metadata whole, so the caller sends all of it
