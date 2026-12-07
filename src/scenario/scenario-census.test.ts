@@ -300,6 +300,31 @@ describe('stop-buffer clips (integration)', () => {
     expect(split).toBeGreaterThan(0)
   })
 
+  // A filter that keeps no stop leaves no buffers: nothing inside them, and
+  // the whole query area outside them.
+  it('clips to nothing when given no stops', async () => {
+    const emitted: [string, CensusGeographyData][] = []
+    await runCensusValuesPhase({
+      bbox: BBOX,
+      geoDatasetName: GEO_DATASET,
+      tableDatasetName: TABLE_DATASET,
+      aggregateLayer: 'tract',
+      stopBufferRadius: RADIUS,
+      stopIds: [],
+      includeOutsideClip: true,
+    }, client, (p) => {
+      if (p.partialData?.censusGeographies) {
+        emitted.push(...p.partialData.censusGeographies as [string, CensusGeographyData][])
+      }
+    })
+    expect(emitted.some(([, geo]) => geo.intersectionArea > 0)).toBe(true)
+    for (const [geoid, geo] of emitted) {
+      expect(geo.bufferIntersectionArea, `expected no buffer area for ${geoid}`).toBe(0)
+      expect(geo.bufferIntersectionRatio, `expected no buffer share for ${geoid}`).toBe(0)
+      expect(geo.outsideIntersectionArea, `expected ${geoid}'s query area outside`).toBe(geo.intersectionArea)
+    }
+  }, 120000)
+
   // The outside clip costs a server pass of its own, so callers opt in.
   it('skips the outside pass unless asked', async () => {
     const emitted: [string, CensusGeographyData][] = []

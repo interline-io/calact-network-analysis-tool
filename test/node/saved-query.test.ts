@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { computed, isRef, ref } from 'vue'
+import { computed, isRef } from 'vue'
 import type { LocationQuery } from 'vue-router'
-import { PendingQuery, querySource } from '../../app/composables/pendingQuery'
+import { memoryQuery, querySource } from '../../app/composables/pendingQuery'
 import {
   applyScenarioQuery,
   createScenarioParams,
@@ -12,11 +12,8 @@ import {
 
 // A parameter set over a query held in memory rather than in the URL.
 function setup (initial: LocationQuery = {}) {
-  const store = ref<LocationQuery>(initial)
-  const pq = new PendingQuery(() => store.value, async (query) => {
-    store.value = query as LocationQuery
-  })
-  const source = querySource(pq)
+  const { store, pending } = memoryQuery(initial)
+  const source = querySource(pending)
   return { store, source, params: createScenarioParams(source) }
 }
 

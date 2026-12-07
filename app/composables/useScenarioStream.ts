@@ -4,7 +4,7 @@
 // same state), run() for one run's lifecycle, and runQuery() for the
 // modal/toast framing around it.
 
-import { ref, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, ref, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useToastNotification } from './useToastNotification'
 import { useOpenStream, type FetchMode } from './useOpenStream'
 import {
@@ -24,6 +24,8 @@ export interface UseScenarioStreamReturn {
   // Requests that failed after all retries; non-fatal, but the results are
   // incomplete and the user has to see that.
   requestErrors: Ref<RequestFailure[]>
+  // A fatal error or a failed request, either of which holds the modal open
+  failed: ComputedRef<boolean>
   // Weighted progress-bar state, accumulated in foldProgress so no events are
   // missed (template watchers only sample the latest event).
   phasePlan: Ref<ScenarioPhaseName[] | undefined>
@@ -51,6 +53,7 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
   const loadingProgress = ref<ScenarioProgress>()
   const error = ref<Error>()
   const requestErrors = ref<RequestFailure[]>([])
+  const failed = computed(() => !!error.value || requestErrors.value.length > 0)
   const phasePlan = ref<ScenarioPhaseName[] | undefined>()
   const phaseFractions = ref<Partial<Record<ScenarioPhaseName, number>>>({})
   const stopDepartureCount = ref<number>(0)
@@ -88,7 +91,7 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
   // fetching until the run finishes.
   let abort: AbortController | undefined
 
-  // Clears the state a run leaves behind
+  // Clears a run's progress, errors and counts
   const resetState = (): void => {
     loadingProgress.value = undefined
     error.value = undefined
@@ -160,7 +163,7 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     }
     // Request failures hold the modal open too — the run finished, but the
     // results are incomplete and the user has to see that.
-    if (!error.value && requestErrors.value.length === 0) {
+    if (!failed.value) {
       useToastNotification().showToast(successToast)
       showLoadingModal.value = false
     }
@@ -181,6 +184,7 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     loadingProgress,
     error,
     requestErrors,
+    failed,
     phasePlan,
     phaseFractions,
     stopDepartureCount,

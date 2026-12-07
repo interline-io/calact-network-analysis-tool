@@ -1,22 +1,18 @@
 import { describe, it, expect } from 'vitest'
-import { ref } from 'vue'
 import type { LocationQuery } from 'vue-router'
-import { PendingQuery, querySource, sharedKeysSource } from '../../app/composables/pendingQuery'
+import { memoryQuery, querySource, sharedKeysSource } from '../../app/composables/pendingQuery'
 import { createScenarioParams } from '../../app/composables/scenarioParams'
 import { SCENARIO_DISPLAY_KEYS } from '../../app/composables/scenarioDisplay'
 
-// A query held in memory rather than in the URL.
-function memoryQuery (initial: LocationQuery = {}) {
-  const store = ref<LocationQuery>(initial)
-  const pq = new PendingQuery(() => store.value, async (query) => {
-    store.value = query as LocationQuery
-  })
-  return { store, source: querySource(pq) }
+// A query held in memory rather than in the URL, as a source
+function memorySource (initial: LocationQuery = {}) {
+  const { store, pending } = memoryQuery(initial)
+  return { store, source: querySource(pending) }
 }
 
 // A parameter set over a query held in memory.
 function setup (initial: LocationQuery = {}) {
-  const { store, source } = memoryQuery(initial)
+  const { store, source } = memorySource(initial)
   return { store, params: createScenarioParams(source) }
 }
 
@@ -55,8 +51,8 @@ describe('createScenarioParams', () => {
   })
 
   it('shares display settings with another query, keeping its own inputs and filters', async () => {
-    const url = memoryQuery({ aggregateLayer: 'county' })
-    const own = memoryQuery({ startTime: '07:00:00' })
+    const url = memorySource({ aggregateLayer: 'county' })
+    const own = memorySource({ startTime: '07:00:00' })
     const params = createScenarioParams(sharedKeysSource(own.source, url.source, SCENARIO_DISPLAY_KEYS))
     // The time filters stay this set's own, and the buffer layer falls back
     // to the shared aggregation layer.

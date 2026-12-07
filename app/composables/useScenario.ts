@@ -272,8 +272,8 @@ export function useScenario (deps: UseScenarioDeps) {
     })
   )
 
-  // The marked stops. After a refresh, the census clip buffers only these, so
-  // coverage tracks the filter rather than the whole query area.
+  // The marked stops, which the census clip buffers, so coverage tracks the
+  // filter rather than the whole query area.
   const markedStopIds = computed((): number[] =>
     (scenarioFilterResult.value?.stops || []).filter(s => s.marked).map(s => s.id))
 
@@ -338,12 +338,14 @@ export function useScenario (deps: UseScenarioDeps) {
   // The state each refetch shares with the run.
   const refetchDeps = {
     scenarioReceiver: run.scenarioReceiver,
+    runConfig: run.runConfig,
     scenarioData,
     scenarioConfig,
     loadingProgress: run.loadingProgress,
     showLoadingModal: run.showLoadingModal,
     error: run.error,
     requestErrors: run.requestErrors,
+    failed: run.failed,
     phasePlan: run.phasePlan,
     phaseFractions: run.phaseFractions,
     refetchInFlight: run.refetchInFlight,
@@ -362,9 +364,9 @@ export function useScenario (deps: UseScenarioDeps) {
   // the phase fetches one layer, so the previous one's entries no longer match.
   useStopCensusRefetch(refetchDeps)
 
-  // recompute census values when the Aggregate-by layer or the stop buffer radius
-  // changes, and on demand from the Map Display refresh, reusing the same receiver.
-  const { refresh: refreshCensusClip, reset: resetCensusClip } = useAggregateRefetch({ ...refetchDeps, markedStopIds })
+  // recompute census values when the Aggregate-by layer, the stop buffer radius
+  // or the marked stops change, reusing the same receiver.
+  const { reset: resetCensusClip } = useAggregateRefetch({ ...refetchDeps, markedStopIds })
 
   /////////////////
   // Filter tags
@@ -492,13 +494,13 @@ export function useScenario (deps: UseScenarioDeps) {
     showLoadingModal: run.showLoadingModal,
     error: run.error,
     requestErrors: run.requestErrors,
+    failed: run.failed,
     phasePlan: run.phasePlan,
     phaseFractions: run.phaseFractions,
     stopDepartureCount: run.stopDepartureCount,
     refetchInFlight: run.refetchInFlight,
     runInFlight: run.runInFlight,
     runQuery: run.runQuery,
-    refreshCensusClip,
     clear,
   }
 }

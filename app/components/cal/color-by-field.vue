@@ -20,7 +20,7 @@
 import { dataDisplayModes } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
-// What the map colors routes and stops by
+// How the map colors routes and stops
 const props = defineProps<{
   scenarioParams: ScenarioParams
 }>()

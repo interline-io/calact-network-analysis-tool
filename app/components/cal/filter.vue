@@ -181,7 +181,6 @@
         <cal-filter-map-display
           :scenario-params="props.scenarioParams"
           :census-geography-layer-options="props.censusGeographyLayerOptions"
-          @refresh-census="emit('refreshCensus')"
         />
       </div>
 
@@ -266,7 +265,6 @@ const panelPaddingPx = `${PANEL_PADDING}px`
 const emit = defineEmits([
   'resetFilters',
   'showQuery',
-  'refreshCensus',
   'loadComparison',
   'saveQuery',
 ])

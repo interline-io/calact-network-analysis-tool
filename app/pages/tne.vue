@@ -71,7 +71,6 @@
             :active-tab="activeTab.sub"
             @reset-filters="resetFilters"
             @show-query="activeTab = { tab: 'query', sub: '' }"
-            @refresh-census="refreshCensusClip"
             @load-comparison="showComparisonPicker = true"
             @save-query="showSaveQueryModal = true"
           />
@@ -242,7 +241,7 @@
               :choropleth-classification="comparison.choroplethClassification"
               :flex-display-features="comparison.flexDisplayFeatures"
               :loading-stage="comparison.loadingProgress?.currentStage"
-              :sidebar-panel-open="!!comparisonPanelData?.row"
+              :sidebar-panel-open="comparisonPanelOpen"
               :selected-geoid="selectedAggregationGeoid"
               @select-aggregation="onSelectAggregation"
             >
@@ -396,7 +395,6 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { until } from '@vueuse/core'
-import type { LocationQuery } from 'vue-router'
 import { useLazyQuery } from '@vue/apollo-composable'
 import { useBufferDetails } from '~/composables/useBufferDetails'
 import { createTripDetailsStore, useTripPanel } from '~/composables/useTripPanel'
@@ -409,7 +407,7 @@ import { useUrlQuery } from '~/composables/useUrlQuery'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import { useSavedQueries } from '~/composables/useSavedQueries'
 import { iwaErrorMessage } from '~/composables/useUserAssetAccess'
-import { PendingQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
+import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
 import { applyScenarioQuery, createScenarioParams, savedScenarioQuery } from '~/composables/scenarioParams'
 import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
 import { useScenario } from '~/composables/useScenario'
@@ -527,23 +525,20 @@ const {
   showLoadingModal,
   error,
   requestErrors,
+  failed: scenarioFailed,
   phasePlan: scenarioPhasePlan,
   phaseFractions: scenarioPhaseFractions,
   stopDepartureCount,
   refetchInFlight,
   runInFlight,
   runQuery: runScenarioQuery,
-  refreshCensusClip,
   clear: clearScenarioData,
 } = useScenario({ scenarioParams, fetchMode, upload: sessionUpload })
 
 // Another query, loaded beside the URL's to compare. Its parameters are held
 // in memory, and it shares the URL's display settings, so both maps display
 // alike. Its scenario sits idle until a comparison loads.
-const comparisonStore = ref<LocationQuery>({})
-const comparisonQuery = new PendingQuery(() => comparisonStore.value, async (q) => {
-  comparisonStore.value = q as LocationQuery
-})
+const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
 const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, SCENARIO_DISPLAY_KEYS))
 const {
   geomSource: comparisonGeomSource,
@@ -1315,13 +1310,11 @@ async function compareQuery (name: string, query: Record<string, string | string
   comparisonStore.value = query
   comparisonName.value = name
   activeTab.value = { tab: 'map', sub: '' }
-  // The refetches watch the new inputs, and with no run streaming and no data
-  // loaded they ignore the change. Started in the same tick, the run would
-  // make them defer it and fetch everything again once the run ends.
-  await nextTick()
-  // A saved boundary the query names loads first, as the main query's Run
-  // button waits for it; otherwise the run would fall back to the box
+  // The saved boundaries the query names have to load before the run, or the
+  // run would fall back to the box, so wait for them as the Run button does.
+  // A watcher starts the load, so let a tick pass before waiting.
   if (comparisonGeomSource.value === 'custom') {
+    await nextTick()
     await until(() => comparison.savedGeographyLoading).toBe(false)
     if (!comparison.savedSelectionRunnable) {
       showToast(comparison.queryGeographyMessages[0]?.text
@@ -1340,14 +1333,10 @@ function exitComparison () {
   comparisonName.value = undefined
 }
 
-// Whether each scenario's run or refetches reported a failure
-const scenarioFailed = computed(() => !!error.value || requestErrors.value.length > 0)
-const comparisonFailed = computed(() => !!comparison.error || comparison.requestErrors.length > 0)
-
 // Closable once a scenario reports a failure, which stays on screen
 const loadingModalClosable = computed(() =>
   (showLoadingModal.value && scenarioFailed.value)
-  || (comparison.showLoadingModal && comparisonFailed.value))
+  || (comparison.showLoadingModal && comparison.failed))
 
 // Closes the failure reports. A scenario still loading stays on screen, so a
 // failure it reports later is seen.
@@ -1355,7 +1344,7 @@ function closeLoadingModal () {
   if (scenarioFailed.value) {
     showLoadingModal.value = false
   }
-  if (comparisonFailed.value) {
+  if (comparison.failed) {
     comparison.showLoadingModal = false
   }
 }
@@ -1624,10 +1613,10 @@ function itemHelper (p: string): string {
   }
 }
 
-// Which query each map of a comparison shows
-.cal-map-pane-label {
+// Labels over a map pane's corner
+.cal-map-pane-label,
+.cal-acs-vintage {
   position: absolute;
-  top: 12px;
   left: 12px;
   z-index: 9;
   padding: 4px 10px;
@@ -1637,18 +1626,15 @@ function itemHelper (p: string): string {
   pointer-events: none;
 }
 
+// Which query each map of a comparison shows
+.cal-map-pane-label {
+  top: 12px;
+}
+
 .cal-acs-vintage {
-  position: absolute;
   bottom: 12px;
-  left: 12px;
-  z-index: 9;
-  padding: 4px 10px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--bulma-border);
-  border-radius: 4px;
   font-size: 12px;
   color: var(--bulma-text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  pointer-events: none;
 }
 </style>
