@@ -637,10 +637,6 @@ const fitTargetFeatures = computed((): Feature[] => {
   if (props.queryPolygon) {
     return [queryPolygonFeature(props.queryPolygon)]
   }
-  // A box, as when a saved query is opened
-  if (geomSource.value === 'bbox' || geomSource.value === 'mapExtent') {
-    return bboxArea.value.map(f => toRaw(f))
-  }
   return props.censusGeographiesSelected.map(geo => ({
     type: 'Feature',
     id: geo.id.toString(),

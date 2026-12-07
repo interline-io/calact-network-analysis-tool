@@ -320,9 +320,7 @@ export const CHOROPLETH_INSUFFICIENT_COLOR = '#e0e0e0'
 // Side-panel layout sizes (px). Shared between tne.vue and the panel
 // components so widths and the map's left padding stay in sync.
 export const PANEL_PADDING = 20
-// Wide enough for the Transit Network Explorer title on one line beside a
-// scrollbar's gutter
-export const QUERY_PANEL_WIDTH = 640
+export const QUERY_PANEL_WIDTH = 620
 export const FILTER_MAIN_WIDTH = 300
 export const FILTER_SUB_WIDTH = 400
 export const FILTER_COLLAPSED_WIDTH = FILTER_MAIN_WIDTH + PANEL_PADDING

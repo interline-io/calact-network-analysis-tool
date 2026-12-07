@@ -99,10 +99,8 @@ export function fmtDate (d: Date | string | undefined, fmt: string = dateFmt): s
   return isValid(date) ? format(date, fmt) : ''
 }
 
-/**
- * A date range as the app describes a query's: "2026-12-07 to 2026-12-13",
- * or one date when the range is a single day.
- */
+// A date range as the app describes a query's: "2026-12-07 to 2026-12-13", or
+// one date when the range is a single day
 export function fmtDateRange (start: Date | string | undefined, end: Date | string | undefined): string {
   const s = typeof start === 'string' ? start : fmtDate(start)
   const e = typeof end === 'string' ? end : fmtDate(end)

@@ -2,9 +2,8 @@
 // account, as user assets (./user-asset.ts) of this kind. The server routes in
 // server/api/iwa/geographies read and write them.
 
-import { isPolygonal, mergePolygons, polygonBbox, type PolygonalGeometry, type QueryPolygon } from './geom'
-import { suggestUploadName, uploadFeatureCollection, type ProcessedUpload } from './geography-upload'
-import { bboxMetadata, type UserAssetMetadata, type UserAssetSummary } from './user-asset'
+import { isPolygonal, mergePolygons, type PolygonalGeometry, type QueryPolygon } from './geom'
+import type { UserAssetMetadata, UserAssetSummary } from './user-asset'
 
 export const SAVED_GEOGRAPHY_KIND = 'geography'
 
@@ -49,13 +48,6 @@ export interface SavedGeographyCreate {
   content: SavedGeographyContent
 }
 
-// What the save modal saves, with the name it suggests and a description
-export interface SaveGeographyRequest {
-  defaultName: string
-  summary: string
-  geography: Omit<SavedGeographyCreate, 'name'>
-}
-
 export interface SavedGeographyUpdate {
   name?: string
   metadata?: SavedGeographyMetadata
@@ -74,17 +66,4 @@ export function isUploadDocument (content: unknown): content is UploadDocument {
 // An uploaded geography's polygons, as one query area
 export function uploadDocumentPolygon (content: UploadDocument): QueryPolygon {
   return mergePolygons(content.features.map(f => f.geometry).filter(isPolygonal))
-}
-
-// What saving an uploaded file's chosen features saves
-export function uploadSaveRequest (filename: string, result: ProcessedUpload): SaveGeographyRequest {
-  const { features, polygon, vertexCount } = result
-  return {
-    defaultName: suggestUploadName(filename, features),
-    summary: `${features.length} ${features.length === 1 ? 'feature' : 'features'} from ${filename}, with ${vertexCount.toLocaleString()} points.`,
-    geography: {
-      metadata: { source: 'upload', bbox: bboxMetadata(polygonBbox(polygon)), feature_count: features.length, filename },
-      content: uploadFeatureCollection(features),
-    },
-  }
 }

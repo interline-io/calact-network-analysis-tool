@@ -29,7 +29,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { describeSavedQuery, isFavorite } from '~~/src/core'
-import { useSavedQueries } from '~/composables/useSavedQueries'
+import { useSavedQueries } from '~/composables/useUserAssets'
 
 // Chooses one of the user's saved queries, favorites first. Self-contained
 // like the saved-boundary picker: it fetches its own options. The caller acts
@@ -42,7 +42,7 @@ const props = defineProps<{
 
 const selected = defineModel<string | null>('selected', { default: null })
 
-const { queries, loading, error, ensureLoaded } = useSavedQueries()
+const { assets: queries, loading, error, ensureLoaded } = useSavedQueries()
 onMounted(() => { void ensureLoaded() })
 </script>
 

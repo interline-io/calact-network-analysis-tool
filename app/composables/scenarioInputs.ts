@@ -15,27 +15,6 @@ import {
 import type { QuerySource } from './pendingQuery'
 import { scenarioInputsToPin } from './scenarioInputsToPin'
 
-// The query keys that hold the inputs
-export const SCENARIO_INPUT_KEYS = [
-  'example',
-  'bbox',
-  'startDate',
-  'endDate',
-  'geographyIds',
-  'geomSource',
-  'geomLayer',
-  'savedGeographies',
-  'geoDatasetName',
-  'includeFixedRoute',
-  'includeFlexAreas',
-  'includeCensus',
-  'fixedRouteEnabled',
-  'fvids',
-  'stopBufferRadius',
-  'stopBufferLayer',
-  'clusterDistance',
-] as const
-
 export interface ScenarioInputs {
   bbox: WritableComputedRef<Bbox>
   cannedBbox: WritableComputedRef<string>

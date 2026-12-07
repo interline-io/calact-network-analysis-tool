@@ -19,9 +19,8 @@ import {
   type QueryPolygon,
 } from '~~/src/core'
 import type { CensusGeography } from '~~/src/tl'
-import { useSavedGeographies } from './useSavedGeographies'
-import { iwaErrorMessage } from './useUserAssetAccess'
-import type { UploadedGeography } from './useUploadedGeography'
+import { iwaErrorMessage, useSavedGeographies } from './useUserAssets'
+import { useUploadedGeography } from './useUploadedGeography'
 
 export interface LoadedSavedGeography {
   name: string
@@ -47,17 +46,13 @@ interface UseQueryGeographyDeps {
   geoDatasetName: Ref<string>
   // Read lazily, as it comes from the geography ids this returns
   censusGeographiesSelected: () => CensusGeography[]
-  // The file being uploaded on the Query tab, which takes the place of the
-  // chosen saved boundaries. Only the URL's scenario has one: a comparison's
-  // query area is only ever its saved boundaries.
-  upload?: Ref<UploadedGeography | null>
 }
 
 // The query area a scenario's inputs describe.
 export function useQueryGeography (deps: UseQueryGeographyDeps) {
   const { geomSource, savedGeographies, geographyIds, geoDatasetName, censusGeographiesSelected } = deps
-  const upload = computed(() => deps.upload?.value ?? null)
-  const { access, geographies, loadAccess, get } = useSavedGeographies()
+  const { upload } = useUploadedGeography()
+  const { access, assets: geographies, loadAccess, get } = useSavedGeographies()
 
   // Kept for the session by id, so coming back to the page, or adding a
   // boundary to the selection, doesn't fetch the others again

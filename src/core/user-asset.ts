@@ -1,7 +1,6 @@
 // What a user keeps in their Interline account from this app: IWA user assets
-// (interline-web-app#784) of this app, each of one kind. Saved geographies
-// (#477) and saved queries are the kinds so far; the server routes in
-// server/api/iwa read and write them.
+// of this app, each of one kind. Saved geographies and saved queries are the
+// kinds so far; the server routes in server/api/iwa read and write them.
 
 export const USER_ASSET_APP = 'calact_nat'
 // The metadata tag that stars an asset
@@ -42,6 +41,17 @@ export interface UserAssetSummary<M extends UserAssetMetadata = UserAssetMetadat
   byte_size: number
   created_at: string
   updated_at: string
+}
+
+// What saving an asset saves, all but the name the user gives it
+export interface SaveAssetRequest<M extends UserAssetMetadata = UserAssetMetadata> {
+  defaultName: string
+  // What's saved, a line each
+  summary: string[]
+  metadata: M
+  content: unknown
+  // What to do about content too large to save
+  tooLargeAdvice?: string
 }
 
 // A document's size as IWA measures it: its JSON in UTF-8 bytes, not

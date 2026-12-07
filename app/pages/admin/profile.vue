@@ -127,7 +127,7 @@ import { capitalize, USER_ASSET_ACTIONS, type UserAssetPermission } from '~~/src
 import CalSavedGeographyManager from '~/components/cal/saved-geography-manager.vue'
 import CalSavedQueryManager from '~/components/cal/saved-query/manager.vue'
 import { useInterlineAccountUrl } from '~/composables/useInterlineAccount'
-import { iwaErrorMessage, useUserAssetAccess } from '~/composables/useUserAssetAccess'
+import { iwaErrorMessage, useUserAssetAccess } from '~/composables/useUserAssets'
 
 const user = useUser()
 const debugMenu = useDebugMenu()

@@ -2,11 +2,10 @@
 // config and filter the parameters describe, the run and refetches that load
 // the data, and what the map and reports draw from the filtered result.
 
-import { computed, shallowRef, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, shallowRef, type MaybeRefOrGetter } from 'vue'
 import { useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
 import type { FetchMode } from './useOpenStream'
-import type { UploadedGeography } from './useUploadedGeography'
 import { useQueryGeography } from './useQueryGeography'
 import { useCensusGeographyLayers } from './useCensusGeographyLayers'
 import { useFlexDisplayFeatures } from './useFlexDisplayFeatures'
@@ -47,8 +46,6 @@ import {
 interface UseScenarioDeps {
   scenarioParams: ScenarioParams
   fetchMode: MaybeRefOrGetter<FetchMode>
-  // The file being uploaded on the Query tab, for the URL's scenario only
-  upload?: Ref<UploadedGeography | null>
 }
 
 // A scenario: its query area, its run, and its results.
@@ -135,7 +132,6 @@ export function useScenario (deps: UseScenarioDeps) {
     geographyIds,
     geoDatasetName,
     censusGeographiesSelected: () => censusGeographiesSelected.value,
-    upload: deps.upload,
   })
   const { censusGeographyLayerOptions, censusGeographiesSelected } = useCensusGeographyLayers(queryGeographyIds, geoDatasetName)
 
