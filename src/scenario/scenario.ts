@@ -373,7 +373,7 @@ export class ScenarioFetcher {
         }, this.client, emit, { onError }))
       : Promise.resolve({ feedVersionRouteIds: {} })
     const censusPromise = fixedRoutePromise.then(stopIds => enabled.has('census-values')
-      ? this.fetchCensusValues(stopIds)
+      ? this.fetchCensusValues(stopIds, onError)
       : undefined)
 
     // Fares for the fixed routes start with the stops phase's ids, alongside
@@ -470,7 +470,7 @@ export class ScenarioFetcher {
 
   // Config projection around the census-values phase. Gating is the plan's
   // job; the guard is type narrowing that only fires on a plan/config bug.
-  private async fetchCensusValues (stopIds: number[]): Promise<void> {
+  private async fetchCensusValues (stopIds: number[], onError: (error: any) => void): Promise<void> {
     const { tableDatasetName, aggregateLayer, geoDatasetName } = this.config
     if (!tableDatasetName || !aggregateLayer) {
       console.warn('[CensusValues] Planned but tableDatasetName/aggregateLayer missing — skipping')
@@ -485,7 +485,7 @@ export class ScenarioFetcher {
       stopIds,
       includeIntersectionGeometry: this.config.includeIntersectionGeometry,
       includeOutsideClip: this.config.includeOutsideClip,
-    }, this.client, this.emit)
+    }, this.client, this.emit, { onError })
   }
 
   // Config projection around the buffer passes. Gating is the plan's job;

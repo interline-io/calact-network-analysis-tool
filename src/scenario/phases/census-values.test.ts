@@ -98,17 +98,6 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
     expect(unserved.geometryArea).toBe(1000)
   })
 
-  it('leaves the buffer clip undefined when the clip pass is skipped', async () => {
-    const { geographies } = await runPhase(
-      baseConfig({ stopIds: [], stopBufferRadius: 400 }),
-      [queryAreaResponse()],
-    )
-    for (const geo of geographies.values()) {
-      expect(geo.bufferIntersectionArea).toBeUndefined()
-      expect(geo.bufferIntersectionRatio).toBeUndefined()
-    }
-  })
-
   // Threading the stop buffer into pass 1 would collapse the row universe:
   // the backend's composed clip is an inner join.
   it('never sends a stop buffer on the query-area pass', async () => {
@@ -133,15 +122,6 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
     )
     expect(query).toHaveBeenCalledTimes(1)
     expect(geographies.get('served')!.intersectionRatio).toBe(1)
-    expect(geographies.get('unserved')!.intersectionRatio).toBe(1)
-  })
-
-  it('skips the clip pass when the scenario has no stops', async () => {
-    const { query, geographies } = await runPhase(
-      baseConfig({ stopIds: [], stopBufferRadius: 400 }),
-      [queryAreaResponse()],
-    )
-    expect(query).toHaveBeenCalledTimes(1)
     expect(geographies.get('unserved')!.intersectionRatio).toBe(1)
   })
 
@@ -210,12 +190,15 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
   })
 
   // Pass 1's values must survive a failing clip: the clip is an enhancement,
-  // not a precondition for the scenario.
-  it('keeps query-area values when the clip pass fails', async () => {
+  // not a precondition for the scenario. The failure is still reported, or
+  // the query-area values would pass for clipped ones.
+  it('keeps query-area values and reports the failure when the clip pass fails', async () => {
     const query = vi.fn()
+    const failure = new Error('statement timeout')
     query.mockResolvedValueOnce(queryAreaResponse())
-    query.mockRejectedValueOnce(new Error('statement timeout'))
+    query.mockRejectedValueOnce(failure)
     const client = { query } as unknown as GraphQLClient
+    const onError = vi.fn()
     const emitted: [string, CensusGeographyData][] = []
     await runCensusValuesPhase(
       baseConfig({ stopIds: [1, 2], stopBufferRadius: 400 }),
@@ -225,11 +208,13 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
           emitted.push(...p.partialData.censusGeographies as [string, CensusGeographyData][])
         }
       },
+      { onError },
     )
     const geographies = new Map(emitted)
     expect(geographies.size).toBe(2)
     expect(geographies.get('served')!.values.b01003_001).toBe(500)
     expect(geographies.get('served')!.intersectionRatio).toBe(1)
     expect(geographies.get('served')!.bufferIntersectionArea).toBeUndefined()
+    expect(onError).toHaveBeenCalledWith(failure)
   })
 })

@@ -38,6 +38,8 @@ export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
   // Live accumulator, shared with the refetch composables so incremental
   // recomputes land in the same data. Reassigned on each fetch.
   scenarioReceiver: ShallowRef<ScenarioDataReceiver | undefined>
+  // The config the receiver's run used
+  runConfig: ShallowRef<ScenarioConfig | undefined>
   // Ref-counts concurrent refetches so the modal closes only when the last settles.
   refetchInFlight: Ref<number>
   // Non-zero while a run is streaming. The refetch composables hold off while
@@ -54,6 +56,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
   const refetchInFlight = ref(0)
   const runInFlight = ref(0)
   const scenarioReceiver = shallowRef<ScenarioDataReceiver>()
+  const runConfig = shallowRef<ScenarioConfig>()
 
   const fetchScenario = async (): Promise<boolean> => {
     const config = deps.scenarioConfig.value
@@ -88,6 +91,8 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
         stream.error.value = err
       }
     })
+    // Set before the receiver, so a watch on the receiver finds this run's config
+    runConfig.value = config
     scenarioReceiver.value = receiver
 
     runInFlight.value++
@@ -114,6 +119,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
 
   return {
     scenarioReceiver,
+    runConfig,
     loadingProgress: stream.loadingProgress,
     showLoadingModal: stream.showLoadingModal,
     error: stream.error,
@@ -127,6 +133,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
     runQuery: successToast => stream.runQuery(fetchScenario, successToast),
     cancel: () => {
       stream.cancel()
+      runConfig.value = undefined
       scenarioReceiver.value = undefined
     },
   }
