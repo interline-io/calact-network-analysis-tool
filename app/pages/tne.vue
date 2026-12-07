@@ -393,6 +393,7 @@ import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
 import { useFetchMode } from '~/composables/useFetchMode'
 import { useUrlQuery } from '~/composables/useUrlQuery'
+import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
 import { createScenarioParams } from '~/composables/scenarioParams'
 import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
@@ -430,6 +431,8 @@ import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTran
 const urlQuery = useUrlQuery()
 const { query, setQuery } = urlQuery
 const scenarioParams = createScenarioParams(urlQuery)
+// The file being uploaded on the Query tab, which the URL can't hold
+const { upload: sessionUpload } = useUploadedGeography()
 const {
   showAggAreas,
   aggClipMode,
@@ -503,7 +506,7 @@ const {
   runInFlight,
   runQuery: runScenarioQuery,
   clear: clearScenarioData,
-} = useScenario({ scenarioParams, fetchMode })
+} = useScenario({ scenarioParams, fetchMode, upload: sessionUpload })
 
 // Another query, loaded beside the URL's to compare. Its parameters are held
 // in memory, and it shares the URL's display settings, so both maps display
@@ -594,7 +597,10 @@ const runQuery = async () => {
   querySubmitted.value = true
   resetCrossref()
   activeTab.value = { tab: 'map', sub: '' }
-  await runScenarioQuery('Browsing query data loaded successfully!')
+  const problem = await runScenarioQuery('Browsing query data loaded successfully!')
+  if (problem) {
+    showToast(`Couldn't run the query. ${problem}`, 'danger')
+  }
 }
 
 // Agency filter items with metadata about service types
@@ -1272,10 +1278,17 @@ const linkedCamera = shallowRef<MapCamera>()
 // Loads a query beside the URL's, and runs the comparison
 async function compareQuery (query: LocationQuery) {
   showComparisonPicker.value = false
+  // The previous comparison goes, rather than stay on the map while this
+  // one's area loads
+  comparison.clear()
   comparisonStore.value = query
   comparing.value = true
   activeTab.value = { tab: 'map', sub: '' }
-  await comparison.runQuery('Loaded the linked query to compare')
+  const problem = await comparison.runQuery('Loaded the linked query to compare')
+  if (problem) {
+    showToast(`Couldn't compare the linked query. ${problem}`, 'danger')
+    exitComparison()
+  }
 }
 
 function exitComparison () {
