@@ -1,10 +1,10 @@
 <template>
   <div class="cal-user-asset-manager">
-    <p v-if="loading && !assets" class="help">
+    <p v-if="loading && !assets">
       <cat-icon icon="loading" size="small" />
       Loading your saved {{ props.plural }}...
     </p>
-    <p v-else-if="error" class="help is-danger" role="alert">
+    <p v-else-if="error" class="has-text-danger" role="alert">
       Couldn't load your saved {{ props.plural }}: {{ error }}
     </p>
     <p v-else-if="assets && assets.length === 0" class="notification">
@@ -29,7 +29,7 @@
           </td>
           <td>
             <form v-if="renaming === a.id" class="field is-grouped" @submit.prevent="saveRename(a)">
-              <cat-input ref="renameInputs" v-model="renameText" :maxlength="200" v-bind="{ ariaLabel: `New name for ${a.name}` }" />
+              <cat-input ref="renameInputs" v-model="renameText" :maxlength="USER_ASSET_NAME_MAX" v-bind="{ ariaLabel: `New name for ${a.name}` }" />
               <cat-button variant="primary" :loading="busy.has(a.id)" @click="saveRename(a)">
                 Save
               </cat-button>
@@ -39,7 +39,7 @@
             </form>
             <template v-else>
               <strong>{{ a.name }}</strong>
-              <p class="help">
+              <p>
                 {{ rowText(a) }}
               </p>
             </template>
@@ -61,10 +61,10 @@
         </tr>
       </tbody>
     </table>
-    <p v-if="actionError" class="help is-danger" role="alert">
+    <p v-if="actionError" class="has-text-danger" role="alert">
       {{ actionError }}
     </p>
-    <p v-if="assets" class="help">
+    <p v-if="assets">
       Saved {{ props.plural }} are kept in your Interline account. You can also download or delete them, along with anything else you've stored, on
       <a :href="manageUrl" target="_blank" rel="noopener">your account's Assets page<cat-icon icon="open-in-new" size="small" /><span class="is-sr-only"> (opens in a new tab)</span></a>.
     </p>
@@ -93,7 +93,7 @@
 <script setup lang="ts" generic="T extends UserAssetSummary">
 import { nextTick, onMounted, reactive, ref, shallowRef, type ShallowRef } from 'vue'
 import type { LocationQueryRaw } from 'vue-router'
-import { fmtDate, isFavorite, type UserAssetSummary } from '~~/src/core'
+import { fmtDate, isFavorite, USER_ASSET_NAME_MAX, type UserAssetSummary } from '~~/src/core'
 import { useInterlineAccountUrl } from '~/composables/useInterlineAccount'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import { iwaErrorMessage, useUserAssets, type UserAssetRoute } from '~/composables/useUserAssets'
@@ -175,8 +175,8 @@ function saveRename (a: T) {
   })
 }
 
-// Opens the asset on the Transit Network Explorer, ready to run. A file being
-// uploaded would take the place of its area, so it goes.
+// Opens the asset on the Transit Network Explorer, ready to run. Any file
+// being uploaded goes, as the file would replace a custom area.
 const { clear: clearUpload } = useUploadedGeography()
 function load (a: T) {
   void act(a, 'load', async () => {

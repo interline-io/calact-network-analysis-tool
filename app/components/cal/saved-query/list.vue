@@ -1,10 +1,10 @@
 <template>
   <div class="cal-saved-query-list">
-    <p v-if="loading && !queries" class="help">
+    <p v-if="loading && !queries">
       <cat-icon icon="loading" size="small" />
       Loading your saved queries...
     </p>
-    <p v-else-if="error" class="help is-danger" role="alert">
+    <p v-else-if="error" class="has-text-danger" role="alert">
       Couldn't load your saved queries: {{ error }}
     </p>
     <p v-else-if="queries && queries.length === 0">
@@ -17,7 +17,7 @@
           <cat-radio v-model="selected" :native-value="q.id">
             <span>
               <strong>{{ isFavorite(q) ? '★ ' : '' }}{{ q.name }}</strong>
-              <span class="help is-block">{{ describeSavedQuery(q) }}</span>
+              <span class="is-block">{{ describeSavedQuery(q) }}</span>
             </span>
           </cat-radio>
         </li>
@@ -32,8 +32,7 @@ import { describeSavedQuery, isFavorite } from '~~/src/core'
 import { useSavedQueries } from '~/composables/useUserAssets'
 
 // Chooses one of the user's saved queries, favorites first. Self-contained
-// like the saved-boundary picker: it fetches its own options. The caller acts
-// on the chosen query's id.
+// like the saved-boundary picker: it fetches its own options.
 const props = defineProps<{
   // Names the choice for screen readers, as the panel around it names it
   // on screen

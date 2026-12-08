@@ -1,23 +1,23 @@
 <template>
-  <cat-modal v-model="open" :title="`Save ${props.singular} to your profile`" size="small">
+  <cat-modal v-model="open" :title="`Save ${props.singular} to your profile`" size="small" :closable="!saving">
     <form @submit.prevent="save">
       <cat-field label="Name">
         <cat-input
           v-model="name"
-          :maxlength="200"
+          :maxlength="USER_ASSET_NAME_MAX"
           v-bind="{ ariaLabel: `Name for the saved ${props.singular}` }"
           expanded
         />
       </cat-field>
-      <ul class="help">
+      <ul>
         <li v-for="line of props.request?.summary" :key="line">
           {{ line }}
         </li>
       </ul>
-      <p v-if="tooLarge" class="help is-danger" role="alert">
+      <p v-if="tooLarge" class="has-text-danger" role="alert">
         This {{ props.singular }} is {{ sizeMb }} MB, more than the {{ maxMb }} MB that can be saved. {{ props.request?.tooLargeAdvice }}
       </p>
-      <p v-if="error" class="help is-danger" role="alert">
+      <p v-if="error" class="has-text-danger" role="alert">
         {{ error }}
       </p>
     </form>
@@ -26,7 +26,7 @@
         <cat-button variant="primary" :loading="saving" :disabled="!name.trim() || tooLarge" @click="save">
           Save
         </cat-button>
-        <cat-button @click="open = false">
+        <cat-button :disabled="saving" @click="open = false">
           Cancel
         </cat-button>
       </div>
@@ -34,13 +34,14 @@
   </cat-modal>
 </template>
 
-<script setup lang="ts" generic="M extends UserAssetMetadata">
+<script setup lang="ts" generic="M extends UserAssetMetadata, C">
 import { computed, ref, watch } from 'vue'
-import { jsonByteLength, USER_ASSET_MAX_BYTES, type SaveAssetRequest, type UserAssetMetadata, type UserAssetSummary } from '~~/src/core'
+import { fitAssetName, jsonByteLength, USER_ASSET_MAX_BYTES, USER_ASSET_NAME_MAX, type SaveAssetRequest, type UserAssetMetadata, type UserAssetSummary } from '~~/src/core'
 import { iwaErrorMessage, useUserAssets, type UserAssetRoute } from '~/composables/useUserAssets'
 
 // Saves an asset to the user's Interline account: the caller builds what's
-// saved, and the user names it.
+// saved, and the user chooses the name. A save can't be canceled once it has
+// started, so the modal stays open until the save finishes.
 const open = defineModel<boolean>('open', { required: true })
 
 const props = defineProps<{
@@ -48,8 +49,8 @@ const props = defineProps<{
   route: UserAssetRoute
   // What the asset is called, as in "Save query to your profile"
   singular: string
-  // What to save, but its name; null while closed
-  request: SaveAssetRequest<M> | null
+  // What to save, except the name; null while closed
+  request: SaveAssetRequest<M, C> | null
 }>()
 
 const emit = defineEmits<{
@@ -64,7 +65,7 @@ const error = ref('')
 
 watch(open, (isOpen) => {
   if (isOpen) {
-    name.value = props.request?.defaultName ?? ''
+    name.value = fitAssetName(props.request?.defaultName ?? '')
     error.value = ''
   }
 })

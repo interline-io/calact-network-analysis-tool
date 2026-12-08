@@ -147,7 +147,7 @@ export function useQueryGeography (deps: UseQueryGeographyDeps) {
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode
       return status === 404
-        ? 'A boundary in this link isn\'t in your account. Saved boundaries belong to the person who saved them: ask them to download it from their profile and send you the file to upload.'
+        ? 'A saved boundary in this query isn\'t in your account: it was deleted, or it belongs to someone else. To use someone else\'s boundary, ask them to download it from their profile and send you the file to upload.'
         : `Couldn't load a saved boundary: ${iwaErrorMessage(e)}`
     }
     return undefined

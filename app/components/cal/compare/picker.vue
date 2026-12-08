@@ -1,16 +1,20 @@
 <template>
   <cat-modal v-model="open" title="Compare with another query">
-    <section v-if="access?.list" class="mb-5">
+    <section v-if="access?.list && access?.download" class="mb-5">
       <h3 class="label">
         Compare with a saved query
       </h3>
       <cal-saved-query-list v-model:selected="savedQueryId" label="Saved queries" />
+      <p v-if="savedError" class="has-text-danger" role="alert">
+        {{ savedError }}
+      </p>
       <cat-button
         class="mt-2"
         variant="primary"
         :disabled="!savedQueryId"
+        :loading="savedLoading"
         v-bind="{ ariaLabel: 'Compare with the chosen saved query' }"
-        @click="savedQueryId && emit('compareSaved', savedQueryId)"
+        @click="compareSaved"
       >
         Compare
       </cat-button>
@@ -24,10 +28,10 @@
           v-bind="{ ariaLabel: 'Link to another query' }"
         />
       </cat-field>
-      <p class="help">
+      <p>
         Run the other query in a second tab, then paste that tab's address.
       </p>
-      <p v-if="linkError" class="help is-danger" role="alert">
+      <p v-if="linkError" class="has-text-danger" role="alert">
         {{ linkError }}
       </p>
       <cat-button
@@ -44,26 +48,58 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { useRouter } from '#imports'
 import CalSavedQueryList from '~/components/cal/saved-query/list.vue'
-import { useSavedQueries } from '~/composables/useUserAssets'
+import { iwaErrorMessage, useSavedQueries } from '~/composables/useUserAssets'
 
 // Picks a query to load beside the current one: one of the user's saved
 // queries, or a link to one.
 const open = defineModel<boolean>('open', { required: true })
 
 const emit = defineEmits<{
-  // A saved query, by id, for the page to fetch and compare
-  compareSaved: [id: string]
-  // A pasted link's query
-  load: [query: LocationQuery]
+  // The chosen query, and its label
+  load: [name: string, query: LocationQuery]
 }>()
 
-// Saved queries show only for an account whose plan keeps them
-const { access } = useSavedQueries()
+// Saved queries show only for a plan that can open them
+const { access, get } = useSavedQueries()
 const savedQueryId = ref<string | null>(null)
+const savedLoading = ref(false)
+const savedError = ref('')
+
+// Counts saved-query fetches. Closing the picker, or starting another fetch,
+// drops a fetch still running, so a slow one can't replace a later choice.
+let fetches = 0
+watch(open, () => {
+  fetches++
+  savedLoading.value = false
+  savedError.value = ''
+})
+
+async function compareSaved () {
+  const id = savedQueryId.value
+  if (!id) {
+    return
+  }
+  const request = ++fetches
+  savedLoading.value = true
+  savedError.value = ''
+  const result = await get(id).then(
+    saved => ({ saved }),
+    (e: unknown) => ({ error: iwaErrorMessage(e) }),
+  )
+  if (request !== fetches) {
+    return
+  }
+  savedLoading.value = false
+  if ('error' in result) {
+    savedError.value = `Couldn't load the saved query: ${result.error}`
+    return
+  }
+  emit('load', result.saved.name, result.saved.content.query)
+}
 
 const router = useRouter()
 const link = ref('')
@@ -76,7 +112,7 @@ function compareLink () {
     return
   }
   linkError.value = ''
-  emit('load', result.query)
+  emit('load', 'Linked query', result.query)
 }
 
 // The query in a pasted link, or why it has none

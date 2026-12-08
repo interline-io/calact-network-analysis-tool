@@ -22,14 +22,17 @@ export function findSavedQueryAsset (event: H3Event): Promise<IwaAsset> {
   return findAsset(event, SAVED_QUERY_KIND, 'No such saved query')
 }
 
+// A saved query as listed, from IWA's asset
 export function toSavedQuery (asset: IwaAsset): SavedQuery {
   return toAssetSummary<SavedQueryMetadata>(asset)
 }
 
+// A saved query with its content, from IWA's asset
 export function toSavedQueryWithContent (asset: IwaAsset): SavedQueryWithContent {
   return { ...toSavedQuery(asset), content: asset.content as SavedQueryDocument }
 }
 
+// The request's metadata, if it's an object; a 422 otherwise
 export function checkQueryMetadata (metadata: unknown): SavedQueryMetadata {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
     throw createError({ statusCode: 422, statusMessage: 'Saved query metadata must be an object.' })
@@ -37,6 +40,8 @@ export function checkQueryMetadata (metadata: unknown): SavedQueryMetadata {
   return metadata as SavedQueryMetadata
 }
 
+// The request's content, if it's a saved query small enough to keep; a 422
+// or 413 otherwise
 export function checkQueryContent (content: unknown): SavedQueryDocument {
   if (!isSavedQueryDocument(content)) {
     throw createError({ statusCode: 422, statusMessage: 'This isn\'t a saved query.' })

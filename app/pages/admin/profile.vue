@@ -98,7 +98,7 @@
           Interline account
         </h3>
         <p class="mb-2">
-          Checks that Interline accepts this app's sign-in, which saved boundaries and queries rely on.
+          Checks that Interline accepts this app's sign-in, which saved boundaries and queries need.
         </p>
         <cat-button :loading="iwaLoading" class="mb-3" @click="checkIwa">
           Check Interline account
@@ -124,7 +124,7 @@
 <script setup lang="ts">
 import type { IwaMe } from '~~/server/api/iwa/me.get'
 import { capitalize, USER_ASSET_ACTIONS, type UserAssetPermission } from '~~/src/core'
-import CalSavedGeographyManager from '~/components/cal/saved-geography-manager.vue'
+import CalSavedGeographyManager from '~/components/cal/saved-geography/manager.vue'
 import CalSavedQueryManager from '~/components/cal/saved-query/manager.vue'
 import { useInterlineAccountUrl } from '~/composables/useInterlineAccount'
 import { iwaErrorMessage, useUserAssetAccess } from '~/composables/useUserAssets'
@@ -152,7 +152,7 @@ const savedBoundaryStatus = computed((): { icon: string, variant?: 'success', te
   }
   const verbs = (Object.keys(USER_ASSET_ACTIONS) as UserAssetPermission[])
     .filter(p => a[p])
-    .map(p => USER_ASSET_ACTIONS[p])
+    .flatMap(p => USER_ASSET_ACTIONS[p])
   const phrase = new Intl.ListFormat('en', { type: 'conjunction' }).format(verbs)
   return { icon: 'check-circle', variant: 'success', text: `${capitalize(phrase)} boundaries and queries in your Interline account.` }
 })

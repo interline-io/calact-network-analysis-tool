@@ -21,3 +21,10 @@ describe('isSavedQueryDocument', () => {
     expect(isSavedQueryDocument({ type: 'calact_query', version: 1, query: { bbox: { sw: [0, 0] } } })).toBe(false)
   })
 })
+
+describe('savedQueryDocument', () => {
+  it('saves the URL query without the session\'s fetch mode', () => {
+    const doc = savedQueryDocument({ startDate: '2026-12-07', fetchMode: 'hybrid', geomSource: 'bbox' })
+    expect(doc.query).toEqual({ startDate: '2026-12-07', geomSource: 'bbox' })
+  })
+})

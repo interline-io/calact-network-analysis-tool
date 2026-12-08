@@ -17,6 +17,7 @@ import {
 } from '~~/src/core'
 import type { IwaMe } from '~~/server/api/iwa/me.get'
 
+// Which of the asset permissions the user's plan grants
 export type UserAssetAccess = Record<UserAssetPermission, boolean>
 
 const NO_ACCESS: UserAssetAccess = { list: false, save: false, update: false, delete: false, download: false }
@@ -29,8 +30,8 @@ export function iwaErrorMessage (e: unknown): string {
   return err.data?.statusMessage || err.data?.message || err.statusMessage || String(e)
 }
 
-// The access check in flight, shared by callers that check at once, as the
-// page's two scenarios do when it opens
+// The access check in flight, so callers that check at the same time share
+// one request
 let meRequest: Promise<IwaMe> | undefined
 
 // What the user's plan allows with their assets. Every kind takes the same
@@ -73,9 +74,8 @@ export function useUserAssetAccess () {
 // A kind of asset, by its routes under server/api/iwa
 export type UserAssetRoute = 'geographies' | 'queries'
 
-// The user's assets of one kind. The list is shared for the session, so a save
-// in one place shows up in the pickers and on the profile page without each
-// fetching it again.
+// The user's assets of one kind. The list is shared for the session, so a
+// change made in one place shows everywhere without another fetch.
 export function useUserAssets<
   T extends UserAssetSummary = UserAssetSummary,
   W extends T = T & { content: unknown },
@@ -108,9 +108,13 @@ export function useUserAssets<
     }
   }
 
+  // Puts a saved asset into the list. A list that hasn't loaded stays
+  // unloaded, so its first load fetches every asset, not just this one.
   function replace (saved: T) {
-    const others = (assets.value || []).filter(a => a.id !== saved.id)
-    assets.value = sortSavedAssets([...others, saved])
+    if (assets.value === null) {
+      return
+    }
+    assets.value = sortSavedAssets([...assets.value.filter(a => a.id !== saved.id), saved])
   }
 
   async function create (body: C): Promise<T> {
@@ -138,16 +142,20 @@ export function useUserAssets<
 
   async function remove (a: T) {
     await $fetch(`${base}/${encodeURIComponent(a.id)}`, { method: 'DELETE' })
-    assets.value = (assets.value || []).filter(other => other.id !== a.id)
+    if (assets.value !== null) {
+      assets.value = assets.value.filter(other => other.id !== a.id)
+    }
   }
 
   return { access, accessError, assets, loading, error, loadAccess, ensureLoaded, create, get, rename, setFavorite, remove }
 }
 
+// The user's saved geographies
 export function useSavedGeographies () {
   return useUserAssets<SavedGeography, SavedGeographyWithContent, SavedGeographyCreate>('geographies')
 }
 
+// The user's saved queries
 export function useSavedQueries () {
   return useUserAssets<SavedQuery, SavedQueryWithContent, SavedQueryCreate>('queries')
 }

@@ -2,6 +2,7 @@
 // of this app, each of one kind. Saved geographies and saved queries are the
 // kinds so far; the server routes in server/api/iwa read and write them.
 
+// The IWA app this app's assets belong to
 export const USER_ASSET_APP = 'calact_nat'
 // The metadata tag that stars an asset
 export const FAVORITE_TAG = 'favorite'
@@ -17,15 +18,30 @@ export const USER_ASSET_ROLES = {
   download: 'iwa_user_asset_download_authed',
 } as const
 
+// Something the app does with a user's assets, granted by one IWA role
 export type UserAssetPermission = keyof typeof USER_ASSET_ROLES
 
-// What each permission lets the user do, as a verb, in the order to list them
-export const USER_ASSET_ACTIONS: Record<UserAssetPermission, string> = {
-  list: 'view',
-  save: 'save',
-  update: 'rename',
-  download: 'load',
-  delete: 'delete',
+// What each permission lets the user do, as verbs, in the order to list them
+export const USER_ASSET_ACTIONS: Record<UserAssetPermission, string[]> = {
+  list: ['view'],
+  save: ['save'],
+  update: ['rename'],
+  download: ['load', 'download'],
+  delete: ['delete'],
+}
+
+// The longest name an asset can have, in UTF-16 code units, as the server
+// and the name inputs count
+export const USER_ASSET_NAME_MAX = 200
+
+// The name trimmed and cut to the length limit, without splitting a
+// character that takes two code units
+export function fitAssetName (name: string): string {
+  let cut = name.trim().slice(0, USER_ASSET_NAME_MAX)
+  if (/[\uD800-\uDBFF]$/.test(cut)) {
+    cut = cut.slice(0, -1)
+  }
+  return cut.trimEnd()
 }
 
 // The metadata every kind can carry: IWA's reserved tags
@@ -43,13 +59,13 @@ export interface UserAssetSummary<M extends UserAssetMetadata = UserAssetMetadat
   updated_at: string
 }
 
-// What saving an asset saves, all but the name the user gives it
-export interface SaveAssetRequest<M extends UserAssetMetadata = UserAssetMetadata> {
+// What the save modal saves, except the name, which the user chooses
+export interface SaveAssetRequest<M extends UserAssetMetadata, C> {
   defaultName: string
   // What's saved, a line each
   summary: string[]
   metadata: M
-  content: unknown
+  content: C
   // What to do about content too large to save
   tooLargeAdvice?: string
 }
@@ -60,6 +76,7 @@ export function jsonByteLength (content: unknown): number {
   return new TextEncoder().encode(JSON.stringify(content)).length
 }
 
+// Whether the user has starred the asset
 export function isFavorite (a: { metadata: UserAssetMetadata }): boolean {
   return a.metadata.tags?.includes(FAVORITE_TAG) ?? false
 }

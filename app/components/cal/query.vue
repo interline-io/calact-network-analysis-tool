@@ -402,6 +402,7 @@ import {
   polygonBbox,
   QUERY_PANEL_WIDTH,
   suggestUploadName,
+  summarizeNames,
   uploadFeatureCollection,
   validEndDate,
   wideMaxAllowedDate,
@@ -410,6 +411,7 @@ import {
   type QueryPolygon,
   type SaveAssetRequest,
   type SavedGeography,
+  type SavedGeographyContent,
   type SavedGeographyMetadata,
   censusGeographyStateName,
 } from '~~/src/core'
@@ -422,7 +424,7 @@ import type { UserAssetAccess } from '~/composables/useUserAssets'
 import type { QueryGeographyMessage, SavedSelectionKind } from '~/composables/useQueryGeography'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 import CalGeographyUpload from '~/components/cal/geography-upload.vue'
-import CalSavedGeographyPicker from '~/components/cal/saved-geography-picker.vue'
+import CalSavedGeographyPicker from '~/components/cal/saved-geography/picker.vue'
 import CalUserAssetSaveModal from '~/components/cal/user-asset/save-modal.vue'
 
 const emit = defineEmits([
@@ -654,7 +656,7 @@ const adminSaveReady = computed(() => {
 })
 
 // Built only while the modal is open, as it copies the whole upload
-const saveRequest = computed((): SaveAssetRequest<SavedGeographyMetadata> | null => {
+const saveRequest = computed((): SaveAssetRequest<SavedGeographyMetadata, SavedGeographyContent> | null => {
   if (!showSaveModal.value) {
     return null
   }
@@ -674,7 +676,7 @@ const saveRequest = computed((): SaveAssetRequest<SavedGeographyMetadata> | null
     const names = geos.map(censusGeographyStateName)
     const outlines = geos.map(g => g.geometry).filter(isPolygonal)
     return {
-      defaultName: names.length <= 3 ? names.join('; ') : `${names.slice(0, 2).join('; ')} and ${names.length - 2} more`,
+      defaultName: summarizeNames(names),
       summary: [`${geos.length} administrative ${geos.length === 1 ? 'boundary' : 'boundaries'}: ${names.join('; ')}.`],
       metadata: { source: 'admin_boundary', bbox: bboxMetadata(polygonBbox(mergePolygons(outlines))), feature_count: geos.length, dataset: geoDatasetName.value },
       content: {

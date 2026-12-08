@@ -5,7 +5,7 @@
 import type { H3Event } from 'h3'
 import { createError, getRouterParam } from 'h3'
 import { iwaFetch } from '~~/server/utils/iwa'
-import { USER_ASSET_APP, type UserAssetMetadata, type UserAssetSummary } from '~~/src/core'
+import { USER_ASSET_APP, USER_ASSET_NAME_MAX, type UserAssetMetadata, type UserAssetSummary } from '~~/src/core'
 
 // A user asset as IWA returns it
 export interface IwaAsset {
@@ -20,7 +20,6 @@ export interface IwaAsset {
   content?: unknown
 }
 
-const MAX_NAME_LENGTH = 200
 const ASSET_ID = /^[0-9a-f-]{36}$/i
 
 // IWA's largest page. A user with more assets of a kind than this sees the
@@ -78,8 +77,8 @@ export function assetIdParam (event: H3Event, notFound: string): string {
 // An asset's name, trimmed; `what` names the kind for the error
 export function checkName (name: unknown, what: string): string {
   const trimmed = typeof name === 'string' ? name.trim() : ''
-  if (!trimmed || trimmed.length > MAX_NAME_LENGTH) {
-    throw createError({ statusCode: 422, statusMessage: `Give the ${what} a name of up to ${MAX_NAME_LENGTH} characters.` })
+  if (!trimmed || trimmed.length > USER_ASSET_NAME_MAX) {
+    throw createError({ statusCode: 422, statusMessage: `Give the ${what} a name of up to ${USER_ASSET_NAME_MAX} characters.` })
   }
   return trimmed
 }

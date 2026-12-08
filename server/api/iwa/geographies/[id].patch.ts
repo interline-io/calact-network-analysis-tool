@@ -16,7 +16,7 @@ export default defineEventHandler(async (event): Promise<SavedGeography> => {
     update.name = checkName(body.name, 'geography')
   }
   if (body?.metadata !== undefined) {
-    // IWA replaces metadata whole, so the caller sends all of it
+    // IWA replaces metadata whole, so the caller sends the complete metadata
     update.metadata = checkMetadata(body.metadata)
   }
   const asset = await iwaFetch<IwaAsset>(event, `/assets/${id}`, { method: 'PATCH', body: update })

@@ -4,7 +4,7 @@
     singular="boundary"
     plural="boundaries"
     empty-text="You haven't saved any boundaries yet. On the Transit Network Explorer's Query tab, upload a GeoJSON file or select administrative boundaries, then save them."
-    delete-note="Download it first to keep a copy."
+    delete-note="Any saved query that uses the boundary stops working. Download the boundary first to keep a copy."
     :describe="describe"
     :open-query="openQuery"
   >

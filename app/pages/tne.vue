@@ -67,7 +67,7 @@
             :aggregate-geo-count="aggregateGeoCount"
             :aggregate-layer-label="aggregateLayerLabel"
             :can-save-query="!!savedGeographyAccess?.save"
-            :save-query-blocked="saveQueryBlocked"
+            :save-query-blocker="saveQueryBlocker"
             :active-tab="activeTab.sub"
             @reset-filters="resetFilters"
             @show-query="activeTab = { tab: 'query', sub: '' }"
@@ -316,8 +316,7 @@
 
       <cal-compare-picker
         v-model:open="showComparisonPicker"
-        @compare-saved="compareSavedQuery"
-        @load="compareQuery('Linked query', $event)"
+        @load="compareQuery"
       />
 
       <cal-user-asset-save-modal
@@ -405,7 +404,6 @@ import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
 import { useUrlQuery } from '~/composables/useUrlQuery'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
-import { iwaErrorMessage, useSavedQueries } from '~/composables/useUserAssets'
 import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
 import { createScenarioParams } from '~/composables/scenarioParams'
 import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
@@ -440,6 +438,7 @@ import {
   savedQueryDocument,
   type SaveAssetRequest,
   type SavedQuery,
+  type SavedQueryDocument,
   type SavedQueryMetadata,
 } from '~~/src/core'
 import { useRouter } from '#imports'
@@ -469,6 +468,7 @@ const {
   geomSource,
   geomLayer,
   geoDatasetName,
+  savedGeographies,
   stopBufferRadius,
   clusterDistance,
   pinScenarioInputs,
@@ -1331,15 +1331,22 @@ function closeLoadingModal () {
 //////////////////////
 
 const showSaveQueryModal = ref(false)
-const { get: getSavedQuery } = useSavedQueries()
 
-// A query whose area is a file being uploaded can't be saved: the URL can't
-// hold the file, so the saved query couldn't draw its area
-const saveQueryBlocked = computed(() => geomSource.value === 'custom' && !!sessionUpload.value?.result)
+// Why Save query can't save the query, or empty if it can. A custom area must
+// be saved boundaries: the URL can't hold a file being uploaded.
+const saveQueryBlocker = computed((): string => {
+  if (geomSource.value !== 'custom') {
+    return ''
+  }
+  if (sessionUpload.value?.result) {
+    return 'save its uploaded boundary first'
+  }
+  return savedGeographies.value.length === 0 ? 'choose its area first' : ''
+})
 
-// What Save query saves: the whole URL query, listed with its area and dates.
+// What Save query saves: the page's URL query, listed with its area and dates.
 // Built only while the modal is open.
-const saveQueryRequest = computed((): SaveAssetRequest<SavedQueryMetadata> | null => {
+const saveQueryRequest = computed((): SaveAssetRequest<SavedQueryMetadata, SavedQueryDocument> | null => {
   if (!showSaveQueryModal.value) {
     return null
   }
@@ -1361,7 +1368,7 @@ const saveQueryRequest = computed((): SaveAssetRequest<SavedQueryMetadata> | nul
   const namedArea = geomSource.value === 'custom' || geomSource.value === 'adminBoundary' ? areaLabel : ''
   const firstFilter = [...filters.values()][0]?.join(', ') ?? ''
   return {
-    defaultName: [namedArea, firstFilter, dates].filter(Boolean).join(', ').slice(0, 200),
+    defaultName: [namedArea, firstFilter, dates].filter(Boolean).join(', '),
     summary: [
       `Area: ${areaLabel}`,
       `Dates: ${dates}`,
@@ -1378,18 +1385,6 @@ const saveQueryRequest = computed((): SaveAssetRequest<SavedQueryMetadata> | nul
 
 function onQuerySaved (saved: SavedQuery) {
   showToast(`Saved "${saved.name}" to your profile`, 'success')
-}
-
-// Runs a saved query beside the URL's
-async function compareSavedQuery (id: string) {
-  showComparisonPicker.value = false
-  const saved = await getSavedQuery(id).catch((e: unknown) => {
-    showToast(`Couldn't load the saved query: ${iwaErrorMessage(e)}`, 'danger')
-    return null
-  })
-  if (saved) {
-    await compareQuery(saved.name, saved.content.query)
-  }
 }
 
 //////////////////////

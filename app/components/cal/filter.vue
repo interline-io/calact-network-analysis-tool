@@ -70,8 +70,8 @@
             <cat-dropdown-item value="change">
               Change date or region
             </cat-dropdown-item>
-            <cat-dropdown-item v-if="props.canSaveQuery" value="save" :disabled="props.saveQueryBlocked">
-              {{ props.saveQueryBlocked ? 'Save query (save its uploaded boundary first)' : 'Save query...' }}
+            <cat-dropdown-item v-if="props.canSaveQuery" value="save" :disabled="!!props.saveQueryBlocker">
+              {{ props.saveQueryBlocker ? `Save query (${props.saveQueryBlocker})` : 'Save query...' }}
             </cat-dropdown-item>
             <cat-dropdown-item value="compare">
               Load comparison...
@@ -233,9 +233,9 @@ const props = defineProps<{
   aggregateLayerLabel?: string
   // Whether the user's plan allows saving queries
   canSaveQuery?: boolean
-  // The query's area is an uploaded file that isn't saved, which a saved
-  // query can't name
-  saveQueryBlocked?: boolean
+  // Why the query can't be saved yet, as in "save its uploaded boundary
+  // first"; empty when it can
+  saveQueryBlocker?: string
 }>()
 
 const {
