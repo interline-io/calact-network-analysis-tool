@@ -131,7 +131,7 @@ calact works with GTFS agencies (`agency` on routes, `agencies` on feed versions
 Interline doesn't use `.env` files: Nuxt loads one on its own, so a stray file silently changes which server the app uses. Set the environment from sources you load on purpose: `source docker/docker-env.sh` for the local docker stack, and 1Password environments for API keys. Key variables:
 - `TRANSITLAND_API_BASE` — GraphQL API endpoint (used by CLI)
 - `NUXT_TLV2PROXY_BACKENDS_DEFAULT_BASE` / `NUXT_TLV2PROXY_BACKENDS_DEFAULT_APIKEY` — Transitland API base URL and apikey, for the proxy and the server API
-- `NUXT_TLV2PROXY_BACKENDS_HYBRID_BASE` / `NUXT_TLV2PROXY_BACKENDS_HYBRID_APIKEY` — base URL and apikey for the hybrid backend, a separate implementation of the Transitland API. The debug menu's GraphQL backend select switches the whole app between this backend and the default. `docker/docker-env.sh` sets the base, and the apikey comes from 1Password.
+- `NUXT_TLV2PROXY_BACKENDS_HYBRID_BASE` / `NUXT_TLV2PROXY_BACKENDS_HYBRID_APIKEY` — base URL and apikey for the hybrid backend, a separate implementation of the Transitland API. In the debug menu's hybrid mode, the browser sends a run's GraphQL requests to this backend. `docker/docker-env.sh` sets the base, and the apikey comes from 1Password.
 - `NUXT_PUBLIC_TLV2_PROTOMAPS_APIKEY` — Map tiles API key
 - `NUXT_PUBLIC_TLV2_LOGIN_GATE` / `NUXT_PUBLIC_TLV2_REQUIRE_LOGIN` — Set to `true` to test production auth behavior
 
