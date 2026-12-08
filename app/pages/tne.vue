@@ -391,7 +391,6 @@ import type { TripDetailsTab } from '~/components/cal/trip-details.vue'
 import type { TransferReportSection, TransferReportView } from '~/components/cal/transfer/report.vue'
 import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
-import { useFetchMode } from '~/composables/useFetchMode'
 import { useUrlQuery } from '~/composables/useUrlQuery'
 import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
 import { createScenarioParams } from '~/composables/scenarioParams'
@@ -459,7 +458,7 @@ const {
 } = scenarioParams.filters
 
 // Whether runs fetch through the BFF or straight from the browser.
-const fetchMode = useFetchMode()
+const fetchMode = scenarioParams.inputs.fetchMode
 
 // The scenario the parameters describe: its query area, its run, and what the
 // map and reports draw from its results.
