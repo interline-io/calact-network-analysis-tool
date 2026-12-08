@@ -340,6 +340,16 @@
             </option>
           </cat-select>
         </cat-field>
+        <cat-field label="GraphQL backend">
+          <cat-select v-model="apiBackend">
+            <option value="default">
+              Default
+            </option>
+            <option value="hybrid">
+              Hybrid
+            </option>
+          </cat-select>
+        </cat-field>
       </cat-msg>
 
       <div class="field has-addons cal-query-actions">
@@ -412,6 +422,7 @@ import CalFeedVersionPickerModal from '~/components/cal/feed-version-picker-moda
 import CalFeedVersionOverrideSummary from '~/components/cal/feed-version-override-summary.vue'
 import CalEndDateField from '~/components/cal/end-date-field.vue'
 import { useFetchMode } from '~/composables/useFetchMode'
+import { useApiBackend } from '~/composables/useApiBackend'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import type { SavedGeographyAccess } from '~/composables/useSavedGeographies'
 import type { QueryGeographyMessage, SavedSelectionKind } from '~/composables/useQueryGeography'
@@ -490,6 +501,7 @@ const fvOverrideCount = computed(() => {
 const { aggregateLayer } = props.scenarioParams.display
 const debugMenu = useDebugMenu()
 const fetchMode = useFetchMode()
+const apiBackend = useApiBackend()
 const geomSearch = ref('')
 // Single-day mode is an explicit opt-in: derived from the committed dates on
 // load (a shared single-day link shows single-day mode), defaulting to the
