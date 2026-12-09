@@ -9,19 +9,17 @@ import { useApiEndpoint } from '#imports'
 import { withCalendarDates, workerStream } from '~~/src/core'
 import type { StreamEndpoint } from '~~/src/stream-runs'
 import type { StreamRunRequest } from '../workers/stream-run.worker'
-import type { FetchMode } from './scenarioInputs'
-
-export type { FetchMode }
+import { fetchModeBackend, type FetchMode } from './scenarioInputs'
 
 // Opens one run's stream. Aborting `signal` cancels the run.
 export type OpenStream = (endpoint: StreamEndpoint, body: unknown, signal?: AbortSignal) => Promise<ReadableStream<Uint8Array>>
 
 // Returns an OpenStream that uses the fetch mode current at each call.
 export function useOpenStream (fetchMode: MaybeRefOrGetter<FetchMode>): OpenStream {
-  // Each browser mode's GraphQL URL, resolved now: useApiEndpoint reads
-  // runtime config, which needs the setup context.
+  // Each backend's GraphQL URL, resolved now: useApiEndpoint reads runtime
+  // config, which needs the setup context.
   const graphqlUrls = {
-    direct: useApiEndpoint('/query', 'default'),
+    default: useApiEndpoint('/query', 'default'),
     hybrid: useApiEndpoint('/query', 'hybrid'),
   }
 
@@ -33,7 +31,7 @@ export function useOpenStream (fetchMode: MaybeRefOrGetter<FetchMode>): OpenStre
     if (mode === 'direct' || mode === 'hybrid') {
       // One worker per run; Vite bundles the worker from this exact form.
       const worker = new Worker(new URL('../workers/stream-run.worker.ts', import.meta.url), { type: 'module' })
-      const request: StreamRunRequest = { endpoint, body: json, graphqlUrl: graphqlUrls[mode] }
+      const request: StreamRunRequest = { endpoint, body: json, graphqlUrl: graphqlUrls[fetchModeBackend(mode)] }
       return workerStream(worker, request, signal)
     }
 
