@@ -290,7 +290,7 @@
             :error="error"
             :request-errors="requestErrors"
             :stop-departure-count="stopDepartureCount"
-            :scenario-data="scenarioData"
+            :scenario-data="loadingData"
             :phase-plan="scenarioPhasePlan"
             :phase-fractions="scenarioPhaseFractions"
           />
@@ -304,7 +304,7 @@
             :error="comparison.error"
             :request-errors="comparison.requestErrors"
             :stop-departure-count="comparison.stopDepartureCount"
-            :scenario-data="comparison.scenarioData"
+            :scenario-data="comparison.loadingData"
             :phase-plan="comparison.phasePlan"
             :phase-fractions="comparison.phaseFractions"
           />
@@ -492,6 +492,7 @@ const {
   choroplethClassification,
   choroplethFeatures,
   filterTags,
+  loadingData,
   loadingProgress,
   showLoadingModal,
   error,

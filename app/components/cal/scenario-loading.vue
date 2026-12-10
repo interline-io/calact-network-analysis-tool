@@ -11,9 +11,11 @@
         />
       </div>
 
+      <!-- The percent measures loading, so the processing stage after it
+           shows none. -->
       <p>
         {{ formatStage(progress?.currentStage || 'ready', progress?.currentStageMessage || '') }}
-        <span v-if="progressPercentage > 0">
+        <span v-if="progressPercentage > 0 && progress?.currentStage !== 'complete'">
           ({{ progressPercentage }}%)
         </span>
       </p>

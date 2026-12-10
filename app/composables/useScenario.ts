@@ -486,6 +486,7 @@ export function useScenario (deps: UseScenarioDeps) {
     choroplethFeatures,
     filterTags,
     // Run state, under useScenarioRun's names
+    loadingData: run.loadingData,
     loadingProgress: run.loadingProgress,
     showLoadingModal: run.showLoadingModal,
     error: run.error,
