@@ -43,7 +43,7 @@ export interface UseScenarioStreamReturn {
   // remaining events are dropped, never merged.
   //
   // The receiver's onComplete is the run's processing step. It runs once the
-  // stream has ended and the modal shows that loading is done.
+  // stream has ended and the modal shows the finalizing stage.
   run: (receiver: ScenarioDataReceiver, endpoint: StreamEndpoint, body: unknown) => Promise<void>
   // The modal/toast lifecycle around `fetch`, which returns false when it
   // declined to run (failed validation) — the modal then closes with no toast.
@@ -147,8 +147,8 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     const queryEnd = performance.now()
 
     // Processing a large run's data holds the page for seconds, so the modal
-    // says that loading is done before it starts.
-    loadingProgress.value = { currentStage: 'complete', currentStageMessage: 'Processing results...' }
+    // shows the finalizing stage before it starts.
+    loadingProgress.value = { currentStage: 'complete', currentStageMessage: 'Finalizing results...' }
     await afterPaint()
     if (controller.signal.aborted) {
       return
