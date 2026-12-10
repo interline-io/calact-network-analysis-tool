@@ -76,7 +76,8 @@ export interface StopCluster {
   /**
    * The stop the cluster ball is centered on (the map circle centers here); a
    * member when the cluster is built. The max-transfer-time prune keeps it, and
-   * the name, as members drop: the hub keeps its circle and its name.
+   * the name, as members drop: the hub keeps its circle and its name. It moves
+   * only when the duplicate route collapse removes its stop from the results.
    */
   anchorStopId: number
   /** Member stop ids (one representative stop per agency; >= 2). */
@@ -396,11 +397,9 @@ function withMembers (cluster: StopCluster, memberStopIds: number[], stopMeta: M
   if (agencyIds.size < 2) {
     return undefined
   }
-  const members = [...memberStopIds].sort((a, b) => a - b)
   return {
     ...cluster,
-    anchorStopId: members.includes(cluster.anchorStopId) ? cluster.anchorStopId : members[0]!,
-    memberStopIds: members,
+    memberStopIds: [...memberStopIds].sort((a, b) => a - b),
     agencyIds: [...agencyIds].sort((a, b) => a - b),
     routeIds: [...routeIds].sort((a, b) => a - b),
   }
@@ -431,7 +430,15 @@ export function restrictClustersToStops (clusters: StopCluster[] | undefined, st
       }
     }
   }
-  return clusters.flatMap(c => withMembers(c, c.memberStopIds.filter(id => stopMeta.has(id)), stopMeta) ?? [])
+  return clusters.flatMap((c) => {
+    const kept = withMembers(c, c.memberStopIds.filter(id => stopMeta.has(id)), stopMeta)
+    if (!kept) {
+      return []
+    }
+    // The anchor's stop can leave with a hidden copy; the circle then moves to
+    // the lowest member that stays.
+    return [stopById.has(kept.anchorStopId) ? kept : { ...kept, anchorStopId: kept.memberStopIds[0]! }]
+  })
 }
 
 // Build the temporal-prune inputs (per-stop departure seconds + agency/route

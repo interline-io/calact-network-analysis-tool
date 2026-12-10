@@ -498,14 +498,11 @@ const agencyData = computed((): AgencyData[] => collectAgencies(props.scenarioFi
 // same color in both. Keyed by the numeric agency id clusters carry. Ordered
 // from the stops and routes as loaded, before hidden duplicate routes leave the
 // result, so turning the collapse on or off moves no other agency's color.
-// The loaded arrays, read through computeds of their own: they are the same
-// arrays from one filter edit to the next, so the scale rebuilds only when the
-// data does.
-const NO_LOADED: never[] = []
-const loadedStops = computed((): StopGql[] => props.scenarioFilterResult?.loaded.stops ?? NO_LOADED)
-const loadedRoutes = computed((): RouteGql[] => props.scenarioFilterResult?.loaded.routes ?? NO_LOADED)
+// Rebuilt with every result: the receiver grows the loaded arrays in place as
+// the scenario streams, so their identity says nothing about their contents.
 const agencyColorScale = computed(() => {
-  const agencies = collectAgencies(loadedStops.value, routesById(loadedRoutes.value))
+  const loaded = props.scenarioFilterResult?.loaded
+  const agencies = collectAgencies(loaded?.stops ?? [], routesById(loaded?.routes ?? []))
   return createCategoryColorScale(agencies.map(a => String(a.numericId)), categoricalColors)
 })
 
