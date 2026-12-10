@@ -109,6 +109,7 @@
 import { computed, ref } from 'vue'
 import { UPLOAD_MAX_FILE_BYTES, type UploadProcessOptions } from '~~/src/core'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
+import { afterPaint } from '~/utils/paint'
 
 // The map fits a newly read file on its own; this asks for it again
 const emit = defineEmits<{
@@ -124,12 +125,8 @@ const fileInput = ref<HTMLInputElement | null>(null)
 
 const allIndexes = computed(() => upload.value?.parsed.features.map(f => f.index) ?? [])
 
-// Processing a large file holds the page for a moment; this lets the
-// "Checking" line paint first (after Vue's update, which runs before the frame)
-function afterPaint (): Promise<void> {
-  return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)))
-}
-
+// Processing a large file holds the page for a moment, so the "Checking" line
+// paints first.
 async function busy (name: string, fn: () => void) {
   readingName.value = name
   reading.value = true

@@ -293,7 +293,7 @@
             :error="error"
             :request-errors="requestErrors"
             :stop-departure-count="stopDepartureCount"
-            :scenario-data="scenarioData"
+            :scenario-data="loadingData"
             :phase-plan="scenarioPhasePlan"
             :phase-fractions="scenarioPhaseFractions"
           />
@@ -307,7 +307,7 @@
             :error="comparison.error"
             :request-errors="comparison.requestErrors"
             :stop-departure-count="comparison.stopDepartureCount"
-            :scenario-data="comparison.scenarioData"
+            :scenario-data="comparison.loadingData"
             :phase-plan="comparison.phasePlan"
             :phase-fractions="comparison.phaseFractions"
           />
@@ -517,6 +517,7 @@ const {
   choroplethClassification,
   choroplethFeatures,
   filterTags,
+  loadingData,
   loadingProgress,
   showLoadingModal,
   error,
@@ -529,7 +530,7 @@ const {
   runInFlight,
   runQuery: runScenarioQuery,
   clear: clearScenarioData,
-} = useScenario({ scenarioParams, fetchMode })
+} = useScenario({ scenarioParams, fetchMode, upload: sessionUpload })
 
 // Another query, loaded beside the URL's to compare. Its parameters are held
 // in memory, and it shares the URL's display settings, so both maps display
@@ -624,7 +625,10 @@ const runQuery = async () => {
   querySubmitted.value = true
   resetCrossref()
   activeTab.value = { tab: 'map', sub: '' }
-  await runScenarioQuery('Browsing query data loaded successfully!')
+  const problem = await runScenarioQuery('Browsing query data loaded successfully!')
+  if (problem) {
+    showToast(`Couldn't run the query. ${problem}`, 'danger')
+  }
 }
 
 // Agency filter items with metadata about service types
@@ -1303,10 +1307,17 @@ const linkedCamera = shallowRef<MapCamera>()
 // Loads a query beside the URL's, and runs the comparison
 async function compareQuery (name: string, query: LocationQuery) {
   showComparisonPicker.value = false
+  // The previous comparison goes, rather than stay on the map while this
+  // one's area loads
+  comparison.clear()
   comparisonStore.value = query
   comparisonName.value = name
   activeTab.value = { tab: 'map', sub: '' }
-  await comparison.runQuery(`Loaded "${name}" to compare`)
+  const problem = await comparison.runQuery(`Loaded "${name}" to compare`)
+  if (problem) {
+    showToast(`Couldn't compare "${name}". ${problem}`, 'danger')
+    exitComparison()
+  }
 }
 
 function exitComparison () {
