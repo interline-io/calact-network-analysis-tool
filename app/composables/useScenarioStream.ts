@@ -4,10 +4,11 @@
 // same state), run() for one run's lifecycle, and runQuery() for the
 // modal/toast framing around it.
 
-import { computed, ref, toValue, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, nextTick, ref, toValue, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useToastNotification } from './useToastNotification'
 import { useOpenStream } from './useOpenStream'
 import type { FetchMode } from './scenarioInputs'
+import { afterPaint } from '~/utils/paint'
 import {
   ScenarioStreamReceiver,
   trackPhaseProgress,
@@ -40,6 +41,9 @@ export interface UseScenarioStreamReturn {
   // Reset the state and stream one endpoint's run into the receiver. A new
   // run supersedes any still-draining predecessor: it aborts and its
   // remaining events are dropped, never merged.
+  //
+  // The receiver's onComplete is the run's processing step. It runs once the
+  // stream has ended and the modal shows the finalizing stage.
   run: (receiver: ScenarioDataReceiver, endpoint: StreamEndpoint, body: unknown) => Promise<void>
   // The modal/toast lifecycle around `fetch`, which returns false when it
   // declined to run (failed validation) — the modal then closes with no toast.
@@ -111,9 +115,10 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     // error would keep the success path (gated on !error) suppressed.
     resetState()
 
-    // The logged run time spans opening the stream through folding its last event.
+    // The query is timed from opening the stream to folding its last event,
+    // and the processing that follows is timed on its own.
     const mode = toValue(fetchMode)
-    const startedAt = performance.now()
+    const queryStart = performance.now()
 
     let stream: ReadableStream<Uint8Array>
     try {
@@ -127,8 +132,10 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     }
 
     // The receiver is gated on run identity, so a superseded run's buffered
-    // tail cannot write into its successor's state.
-    const { success } = await new ScenarioStreamReceiver().processStream(stream, gateReceiver(receiver, controller.signal))
+    // tail cannot write into its successor's state. Its onComplete waits for
+    // the processing step below.
+    const gated = { ...gateReceiver(receiver, controller.signal), onComplete: () => {} }
+    const { success } = await new ScenarioStreamReceiver().processStream(stream, gated)
     if (controller.signal.aborted) {
       return
     }
@@ -137,8 +144,24 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     if (!success && !error.value) {
       error.value = new Error('Stream ended unexpectedly. The server may have run out of memory. Try a smaller region.')
     }
-    const seconds = ((performance.now() - startedAt) / 1000).toFixed(2)
-    console.log(`[${endpoint}] ${mode} run ${failed.value ? 'failed' : 'finished'} in ${seconds}s`)
+    const queryEnd = performance.now()
+
+    // Processing a large run's data holds the page for seconds, so the modal
+    // shows the finalizing stage before it starts.
+    loadingProgress.value = { currentStage: 'complete', currentStageMessage: 'Finalizing results...' }
+    await afterPaint()
+    if (controller.signal.aborted) {
+      return
+    }
+    const processingStart = performance.now()
+    receiver.onComplete()
+    // Waits for the watchers and renders that the new data triggers
+    await nextTick()
+    const processingEnd = performance.now()
+
+    const query = ((queryEnd - queryStart) / 1000).toFixed(2)
+    const processing = ((processingEnd - processingStart) / 1000).toFixed(2)
+    console.log(`[${endpoint}] ${mode} run ${failed.value ? 'failed' : 'finished'}: query ${query}s, processing ${processing}s`)
   }
 
   // Gates the modal/toast framing on being the most recent runQuery

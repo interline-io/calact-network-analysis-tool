@@ -19,7 +19,8 @@ import {
 } from '~~/src/scenario'
 
 interface UseScenarioRunDeps {
-  // Written here as the stream accumulates and as filters change.
+  // Written here: the data once a run or refetch has loaded, and the result as
+  // the data or filters change.
   scenarioData: Ref<ScenarioData | undefined>
   scenarioFilterResult: Ref<ScenarioFilterResult | undefined>
   // Read-only inputs to the request body and the result filter.
@@ -40,6 +41,9 @@ export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
   scenarioReceiver: ShallowRef<ScenarioDataReceiver | undefined>
   // The config the receiver's run used
   runConfig: ShallowRef<ScenarioConfig | undefined>
+  // The run's data as it streams in, for the loading modal's counts. The page
+  // reads scenarioData, which the run sets once it has loaded.
+  loadingData: ShallowRef<ScenarioData | undefined>
   // Ref-counts concurrent refetches so the modal closes only when the last settles.
   refetchInFlight: Ref<number>
   // Non-zero while a run is streaming. The refetch composables hold off while
@@ -57,6 +61,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
   const runInFlight = ref(0)
   const scenarioReceiver = shallowRef<ScenarioDataReceiver>()
   const runConfig = shallowRef<ScenarioConfig>()
+  const loadingData = shallowRef<ScenarioData>()
 
   const fetchScenario = async (): Promise<boolean> => {
     const config = deps.scenarioConfig.value
@@ -65,14 +70,17 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
     }
     // Every run records its inputs in the URL, so a link to its results reruns it.
     deps.pinScenarioInputs()
+    // The modal's counts start from zero, not from the previous run's.
+    loadingData.value = undefined
 
     // Create receiver to accumulate scenario data
     const receiver = new ScenarioDataReceiver({
       onProgress: (progress: ScenarioProgress) => {
         stream.foldProgress(progress)
 
-        // Apply filters to partial data and emit (without schedule-dependent features)
-        // Skip if no route/stop/flex data in this progress update
+        // Stop, route, flex and fare batches refresh the loading modal's
+        // counts. The page's data waits until the run has loaded, so the
+        // result filter runs once rather than once per batch.
         const hasRoutes = (progress.partialData?.routes?.length || 0) > 0
         const hasStops = (progress.partialData?.stops?.length || 0) > 0
         const hasFlexAreas = (progress.partialData?.flexAreas?.length || 0) > 0
@@ -80,12 +88,15 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
         if (!hasRoutes && !hasStops && !hasFlexAreas && !hasRouteFares) {
           return
         }
-        deps.scenarioData.value = markRaw(receiver.getCurrentData())
+        loadingData.value = markRaw(receiver.getCurrentData())
       },
+      // The run's processing step, and the end of each refetch's stream:
+      // publishes the data for the result filter below.
       onComplete: () => {
-        // Get final accumulated data and apply filters
         stream.loadingProgress.value = undefined
-        deps.scenarioData.value = markRaw(receiver.getCurrentData())
+        const data = markRaw(receiver.getCurrentData())
+        loadingData.value = data
+        deps.scenarioData.value = data
       },
       onError: (err: any) => {
         stream.error.value = err
@@ -120,6 +131,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
   return {
     scenarioReceiver,
     runConfig,
+    loadingData,
     loadingProgress: stream.loadingProgress,
     showLoadingModal: stream.showLoadingModal,
     error: stream.error,
@@ -135,6 +147,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
       stream.cancel()
       runConfig.value = undefined
       scenarioReceiver.value = undefined
+      loadingData.value = undefined
     },
   }
 }

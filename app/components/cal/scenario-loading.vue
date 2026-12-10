@@ -11,9 +11,11 @@
         />
       </div>
 
+      <!-- The percent measures loading, so the finalizing stage after it
+           shows none. -->
       <p>
         {{ formatStage(progress?.currentStage || 'ready', progress?.currentStageMessage || '') }}
-        <span v-if="progressPercentage > 0">
+        <span v-if="progressPercentage > 0 && progress?.currentStage !== 'complete'">
           ({{ progressPercentage }}%)
         </span>
       </p>
@@ -37,12 +39,6 @@
         </li>
       </ul>
     </cat-msg>
-
-    <!-- Completion Status -->
-    <div v-if="progress?.currentStage === 'complete' && !error && !requestErrors?.length" class="completion-status">
-      <cat-icon icon="check-circle" class="mr-2" />
-      Scenario data loading completed successfully!
-    </div>
 
     <!-- Results Display. Only the phases this run executes: a report that
          never fetches flex areas should not show a flex counter stuck at 0. -->
@@ -254,23 +250,6 @@ function formatStage (stage: ScenarioProgress['currentStage'], stageText: string
   color: #adb5bd;
   font-style: italic;
   margin-top: 0.3rem;
-}
-
-.completion-status {
-  background-color: #d4edda;
-  color: #155724;
-  padding: 0.75rem;
-  border-radius: 4px;
-  border: 1px solid #c3e6cb;
-  text-align: center;
-  font-weight: 500;
-  font-size: 0.95rem;
-  margin-bottom: 1rem;
-}
-
-.completion-status .o-icon {
-  color: #28a745;
-  vertical-align: middle;
 }
 
 /* Responsive adjustments for smaller modals */
