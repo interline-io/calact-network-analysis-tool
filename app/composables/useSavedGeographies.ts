@@ -26,6 +26,10 @@ export function iwaErrorMessage (e: unknown): string {
   return err.data?.statusMessage || err.data?.message || err.statusMessage || String(e)
 }
 
+// The access check in flight, shared by callers that check at once, as the
+// page's two scenarios do when it opens
+let meRequest: Promise<IwaMe> | undefined
+
 export function useSavedGeographies () {
   const access = useState<SavedGeographyAccess | null>('cal-saved-geography-access', () => null)
   // Why access couldn't be checked, as opposed to the plan not allowing it
@@ -42,7 +46,10 @@ export function useSavedGeographies () {
       return access.value
     }
     try {
-      const me = await $fetch<IwaMe>('/api/iwa/me')
+      meRequest ??= $fetch<IwaMe>('/api/iwa/me').finally(() => {
+        meRequest = undefined
+      })
+      const me = await meRequest
       const roles = new Set(Object.values(me.roles || {}).flat())
       const allowed = { ...NO_ACCESS }
       for (const [permission, role] of Object.entries(SAVED_GEOGRAPHY_ROLES)) {

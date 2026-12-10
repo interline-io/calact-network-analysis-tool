@@ -17,6 +17,15 @@ export interface Point {
   lat: number
 }
 
+// A map's view: where it's centered, how far it's zoomed, and how it's turned
+// (bearing) and tilted (pitch).
+export interface MapCamera {
+  center: Point
+  zoom: number
+  bearing: number
+  pitch: number
+}
+
 export interface Bbox {
   sw: Point
   ne: Point
@@ -64,6 +73,9 @@ export interface PopupFeature {
   sourceLayer?: string // Source layer name for highlighting (e.g., 'flexPolygons', 'lines', 'points')
   // Structured data for Vue component rendering (preferred - avoids XSS concerns)
   featureType?: 'stop' | 'route' | 'flex' | 'cluster'
+  // Whether the feature is a row of a Reports table, so the popup can offer
+  // to show it there. Features the filters leave out are not.
+  inTable?: boolean
   data?: {
     // Stop fields
     stop_id?: string
@@ -81,6 +93,8 @@ export interface PopupFeature {
     frequency_directions_differ?: boolean
     // Flex fields
     location_id?: string
+    // A location_id is unique only within its feed.
+    feed_onestop_id?: string
     location_name?: string
     route_names?: string
     area_type?: string

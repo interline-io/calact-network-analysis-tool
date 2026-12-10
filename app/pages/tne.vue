@@ -8,17 +8,17 @@
           <button
             type="button"
             class="cal-icon-button"
-            :class="[itemHelper(item.tab), { 'is-disabled': item.requiresScenario && !scenarioFilterResult }]"
-            :title="item.requiresScenario && !scenarioFilterResult ? `${item.label} (Run a query first)` : item.label"
-            :aria-label="item.requiresScenario && !scenarioFilterResult ? `${item.label} (Run a query first)` : item.label"
-            :aria-disabled="(item.requiresScenario && !scenarioFilterResult) || undefined"
-            @click="(!item.requiresScenario || scenarioFilterResult) && setTab({ tab: item.tab, sub: '' })"
+            :class="[itemHelper(item.tab), { 'is-disabled': !!railItemBlock(item) }]"
+            :title="railItemBlock(item) ? `${item.label} (${railItemBlock(item)})` : item.label"
+            :aria-label="railItemBlock(item) ? `${item.label} (${railItemBlock(item)})` : item.label"
+            :aria-disabled="!!railItemBlock(item) || undefined"
+            @click="!railItemBlock(item) && setTab({ tab: item.tab, sub: '' })"
           >
             <cat-icon
               :icon="item.icon"
               class="is-fullwidth"
               size="large"
-              :variant="!item.requiresScenario || scenarioFilterResult ? 'white' : 'dark'"
+              :variant="railItemBlock(item) ? 'dark' : 'white'"
             />
           </button>
         </li>
@@ -29,6 +29,7 @@
       <div style="position:relative">
         <div v-if="activeTab.tab === 'query'" class="cal-tab-content cal-tab-query">
           <cal-query
+            :scenario-params="scenarioParams"
             :census-geography-layer-options="censusGeographyLayerOptions"
             :viewport-geographies="viewportGeographies"
             :viewport-geographies-loading="viewportGeoLoading"
@@ -57,6 +58,7 @@
           :class="['cal-tab-content', 'cal-tab-filter', { 'has-subtab': activeTab.sub }]"
         >
           <cal-filter
+            :scenario-params="scenarioParams"
             :scenario-filter-result="scenarioFilterResult"
             :agency-filter-items="agencyFilterItems"
             :census-geographies-selected="censusGeographiesSelected"
@@ -67,21 +69,29 @@
             :active-tab="activeTab.sub"
             @reset-filters="resetFilters"
             @show-query="activeTab = { tab: 'query', sub: '' }"
-            @refresh-census="refreshCensusClip"
+            @load-comparison="showComparisonPicker = true"
           />
         </div>
 
         <div v-if="activeTab.tab === 'report'" class="cal-tab-content cal-tab-report">
           <cal-report
             v-model:tab="reportTab"
+            v-model:table-views="reportTableViews"
+            :scenario-params="scenarioParams"
             :census-geography-layer-options="censusGeographyLayerOptions"
             :scenario-filter-result="scenarioFilterResult"
             :export-features="exportFeatures"
             :filter-tags="filterTags"
             :flex-display-features="flexFeaturesForReport"
+            :highlight="tableHighlight"
+            :reveal-key="tableRevealKey"
             @open-buffer-details="openBufferDetails"
             @open-trips="openReportTrips"
             @open-transfers="openTransfers"
+            @see-on-map="seeOnMap"
+            @open-census-details="openCensusDetails"
+            @revealed="tableRevealKey = undefined"
+            @clear-highlight="tableHighlight = null"
           >
             <template #transfers>
               <cal-transfer-report
@@ -89,6 +99,8 @@
                 v-model:view="transferView"
                 v-model:section="transferSection"
                 v-model:date="transferDate"
+                v-model:start-time="startTime"
+                v-model:end-time="endTime"
                 v-model:settings="transfers.settings"
                 :title="transfers.title"
                 :subject-options="transfers.subjectOptions"
@@ -126,89 +138,184 @@
         </div>
 
         <div v-if="activeTab.tab === 'analysis'" class="cal-tab-content cal-tab-analysis">
+          <!-- A report's run records its inputs, as a browse run does, so the
+               report's link reruns it with the same area and dates. -->
           <analysis-picker
+            v-model:advanced-report="advancedReport"
             :scenario-data="scenarioData"
             :scenario-config="scenarioConfig"
             :fetch-mode="fetchMode"
+            :collapse-duplicate-routes="collapseDuplicateRoutes"
             @cancel="setTab({ tab: 'query', sub: '' })"
+            @run="pinScenarioInputs"
           />
         </div>
 
-        <!-- This is a component for displaying the map and legend -->
-        <cal-map
-          :census-geographies-selected="censusGeographiesSelected"
-          :query-polygon="queryPolygon"
-          :viewport-geographies="viewportGeographies"
-          :scenario-filter-result="scenarioFilterResult"
-          :display-edit-bbox-mode="displayEditBboxMode"
-          :show-bbox="showBboxOnMap"
-          :choropleth-features="choroplethFeatures"
-          :stop-buffer-features="stopBufferFeatures"
-          :choropleth-classification="choroplethClassification"
-          :flex-display-features="flexDisplayFeatures"
-          :loading-stage="loadingProgress?.currentStage"
-          :panel-width="activeTabPanelWidth"
-          :fit-overlay-key="fitOverlayKey"
-          :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row"
-          :clear-selection-key="mapSelectionClearKey"
-          @set-map-extent="setMapExtent"
-          @set-export-features="exportFeatures = $event"
-          @toggle-geography="toggleGeography"
-          @select-aggregation="onSelectAggregation"
-          @view-census-details="openCensusDetails"
-          @show-trips="openTripPanel"
-          @open-transfers="openTransfers"
-          @selection-cleared="closeTripPanel"
-        >
-          <template #sidebar-top>
-            <!-- Keyed by subject, so each feature opens fresh. -->
-            <cal-trip-panel
-              v-if="tripPanelSubject && tripPanelTrips"
-              :key="JSON.stringify(tripPanelOpenedSubject)"
-              :subject="tripPanelSubject"
-              :title="tripPanelTitle"
-              :trips="tripPanelTrips"
-              :rows="tripPanelRows"
-              :routes="tripPanelRoutes"
-              :details-loading="tripPanelDetailsLoading"
-              :details-error="tripPanelDetailsError"
-              @close="onTripPanelClose"
-              @load-details="loadTripPanelDetails('preview')"
-              @expand-trips="openTripTable"
-              @open-transfers="tripPanelOpenedSubject && openTransfers(tripPanelOpenedSubject)"
-            />
-            <cal-census-panel
-              :row="selectedPanelData?.row ?? null"
-              :layer-label="aggregateLayerLabel"
-              :geography="selectedPanelData?.geography ?? null"
-              :analysis-area="analysisAreaPanelData"
-              @close="selectedAggregationGeoid = null"
-              @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined)"
-            />
-          </template>
-        </cal-map>
+        <!-- The map and its legend; while comparing, the linked query's map
+             beside the current one, moving in step -->
+        <div class="cal-map-panes">
+          <div class="cal-map-pane">
+            <cal-map
+              :scenario-params="scenarioParams"
+              :census-geographies-selected="censusGeographiesSelected"
+              :query-polygon="queryPolygon"
+              :viewport-geographies="viewportGeographies"
+              :scenario-filter-result="scenarioFilterResult"
+              :display-edit-bbox-mode="displayEditBboxMode"
+              :show-bbox="showBboxOnMap"
+              :choropleth-features="choroplethFeatures"
+              :stop-buffer-features="stopBufferFeatures"
+              :choropleth-classification="choroplethClassification"
+              :flex-display-features="flexDisplayFeatures"
+              :loading-stage="loadingProgress?.currentStage"
+              :panel-width="activeTabPanelWidth"
+              :fit-overlay-key="fitOverlayKey"
+              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row"
+              :clear-selection-key="mapSelectionClearKey"
+              :focus="mapFocus"
+              :selected-geoid="selectedAggregationGeoid"
+              :camera="comparing ? linkedCamera : undefined"
+              @set-map-extent="setMapExtent"
+              @set-export-features="exportFeatures = $event"
+              @toggle-geography="toggleGeography"
+              @select-aggregation="onSelectAggregation"
+              @view-census-details="openCensusDetails"
+              @show-trips="openTripPanel"
+              @open-transfers="openTransfers"
+              @see-in-table="seeInTable"
+              @selection-cleared="closeTripPanel"
+              @update:camera="linkedCamera = $event"
+            >
+              <template #sidebar-top>
+                <!-- Keyed by subject, so each feature opens fresh. -->
+                <cal-trip-panel
+                  v-if="tripPanelSubject && tripPanelTrips"
+                  :key="JSON.stringify(tripPanelOpenedSubject)"
+                  :subject="tripPanelSubject"
+                  :title="tripPanelTitle"
+                  :trips="tripPanelTrips"
+                  :rows="tripPanelRows"
+                  :routes="tripPanelRoutes"
+                  :details-loading="tripPanelDetailsLoading"
+                  :details-error="tripPanelDetailsError"
+                  @close="onTripPanelClose"
+                  @load-details="loadTripPanelDetails('preview')"
+                  @expand-trips="openTripTable"
+                  @open-transfers="tripPanelOpenedSubject && openTransfers(tripPanelOpenedSubject)"
+                />
+                <cal-census-panel
+                  v-model:choropleth-element="choroplethElement"
+                  :row="selectedPanelData?.row ?? null"
+                  :layer-label="aggregateLayerLabel"
+                  :geography="selectedPanelData?.geography ?? null"
+                  :analysis-area="analysisAreaPanelData"
+                  :unit-system="unitSystem"
+                  :stop-buffer-radius="stopBufferRadius"
+                  :in-table="fixedRouteEnabled"
+                  @close="selectedAggregationGeoid = null"
+                  @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined)"
+                  @see-in-table="selectedAggregationGeoid && seeInTable({ kind: 'geography', geoid: selectedAggregationGeoid })"
+                />
+              </template>
+            </cal-map>
+            <div v-if="comparing" class="cal-map-pane-label">
+              Current query
+            </div>
+            <div v-if="acsDatasetLabel" class="cal-acs-vintage">
+              Showing data for {{ acsDatasetLabel }}
+            </div>
+          </div>
 
-        <div v-if="acsDatasetLabel" class="cal-acs-vintage">
-          Showing data for {{ acsDatasetLabel }}
+          <div v-if="comparing" class="cal-map-pane">
+            <cal-map
+              v-model:camera="linkedCamera"
+              :scenario-params="comparisonParams"
+              :census-geographies-selected="comparison.censusGeographiesSelected"
+              :query-polygon="comparison.queryPolygon"
+              :scenario-filter-result="comparison.scenarioFilterResult"
+              :show-bbox="showBbox"
+              :choropleth-features="comparison.choroplethFeatures"
+              :stop-buffer-features="comparison.stopBufferFeatures"
+              :choropleth-classification="comparison.choroplethClassification"
+              :flex-display-features="comparison.flexDisplayFeatures"
+              :loading-stage="comparison.loadingProgress?.currentStage"
+              :sidebar-panel-open="comparisonPanelOpen"
+              :selected-geoid="selectedAggregationGeoid"
+              @select-aggregation="onSelectAggregation"
+            >
+              <template #sidebar-top>
+                <cal-census-panel
+                  v-model:choropleth-element="choroplethElement"
+                  :row="comparisonPanelData?.row ?? null"
+                  :layer-label="comparison.aggregateLayerLabel"
+                  :geography="comparisonPanelData?.geography ?? null"
+                  :analysis-area="comparisonAnalysisArea"
+                  :unit-system="unitSystem"
+                  :stop-buffer-radius="comparisonStopBufferRadius"
+                  :in-table="comparisonFixedRouteEnabled"
+                  @close="selectedAggregationGeoid = null"
+                  @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined)"
+                  @see-in-table="selectedAggregationGeoid && seeInTable({ kind: 'geography', geoid: selectedAggregationGeoid })"
+                />
+              </template>
+            </cal-map>
+            <div class="cal-map-pane-label">
+              Linked query
+            </div>
+          </div>
         </div>
+
+        <cal-compare-drawer
+          v-if="comparing"
+          :scenario-params="scenarioParams"
+          :census-geography-layer-options="censusGeographyLayerOptions"
+          :comparison-stop-buffer-radius="comparisonStopBufferRadius"
+          @exit="exitComparison"
+        />
       </div>
 
-      <!-- Loading Progress Modal - positioned at the end for highest z-index -->
+      <!-- Loading Progress Modal - positioned at the end for highest z-index.
+           While comparing, an Aggregate by change reloads both scenarios. -->
       <cat-modal
-        v-model="showLoadingModal"
+        :model-value="showLoadingModal || comparison.showLoadingModal"
         title="Loading"
-        :closable="!!error || requestErrors.length > 0"
+        :closable="loadingModalClosable"
+        @update:model-value="!$event && closeLoadingModal()"
       >
-        <cal-scenario-loading
-          :progress="loadingProgress"
-          :error="error"
-          :request-errors="requestErrors"
-          :stop-departure-count="stopDepartureCount"
-          :scenario-data="scenarioData"
-          :phase-plan="scenarioPhasePlan"
-          :phase-fractions="scenarioPhaseFractions"
-        />
+        <template v-if="showLoadingModal">
+          <p v-if="comparing">
+            <strong>Current query</strong>
+          </p>
+          <cal-scenario-loading
+            :progress="loadingProgress"
+            :error="error"
+            :request-errors="requestErrors"
+            :stop-departure-count="stopDepartureCount"
+            :scenario-data="scenarioData"
+            :phase-plan="scenarioPhasePlan"
+            :phase-fractions="scenarioPhaseFractions"
+          />
+        </template>
+        <template v-if="comparison.showLoadingModal">
+          <p>
+            <strong>Linked query</strong>
+          </p>
+          <cal-scenario-loading
+            :progress="comparison.loadingProgress"
+            :error="comparison.error"
+            :request-errors="comparison.requestErrors"
+            :stop-departure-count="comparison.stopDepartureCount"
+            :scenario-data="comparison.scenarioData"
+            :phase-plan="comparison.phasePlan"
+            :phase-fractions="comparison.phaseFractions"
+          />
+        </template>
       </cat-modal>
+
+      <cal-compare-picker
+        v-model:open="showComparisonPicker"
+        @load="compareQuery"
+      />
 
       <!-- Every trip behind the trip panel, or behind a Reports row, at full
            size; for a route, with how its report numbers are worked out -->
@@ -277,101 +384,138 @@
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
-import { useQuery, useLazyQuery } from '@vue/apollo-composable'
-import { useFlexDisplayFeatures } from '~/composables/useFlexDisplayFeatures'
+import type { LocationQuery } from 'vue-router'
+import { useLazyQuery } from '@vue/apollo-composable'
 import { useBufferDetails } from '~/composables/useBufferDetails'
 import { createTripDetailsStore, useTripPanel } from '~/composables/useTripPanel'
 import type { TripDetailsTab } from '~/components/cal/trip-details.vue'
 import type { TransferReportSection, TransferReportView } from '~/components/cal/transfer/report.vue'
-import type { ReportTab } from '~/components/cal/report.vue'
+import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
-import { useStopBufferFeatures } from '~/composables/useStopBufferFeatures'
-import { useCensusGeographyLayers } from '~/composables/useCensusGeographyLayers'
-import { useQueryGeography } from '~/composables/useQueryGeography'
-import { useFetchMode } from '~/composables/useFetchMode'
-import {
-  geographyLayerQuery,
-  geographyBboxQuery,
-  stopGeoAggregateCsv,
-  routesById,
-  parseFvids,
-  fareCategoryLabels,
-  formatFareAmount,
-} from '~~/src/tl'
+import { useUrlQuery } from '~/composables/useUrlQuery'
+import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
+import { createScenarioParams } from '~/composables/scenarioParams'
+import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
+import { useScenario } from '~/composables/useScenario'
+import { useToastNotification } from '~/composables/useToastNotification'
+import { geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
   CensusGeography,
+  StopGeoAggregateCsv,
 } from '~~/src/tl'
 import {
   type Bbox,
   type Point,
   type Feature,
   type AgencyFilterItem,
-  routeTypeNames,
-  fmtDate,
-  fmtTime,
+  type MapCamera,
   convertBbox,
   SCENARIO_DEFAULTS,
-  censusLayerLabels,
   formatAcsDatasetLabel,
-  censusApportionGeometry,
-  censusApportionRatio,
   censusPanelAnalysisArea,
   censusPanelGeography,
   censusGeographyMapToEntries,
   type CensusGeographyEntry,
-  type FilterTag,
   QUERY_PANEL_WIDTH,
   FILTER_COLLAPSED_WIDTH,
   FILTER_EXPANDED_WIDTH,
   STOP_CLUSTER_DEFAULT_DISTANCE,
 } from '~~/src/core'
 import { useRouter } from '#imports'
-import { getSelectedDateRange, type ScenarioConfig, type ScenarioData, type ScenarioFilter, type ScenarioFilterResult, type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings } from '~~/src/scenario'
+import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
 
-// Initialize composables
-const { query, setQuery } = useUrlQuery()
+// The URL's query, and the scenario parameters it holds. Components and
+// composables below the page take the parameters they use from here.
+const urlQuery = useUrlQuery()
+const { query, setQuery } = urlQuery
+const scenarioParams = createScenarioParams(urlQuery)
 const {
   showAggAreas,
   aggClipMode,
-  aggregateLayer,
-  onlyWithStops,
+  choroplethElement,
   showBbox,
-} = useScenarioDisplay()
+  unitSystem,
+  dataDisplayMode,
+} = scenarioParams.display
 const {
   bbox,
   cannedBbox,
-  startDate,
-  endDate,
   geographyIds,
   geomSource,
   geomLayer,
   geoDatasetName,
-  includeFixedRoute,
-  includeFlexAreas,
-  includeCensus,
-  fvids,
   stopBufferRadius,
-  stopBufferLayer,
   clusterDistance,
-} = useScenarioInputs()
+  pinScenarioInputs,
+  fixedRouteEnabled,
+} = scenarioParams.inputs
 const {
   startTime,
   endTime,
-  selectedRouteTypes,
-  selectedAgencies,
   selectedWeekdays,
   selectedWeekdayMode,
-  frequencyUnder,
-  frequencyOver,
-  stopVisitsUnder,
-  stopVisitsOver,
-  selectedFareCategories,
-  fareMax,
-  fareMin,
-  clusterMaxTransferMinutes,
+  flexServicesEnabled,
   collapseDuplicateRoutes,
-} = useScenarioFilters()
+} = scenarioParams.filters
+
+// Whether runs fetch through the BFF or straight from the browser.
+const fetchMode = scenarioParams.inputs.fetchMode
+
+// The scenario the parameters describe: its query area, its run, and what the
+// map and reports draw from its results.
+const {
+  scenarioData,
+  scenarioFilterResult,
+  scenarioConfig,
+  selectedDateRange,
+  savedGeographyAccess,
+  savedGeographyLoading,
+  savedSelectionRunnable,
+  savedSelectionKind,
+  accountHasSavedBoundaries,
+  queryPolygon,
+  queryGeographyIds,
+  queryAreaName,
+  queryGeographyMessages,
+  savedGeographyLoads,
+  rememberSavedGeography,
+  censusGeographyLayerOptions,
+  censusGeographiesSelected,
+  flexDisplayFeatures,
+  flexFeaturesForReport,
+  aggregateGeoCount,
+  aggregateLayerLabel,
+  aggregateRows,
+  choroplethAggregateData,
+  stopBufferFeatures,
+  choroplethClassification,
+  choroplethFeatures,
+  filterTags,
+  loadingProgress,
+  showLoadingModal,
+  error,
+  requestErrors,
+  failed: scenarioFailed,
+  phasePlan: scenarioPhasePlan,
+  phaseFractions: scenarioPhaseFractions,
+  stopDepartureCount,
+  refetchInFlight,
+  runInFlight,
+  runQuery: runScenarioQuery,
+  clear: clearScenarioData,
+} = useScenario({ scenarioParams, fetchMode })
+
+// Another query, loaded beside the URL's to compare. Its parameters are held
+// in memory, and it shares the URL's display settings, so both maps display
+// alike. Its scenario sits idle until a comparison loads.
+const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
+const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, SCENARIO_DISPLAY_KEYS))
+const {
+  stopBufferRadius: comparisonStopBufferRadius,
+  fixedRouteEnabled: comparisonFixedRouteEnabled,
+} = comparisonParams.inputs
+const comparison = reactive(useScenario({ scenarioParams: comparisonParams, fetchMode }))
 
 definePageMeta({
   layout: false
@@ -382,11 +526,13 @@ const router = useRouter()
 // Clears all loaded scenario and analysis result state
 function clearScenario () {
   const { clearAllResults } = useAnalysisResults()
-  scenarioData.value = undefined
-  scenarioFilterResult.value = undefined
+  clearScenarioData()
+  exitComparison()
   exportFeatures.value = []
+  resetCrossref()
   querySubmitted.value = false
   closeTripPanel()
+  selectedAggregationGeoid.value = null
   showTripTable.value = false
   // Shared with the trip table, so this forgets both views' details.
   clearTripPanelDetails()
@@ -433,7 +579,7 @@ router.beforeEach((to, from) => {
 })
 
 /////////////////
-// Loading and error handling
+// Query and filter panels
 /////////////////
 
 // Track whether a query has been submitted — stops map extent from updating bbox
@@ -447,17 +593,10 @@ watch(cannedBbox, () => { querySubmitted.value = false })
 // modal/toast lifecycle is the shared one in useScenarioStream.
 const runQuery = async () => {
   querySubmitted.value = true
+  resetCrossref()
   activeTab.value = { tab: 'map', sub: '' }
   await runScenarioQuery('Browsing query data loaded successfully!')
 }
-
-// Scenario data ref - the central scenario data graph, populated by fetchScenario.
-// Defined early so it can be passed into the run / flex / refetch composables below.
-// shallowRef + markRaw: scenario data is huge and updated only by whole-shell
-// replacement (getCurrentData returns a fresh object per batch), so deep
-// proxying would add tracking overhead on every stop/route/departure read
-// without enabling anything.
-const scenarioData = shallowRef<ScenarioData>()
 
 // Agency filter items with metadata about service types
 // Uses raw scenarioData (not filtered scenarioFilterResult) so ALL agencies appear
@@ -488,62 +627,48 @@ const agencyFilterItems = computed((): AgencyFilterItem[] => {
   return Array.from(agencyMap.values()).sort((a, b) => a.name.localeCompare(b.name))
 })
 
-// Flex (demand-responsive) display features for the map and Reports tab are
-// derived by useFlexDisplayFeatures — wired up below, once scenarioFilterResult
-// is defined (see flexDisplayFeatures / flexFeaturesForReport).
-
 /////////////////
-// Geography datasets
+// Census panel
 /////////////////
-
-// The query area from a saved or uploaded boundary, and the census
-// geographies it (or the Administrative boundaries mode) names. The geoid
-// check reads the census geographies, so it takes them lazily.
-const {
-  savedGeographyAccess,
-  savedGeographyLoading,
-  savedSelectionRunnable,
-  savedSelectionKind,
-  accountHasSavedBoundaries,
-  queryPolygon,
-  queryGeographyIds,
-  queryAreaName,
-  queryGeographyMessages,
-  savedGeographyLoads,
-  rememberSavedGeography,
-} = useQueryGeography(() => censusGeographiesSelected.value)
-const { censusGeographyLayerOptions, censusGeographiesSelected } = useCensusGeographyLayers(queryGeographyIds)
 
 const acsDatasetLabel = computed(() => formatAcsDatasetLabel(SCENARIO_DEFAULTS.tableDatasetName))
 
+// The aggregation area selected on the map, which the census panel describes.
 const selectedAggregationGeoid = ref<string | null>(null)
 function onSelectAggregation (row: Record<string, any>) {
   const geoid = row?.geoid
   selectedAggregationGeoid.value = typeof geoid === 'string' ? geoid : null
 }
 
-// Right-side census panel inputs, all derived from the selected geoid.
+// A census panel's inputs for the selected geoid, in one scenario's results.
 // Null when no polygon is selected or the row hasn't streamed in yet.
-const selectedPanelData = computed(() => {
-  const geoid = selectedAggregationGeoid.value
+function censusPanelData (geoid: string | null, rows: StopGeoAggregateCsv[], result: ScenarioFilterResult | undefined) {
   if (!geoid) { return null }
-  const row = aggregateRows.value.find(r => r.geoid === geoid)
+  const row = rows.find(r => r.geoid === geoid)
   if (!row) { return null }
-  const geo = scenarioFilterResult.value?.censusGeographies?.get(geoid)
+  const geo = result?.censusGeographies?.get(geoid)
   return { row, geography: geo ? censusPanelGeography(geo) : null }
-})
+}
 
-// The panel's Analysis area tab, summed only while the panel is open: a
+// A panel's Analysis area tab, summed only while the panel is open: a
 // statewide run makes the sums slow enough to feel on every filter change.
 // Keyed on a boolean, so clicking between geographies doesn't redo them.
-const censusPanelOpen = computed(() => selectedPanelData.value !== null)
-const analysisAreaPanelData = computed(() => {
-  const geos = scenarioFilterResult.value?.censusGeographies
-  if (!censusPanelOpen.value || !geos || geos.size === 0) {
+function analysisAreaData (open: boolean, result: ScenarioFilterResult | undefined) {
+  const geos = result?.censusGeographies
+  if (!open || !geos || geos.size === 0) {
     return null
   }
   return censusPanelAnalysisArea(geos)
-})
+}
+
+const selectedPanelData = computed(() => censusPanelData(selectedAggregationGeoid.value, aggregateRows.value, scenarioFilterResult.value))
+const censusPanelOpen = computed(() => selectedPanelData.value !== null)
+const analysisAreaPanelData = computed(() => analysisAreaData(censusPanelOpen.value, scenarioFilterResult.value))
+
+// The comparison map's panel: the same selection, in the comparison's results
+const comparisonPanelData = computed(() => censusPanelData(selectedAggregationGeoid.value, comparison.aggregateRows, comparison.scenarioFilterResult))
+const comparisonPanelOpen = computed(() => comparisonPanelData.value !== null)
+const comparisonAnalysisArea = computed(() => analysisAreaData(comparisonPanelOpen.value, comparison.scenarioFilterResult))
 
 /////////////////////////
 // Event passing
@@ -789,7 +914,7 @@ watch([geographyFitPending, selectedGeographiesLoaded], ([pending, loaded]) => {
 })
 
 ////////////////////////////
-// Scenario
+// Result views
 ////////////////////////////
 
 const showCensusDetails = ref(false)
@@ -804,21 +929,12 @@ watch(showCensusDetails, (open) => {
   if (!open) { highlightedCensusGeoid.value = null }
 })
 
-// Names come from stops.census_geographies — the only source today.
 const censusDetailsEntries = computed<CensusGeographyEntry[]>(() => {
   const result = scenarioFilterResult.value
   if (!result?.censusGeographies) {
     return []
   }
-  const nameMap = new Map<string, string>()
-  for (const stop of result.stops || []) {
-    for (const g of stop.census_geographies || []) {
-      if (g.name && !nameMap.has(g.geoid)) {
-        nameMap.set(g.geoid, g.name)
-      }
-    }
-  }
-  return censusGeographyMapToEntries(result.censusGeographies, aggClipMode.value, geoid => nameMap.get(geoid))
+  return censusGeographyMapToEntries(result.censusGeographies, aggClipMode.value)
 })
 
 const {
@@ -841,73 +957,9 @@ function onSelectGeographyFromDetails (geoid: string) {
   showAggAreas.value = true
   selectedAggregationGeoid.value = geoid
 }
-const selectedDateRange = computed(() => getSelectedDateRange(scenarioConfig.value))
 
-const fvidsParsed = computed(() => parseFvids(fvids.value))
-
-// Map/Set don't survive the BFF JSON boundary — emit Record/array instead.
-const fvidsForConfig = computed(() => {
-  const picks = fvidsParsed.value.picks
-  const excluded = fvidsParsed.value.excluded
-  return {
-    feedVersionOverrides: picks.size > 0 ? Object.fromEntries(picks) : undefined,
-    excludedFeeds: excluded.size > 0 ? [...excluded] : undefined,
-  }
-})
-
-// Computed properties for config and filter to avoid duplication
-const scenarioConfig = computed((): ScenarioConfig => ({
-  geoDatasetName: geoDatasetName.value,
-  tableDatasetName: SCENARIO_DEFAULTS.tableDatasetName,
-  aggregateLayer: aggregateLayer.value,
-  reportName: 'Transit Network Explorer',
-  bbox: bbox.value,
-  startDate: startDate.value,
-  endDate: endDate.value,
-  geographyIds: queryGeographyIds.value,
-  // An uploaded or saved area, in place of the bbox and geographyIds
-  polygon: queryPolygon.value,
-  // Data loading toggles from Query tab > Advanced Settings
-  includeFixedRoute: includeFixedRoute.value,
-  includeFlexAreas: includeFlexAreas.value,
-  includeCensus: includeCensus.value,
-  includeIntersectionGeometry: showAggAreas.value && aggClipMode.value !== 'unclipped',
-  // The census panel splits every geography inside and outside the stop
-  // buffers, so the run always asks for the outside clip.
-  includeOutsideClip: true,
-  // Feed version picks from the Query-tab picker modal (URL-backed).
-  feedVersionOverrides: fvidsForConfig.value.feedVersionOverrides,
-  excludedFeeds: fvidsForConfig.value.excludedFeeds,
-  stopBufferRadius: stopBufferRadius.value,
-  stopBufferLayer: stopBufferLayer.value,
-  stopClusterDistance: clusterDistance.value,
-}))
-
-const scenarioFilter = computed((): ScenarioFilter => ({
-  startTime: startTime.value,
-  endTime: endTime.value,
-  selectedRouteTypes: selectedRouteTypes.value,
-  selectedWeekdays: selectedWeekdays.value,
-  selectedWeekdayMode: selectedWeekdayMode.value,
-  selectedAgencies: selectedAgencies.value,
-  frequencyUnder: frequencyUnder.value,
-  frequencyOver: frequencyOver.value,
-  stopVisitsUnder: stopVisitsUnder.value,
-  stopVisitsOver: stopVisitsOver.value,
-  selectedFareCategories: selectedFareCategories.value,
-  fareMax: fareMax.value,
-  fareMin: fareMin.value,
-  clusterMaxTransferMinutes: clusterMaxTransferMinutes.value,
-  collapseDuplicateRoutes: collapseDuplicateRoutes.value,
-}))
-
-// Internal state for streaming scenario data (scenarioData is defined earlier).
-const scenarioFilterResult = shallowRef<ScenarioFilterResult | undefined>(undefined)
+// The map's marked features, which the Reports tab exports.
 const exportFeatures = shallowRef<Feature[]>([])
-
-// Flex display features (map + Reports tab). Instantiated here because it
-// depends on scenarioFilterResult; consumed by the map and report components.
-const { flexDisplayFeatures, flexFeaturesForReport } = useFlexDisplayFeatures({ scenarioData, scenarioFilterResult })
 
 // Fetched trip details, shared by the trip panel and the full trip table so a
 // trip is fetched once whichever view asks first.
@@ -1119,161 +1171,75 @@ function onTripPanelClose () {
   mapSelectionClearKey.value++
 }
 
-// Unique census geography IDs for the current aggregate layer across all marked stops.
-// Shared base for both the filter summary count and the choropleth geometry fetch.
-const aggregateGeoIds = computed((): number[] => {
-  if (!scenarioFilterResult.value) { return [] }
-  const ids = new Set<number>()
-  for (const stop of scenarioFilterResult.value.stops) {
-    if (!stop.marked) { continue }
-    for (const geo of stop.census_geographies || []) {
-      if (geo.layer_name === aggregateLayer.value) {
-        ids.add(geo.id)
-      }
+// Cross-referencing the map and the Reports tables (#44). Each table's filter,
+// sort and page, kept here because the Reports tab unmounts while the map is
+// shown, so a trip to the map and back finds the table as it was.
+const reportTableViews = ref<Partial<Record<ReportTab, DatagridView>>>({})
+// The row last shown from either side, highlighted in its table; and, set
+// from the map, a request to bring it into view, cleared once done.
+const tableHighlight = shallowRef<CrossrefTarget | null>(null)
+const tableRevealKey = ref<number>()
+// A feature for the map to select and bring into view.
+const mapFocus = shallowRef<CrossrefRequest | null>(null)
+let crossrefCount = 0
+const { showToast } = useToastNotification()
+
+// "See in data table": its table, with the map showing the same kind of
+// feature as the report's tabs do, and its row brought into view.
+function seeInTable (target: CrossrefTarget) {
+  const tab = crossrefReportTab(target)
+  const mode = displayModeForReportTab(tab, dataDisplayMode.value)
+  if (mode) {
+    dataDisplayMode.value = mode
+  }
+  reportTab.value = tab
+  tableHighlight.value = target
+  tableRevealKey.value = ++crossrefCount
+  activeTab.value = { tab: 'report', sub: '' }
+}
+
+// "See on map": the feature selected and in view, its row kept highlighted
+// for the way back. A geography shows on the aggregation overlay, turned on
+// for it, and opens its census panel; a flex area turns on flex services,
+// without which the map draws no flex areas.
+function seeOnMap (target: CrossrefTarget) {
+  tableHighlight.value = target
+  tableRevealKey.value = undefined
+  activeTab.value = { tab: 'map', sub: '' }
+  if (target.kind === 'geography') {
+    showAggAreas.value = true
+    selectedAggregationGeoid.value = target.geoid
+    // The overlay leaves out an area its clip doesn't reach; its census
+    // panel still opens.
+    if (!choroplethAggregateData.value.some(r => r.geoid === target.geoid)) {
+      mapFocus.value = null
+      showToast('Not drawn on the map with the current clipping mode', 'warning')
+      return
+    }
+  } else {
+    // One selection at a time on the map.
+    selectedAggregationGeoid.value = null
+    if (target.kind === 'flex') {
+      flexServicesEnabled.value = true
     }
   }
-  return [...ids]
-})
+  mapFocus.value = { target, key: ++crossrefCount }
+}
 
-const aggregateGeoCount = computed((): number => aggregateGeoIds.value.length)
-
-const aggregateLayerLabel = computed((): string => {
-  const labels = censusLayerLabels[aggregateLayer.value]
-  if (!labels) {
-    return aggregateGeoCount.value === 1 ? 'area' : 'areas'
+// A row is brought into view on the visit that asked for it, not a later one.
+watch(() => activeTab.value.tab, (tab) => {
+  if (tab !== 'report') {
+    tableRevealKey.value = undefined
   }
-  return aggregateGeoCount.value === 1 ? labels.singular : labels.plural
 })
 
-/////////////////
-// Choropleth aggregation overlay
-/////////////////
-
-// Geographies the choropleth still needs a full outline for. In a clipped mode
-// that's only the ones the census phase returned no clipped outline for — a
-// geography the clip doesn't reach, or the window before those outlines have
-// streamed in. Empty when the overlay is off.
-const choroplethGeoIds = computed((): number[] => {
-  if (!showAggAreas.value) { return [] }
-  const mode = aggClipMode.value
-  const geos = scenarioFilterResult.value?.censusGeographies
-  if (!geos) { return [] }
-  return [...geos.values()]
-    .filter(g => !censusApportionGeometry(g, mode))
-    .map(g => g.id)
-})
-
-// Fetch geometry for the choropleth geographies
-const {
-  result: choroplethGeoResult,
-} = useQuery<{ census_datasets: CensusDataset[] }>(
-  geographyLayerQuery,
-  () => ({
-    dataset_name: geoDatasetName.value,
-    geography_ids: choroplethGeoIds.value,
-    include_geographies: true,
-  }),
-  () => ({
-    enabled: choroplethGeoIds.value.length > 0,
-  })
-)
-
-// Compute aggregate stats per geography
-// The stop set the census clip is computed against, so buffer coverage tracks
-// the filter rather than the whole query area.
-const markedStopIds = computed((): number[] =>
-  (scenarioFilterResult.value?.stops || []).filter(s => s.marked).map(s => s.id))
-
-// Every geography's aggregation row, before the clip filter below. The census
-// panel reads these, so a selection survives a switch to a clip that doesn't
-// reach the geography.
-const aggregateRows = computed(() => {
-  if (!showAggAreas.value || !scenarioFilterResult.value) {
-    return []
-  }
-  const markedStops = scenarioFilterResult.value.stops.filter(s => s.marked)
-  return stopGeoAggregateCsv(
-    markedStops,
-    aggregateLayer.value,
-    routesById(scenarioFilterResult.value.routes),
-    scenarioFilterResult.value.censusGeographies,
-    { onlyWithStops: onlyWithStops.value },
-  )
-})
-
-const choroplethAggregateData = computed(() => {
-  // A clipped mode measures nothing for a geography the clip doesn't reach, so
-  // drop it rather than paint an empty polygon at zero. Filtered here so the
-  // legend's breaks aren't skewed by a pile of zeroes either. Rows with no
-  // census entry are stop-derived and unaffected.
-  const mode = aggClipMode.value
-  const geos = scenarioFilterResult.value?.censusGeographies
-  return aggregateRows.value.filter((r) => {
-    const geo = geos?.get(r.geoid)
-    return !geo || censusApportionRatio(geo, mode) > 0
-  })
-})
-
-const { stopBufferFeatures } = useStopBufferFeatures({ scenarioFilterResult })
-
-const { choroplethClassification, choroplethFeatures } = useChoroplethClassification({
-  choroplethAggregateData,
-  censusGeographies: computed(() => scenarioFilterResult.value?.censusGeographies),
-  choroplethGeoResult,
-  selectedAggregationGeoid,
-})
-
-// Whether runs fetch through the BFF or straight from the browser.
-const fetchMode = useFetchMode()
-
-// The scenario run lifecycle owns the loading/progress state, the streaming
-// fetch, and the shared receiver that the refetch composables reuse.
-const {
-  scenarioReceiver,
-  loadingProgress,
-  showLoadingModal,
-  error,
-  requestErrors,
-  phasePlan: scenarioPhasePlan,
-  phaseFractions: scenarioPhaseFractions,
-  refetchInFlight,
-  runInFlight,
-  stopDepartureCount,
-  runQuery: runScenarioQuery,
-} = useScenarioRun({ scenarioData, scenarioFilterResult, scenarioConfig, scenarioFilter, fetchMode })
-
-// Debounced standalone recomputes that stream into the same receiver without
-// re-running the whole scenario.
-useBufferRefetch({
-  scenarioReceiver,
-  scenarioData,
-  scenarioConfig,
-  loadingProgress,
-  showLoadingModal,
-  error,
-  requestErrors,
-  phasePlan: scenarioPhasePlan,
-  phaseFractions: scenarioPhaseFractions,
-  refetchInFlight,
-  runInFlight,
-  fetchMode,
-})
-
-// recompute clusters when the distance changes, reusing the same receiver.
-useClusterRefetch({
-  scenarioReceiver,
-  scenarioData,
-  scenarioConfig,
-  loadingProgress,
-  showLoadingModal,
-  error,
-  requestErrors,
-  phasePlan: scenarioPhasePlan,
-  phaseFractions: scenarioPhaseFractions,
-  refetchInFlight,
-  runInFlight,
-  fetchMode,
-})
+// A new run's tables start fresh.
+function resetCrossref () {
+  reportTableViews.value = {}
+  tableHighlight.value = null
+  tableRevealKey.value = undefined
+  mapFocus.value = null
+}
 
 // Once the scenario finishes loading, drop a Transfer Analyst subject it
 // lacks (from a link for another area or older data, say), with its stop
@@ -1294,170 +1260,53 @@ watch(() => [scenarioData.value, scenarioData.value?.stops.length, scenarioData.
   }
 })
 
-// reload each stop's census geography when the Aggregate-by layer changes —
-// the phase fetches one layer, so the previous one's entries no longer match.
-useStopCensusRefetch({
-  scenarioReceiver,
-  scenarioData,
-  scenarioConfig,
-  loadingProgress,
-  showLoadingModal,
-  error,
-  requestErrors,
-  phasePlan: scenarioPhasePlan,
-  phaseFractions: scenarioPhaseFractions,
-  refetchInFlight,
-  runInFlight,
-  fetchMode,
-})
+//////////////////////
+// Comparison
+//////////////////////
 
-// recompute census values when the Aggregate-by layer or the stop buffer radius
-// changes, and on demand from the Map Display refresh, reusing the same receiver.
-const { refresh: refreshCensusClip } = useAggregateRefetch({
-  scenarioReceiver,
-  scenarioData,
-  scenarioConfig,
-  loadingProgress,
-  showLoadingModal,
-  error,
-  requestErrors,
-  phasePlan: scenarioPhasePlan,
-  phaseFractions: scenarioPhaseFractions,
-  refetchInFlight,
-  runInFlight,
-  fetchMode,
-  markedStopIds,
-})
+// Whether a linked query shows on the right-hand map
+const comparing = ref(false)
+const showComparisonPicker = ref(false)
 
-/////////////////
-// Filter tags
-/////////////////
+// The view both maps share while comparing: the current map's last view
+// until then, so the comparison's map opens on the current view.
+const linkedCamera = shallowRef<MapCamera>()
 
-const filterTags = computed((): FilterTag[] => {
-  const tags: FilterTag[] = []
+// Loads a query beside the URL's, and runs the comparison
+async function compareQuery (query: LocationQuery) {
+  showComparisonPicker.value = false
+  comparisonStore.value = query
+  comparing.value = true
+  activeTab.value = { tab: 'map', sub: '' }
+  await comparison.runQuery('Loaded the linked query to compare')
+}
 
-  // route types
-  const selectedRtypes = scenarioFilter.value.selectedRouteTypes
-  if (selectedRtypes == null || selectedRtypes.length === 0 || selectedRtypes.length === routeTypeNames.size) {
-    tags.push({ label: 'Route Type', value: 'All', active: false })
-  } else {
-    for (const rt of selectedRtypes) {
-      const name = toTitleCase(routeTypeNames.get(rt) || '')
-      if (name) {
-        tags.push({ label: 'Route Type', value: name, active: true })
-      }
-    }
+function exitComparison () {
+  comparison.clear()
+  comparisonQuery.discard()
+  comparisonStore.value = {}
+  comparing.value = false
+}
+
+// Closable once a scenario reports a failure, which stays on screen
+const loadingModalClosable = computed(() =>
+  (showLoadingModal.value && scenarioFailed.value)
+  || (comparison.showLoadingModal && comparison.failed))
+
+// Closes the failure reports. A scenario still loading stays on screen, so a
+// failure it reports later is seen.
+function closeLoadingModal () {
+  if (scenarioFailed.value) {
+    showLoadingModal.value = false
   }
-
-  // date range
-  const sd = startDate.value
-  const ed = endDate.value
-  const sameMonthYear = fmtDate(sd, 'MMM yyyy') === fmtDate(ed, 'MMM yyyy')
-  if (sameMonthYear) {
-    tags.push({ label: 'Dates', value: `${fmtDate(sd, 'dd')} – ${fmtDate(ed, 'dd MMM, yyyy')}`, active: true })
-  } else {
-    tags.push({ label: 'Dates', value: `${fmtDate(sd, 'dd MMM, yyyy')} – ${fmtDate(ed, 'dd MMM, yyyy')}`, active: true })
+  if (comparison.failed) {
+    comparison.showLoadingModal = false
   }
-
-  // days of week
-  const days = scenarioFilter.value.selectedWeekdays
-  const dowMode = scenarioFilter.value.selectedWeekdayMode
-  if (days == null || days.length === 0) {
-    tags.push({ label: 'Days of Week', value: 'All', active: false })
-  } else {
-    const modePrefix = dowMode === 'All' ? 'All of ' : 'Any of '
-    tags.push({ label: 'Days of Week', value: modePrefix + days.map(val => toTitleCase(val)).join(', '), active: true })
-  }
-
-  // time of day
-  const stime = fmtTime(scenarioFilter.value.startTime, 'p')
-  const etime = fmtTime(scenarioFilter.value.endTime, 'p')
-  if (stime && etime && stime !== etime) {
-    tags.push({ label: 'Time of Day', value: `${stime} – ${etime}`, active: true })
-  } else if (stime && !etime) {
-    tags.push({ label: 'Time of Day', value: `After ${stime}`, active: true })
-  } else if (etime && !stime) {
-    tags.push({ label: 'Time of Day', value: `Before ${etime}`, active: true })
-  } else {
-    tags.push({ label: 'Time of Day', value: 'All', active: false })
-  }
-
-  // route frequency and stop visits thresholds. The "Over" filters are the
-  // panel's ">" rows and the "Under" filters its "≦" rows, so Over is the
-  // range minimum and Under the maximum.
-  tags.push(rangeTag('Route frequency', scenarioFilter.value.frequencyOver, scenarioFilter.value.frequencyUnder, 'min', '≥'))
-  tags.push(rangeTag('Stop visits', scenarioFilter.value.stopVisitsOver, scenarioFilter.value.stopVisitsUnder, 'visits', '>'))
-
-  // fare categories
-  const fareCategories = scenarioFilter.value.selectedFareCategories
-  if (fareCategories == null) {
-    tags.push({ label: 'Fares', value: 'All', active: false })
-  } else {
-    const value = fareCategories.length === 0 ? 'None' : fareCategories.map(c => fareCategoryLabels[c]).join(', ')
-    tags.push({ label: 'Fares', value, active: true })
-  }
-  tags.push(fareAmountTag(scenarioFilter.value.fareMin, scenarioFilter.value.fareMax))
-
-  // duplicate route copies (on by default, so "Shown" is the active state)
-  const collapsedCount = scenarioFilterResult.value?.collapsedRoutes.length ?? 0
-  if (scenarioFilter.value.collapseDuplicateRoutes === false) {
-    tags.push({ label: 'Duplicate routes', value: 'Shown', active: true })
-  } else if (collapsedCount > 0) {
-    tags.push({ label: 'Duplicate routes', value: `${collapsedCount} hidden`, active: true })
-  } else if (scenarioFilterResult.value?.duplicateDetectionAvailable) {
-    tags.push({ label: 'Duplicate routes', value: 'None found', active: false })
-  }
-
-  // agencies
-  const agencies = scenarioFilter.value.selectedAgencies
-  if (agencies == null || agencies.length === 0) {
-    tags.push({ label: 'Agencies', value: 'All', active: false })
-  } else {
-    for (const agency of agencies) {
-      tags.push({ label: 'Agency', value: agency, active: true })
-    }
-  }
-
-  return tags
-})
+}
 
 //////////////////////
 // Helpers
 //////////////////////
-
-// Tag for a min/max threshold pair; inactive "All" when neither is set. The
-// lower-bound operator is passed in because the two filters differ: routeMarked
-// rejects a route only below the bound, so frequency admits equality (≥), while
-// the stop-visits gate is strictly greater (>). Both bounds render both
-// operators rather than an "N unit" range, since an equal pair is an exact
-// match under ≥ but matches nothing under >.
-function rangeTag (label: string, min: number | undefined, max: number | undefined, unit: string, minOp: '≥' | '>'): FilterTag {
-  if (min != null && max != null) {
-    return { label, value: `${minOp}${min}, ≤${max} ${unit}`, active: true }
-  }
-  if (min != null) {
-    return { label, value: `${minOp}${min} ${unit}`, active: true }
-  }
-  if (max != null) {
-    return { label, value: `≤${max} ${unit}`, active: true }
-  }
-  return { label, value: 'All', active: false }
-}
-
-// "$1.00 to $2.50", "At most $2.50", or "At least $1.00".
-function fareAmountTag (min: number | undefined, max: number | undefined): FilterTag {
-  const label = 'Fare amount'
-  if (min != null && max != null) {
-    return { label, value: `${formatFareAmount(min)} to ${formatFareAmount(max)}`, active: true }
-  }
-  if (max != null) {
-    return { label, value: `At most ${formatFareAmount(max)}`, active: true }
-  }
-  if (min != null) {
-    return { label, value: `At least ${formatFareAmount(min)}`, active: true }
-  }
-  return { label, value: 'All', active: false }
-}
 
 async function resetFilters () {
   await setQuery({
@@ -1494,7 +1343,7 @@ async function resetFilters () {
     flexColorBy: undefined,
     stopBufferRadius: undefined,
     stopBufferLayer: undefined,
-    // Map Display panel — every key useScenarioDisplay owns, so a cleared
+    // Map Display panel — every key createScenarioDisplay owns, so a cleared
     // scenario doesn't inherit an overlay configured for the last one.
     showAggAreas: undefined,
     aggClip: undefined,
@@ -1508,10 +1357,11 @@ async function resetFilters () {
   })
 }
 
-// Left-rail navigation. Filter/Map/Report require a loaded scenario; Query and
-// Analysis are always available. The disabled styling/labels derive from
-// requiresScenario so the buttons render from one template.
-const menuRailItems: { tab: string, icon: string, label: string, requiresScenario: boolean }[] = [
+// Left-rail navigation. Filter, Map and Report require a loaded scenario, and
+// a comparison leaves only Map available. The disabled styling and labels
+// derive from railItemBlock, so the buttons render from one template.
+interface RailItem { tab: string, icon: string, label: string, requiresScenario: boolean }
+const menuRailItems: RailItem[] = [
   { tab: 'query', icon: 'magnify', label: 'Query', requiresScenario: false },
   { tab: 'filter', icon: 'filter', label: 'Filter', requiresScenario: true },
   { tab: 'map', icon: 'map', label: 'Map', requiresScenario: true },
@@ -1519,18 +1369,23 @@ const menuRailItems: { tab: string, icon: string, label: string, requiresScenari
   { tab: 'analysis', icon: 'chart-scatter-plot', label: 'Analysis', requiresScenario: false },
 ]
 
+// Why a rail tab is unavailable, or '' when it's available. A comparison
+// shows only the maps.
+function railItemBlock (item: RailItem): string {
+  if (comparing.value && item.tab !== 'map') {
+    return 'Exit the comparison first'
+  }
+  if (item.requiresScenario && !scenarioFilterResult.value) {
+    return 'Run a query first'
+  }
+  return ''
+}
+
 function itemHelper (p: string): string {
   if (activeTab.value.tab === p) {
     return 'is-active'
   }
   return 'is-secondary'
-}
-
-function toTitleCase (str: string): string {
-  return str.replace(
-    /\w\S*/g,
-    text => text.charAt(0).toUpperCase() + text.substring(1).toLowerCase()
-  )
 }
 </script>
 
@@ -1582,18 +1437,43 @@ function toTitleCase (str: string): string {
   }
 }
 
+// The map, or while comparing, the two maps side by side
+.cal-map-panes {
+  display: flex;
+}
+
+.cal-map-pane {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+
+  & + & {
+    border-left: 2px solid var(--bulma-border);
+  }
+}
+
+// Labels over a map pane's corner
+.cal-map-pane-label,
 .cal-acs-vintage {
   position: absolute;
-  bottom: 12px;
   left: 12px;
   z-index: 9;
   padding: 4px 10px;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--bulma-border);
   border-radius: 4px;
+  pointer-events: none;
+}
+
+// Which query each map of a comparison shows
+.cal-map-pane-label {
+  top: 12px;
+}
+
+.cal-acs-vintage {
+  bottom: 12px;
   font-size: 12px;
   color: var(--bulma-text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  pointer-events: none;
 }
 </style>

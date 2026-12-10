@@ -12,10 +12,14 @@ import {
   STOP_BUFFER_DEFAULT_RADIUS,
   type Bbox,
 } from '~~/src/core'
-import { useUrlQuery } from './useUrlQuery'
+import type { QuerySource } from './pendingQuery'
 import { scenarioInputsToPin } from './scenarioInputsToPin'
 
-interface ScenarioInputs {
+// Where a run's GraphQL requests come from: the BFF, or the browser. In
+// 'hybrid' mode the browser sends them to the hybrid backend.
+export type FetchMode = 'bff' | 'direct' | 'hybrid'
+
+export interface ScenarioInputs {
   bbox: WritableComputedRef<Bbox>
   cannedBbox: WritableComputedRef<string>
   startDate: WritableComputedRef<Date>
@@ -39,17 +43,19 @@ interface ScenarioInputs {
   // Stop clustering — distance in meters; 0 disables the feature (drives
   // the stop-clusters fetch phase). The enable checkbox derives from this.
   clusterDistance: WritableComputedRef<number>
+  // Debug only; useOpenStream reads it.
+  fetchMode: WritableComputedRef<FetchMode>
   // Atomic commit of the "Dates & feed versions" modal's staged state —
   // setQuery is only race-safe within a single call, so the three params
   // must land in one navigation.
   applyDatesAndFvids: (v: { startDate: Date, endDate: Date, fvids: string }) => void
-  // Writes the area and dates a run uses to the URL, defaults included.
+  // Writes the area and dates a run uses to the query, defaults included.
   pinScenarioInputs: () => void
 }
 
-// URL-backed inputs that drive scenario fetching.
-export function useScenarioInputs (): ScenarioInputs {
-  const { query, setQuery, getArrayParam } = useUrlQuery()
+// Inputs that drive scenario fetching, kept in a query.
+export function createScenarioInputs (source: QuerySource): ScenarioInputs {
+  const { query, setQuery, getArrayParam } = source
 
   const cannedBbox = computed<string>({
     get: () => query.value.example?.toString() || 'downtown-portland',
@@ -172,6 +178,14 @@ export function useScenarioInputs (): ScenarioInputs {
     }
   })
 
+  const fetchMode = computed<FetchMode>({
+    get: () => {
+      const v = query.value.fetchMode?.toString()
+      return v === 'direct' || v === 'hybrid' ? v : 'bff'
+    },
+    set: (v) => { setQuery({ fetchMode: v === 'bff' ? undefined : v }) }
+  })
+
   function applyDatesAndFvids (v: { startDate: Date, endDate: Date, fvids: string }) {
     setQuery({
       startDate: asDateString(v.startDate),
@@ -180,7 +194,7 @@ export function useScenarioInputs (): ScenarioInputs {
     })
   }
 
-  // Records the inputs a run uses in the URL (see scenarioInputsToPin).
+  // Records the inputs a run uses in the query (see scenarioInputsToPin).
   function pinScenarioInputs () {
     setQuery(scenarioInputsToPin({
       geomSource: geomSource.value,
@@ -210,6 +224,7 @@ export function useScenarioInputs (): ScenarioInputs {
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
+    fetchMode,
     applyDatesAndFvids,
     pinScenarioInputs,
   }

@@ -12,6 +12,10 @@ export TRANSITLAND_API_BASE=http://localhost:28080
 # local fixture data rather than production.
 export NUXT_TLV2PROXY_BACKENDS_DEFAULT_BASE=http://localhost:28080
 
+# The debug menu's hybrid backend: the same API from a separate implementation.
+# Its apikey, NUXT_TLV2PROXY_BACKENDS_HYBRID_APIKEY, comes from 1Password.
+export NUXT_TLV2PROXY_BACKENDS_HYBRID_BASE=https://api-hybrid.transit.land/api/v2
+
 # No Auth0 locally. requireLogin defaults to on when unset, so the server API
 # answers 401 without this.
 export NUXT_PUBLIC_TLV2_REQUIRE_LOGIN=false

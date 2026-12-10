@@ -130,12 +130,20 @@ import type { FetchMode } from '~/composables/useOpenStream'
 
 const props = defineProps<{
   fetchMode: FetchMode
+  // The browse filter's duplicate route collapse, which the report follows.
+  collapseDuplicateRoutes: boolean
 }>()
 const scenarioConfig = defineModel<ScenarioConfig>('scenarioConfig', { required: true })
 const scenarioData = defineModel<ScenarioData>('scenarioData')
 // shallowRef: replaced wholesale on completion, never mutated, and large
 // enough statewide that deep proxying every row would be real overhead.
 const wsdotStopsRoutesReport = shallowRef<WSDOTStopsRoutesReport>()
+
+const emit = defineEmits<{
+  cancel: []
+  // The report started running.
+  run: []
+}>()
 
 // Report scaffolding shared with the frequency report: config, stream state,
 // receiver, and the run lifecycle around the loading modal. This report is
@@ -155,15 +163,13 @@ const {
   scenarioConfig,
   scenarioData,
   fetchMode: () => props.fetchMode,
+  collapseDuplicateRoutes: () => props.collapseDuplicateRoutes,
   successToast: 'WSDOT stops and routes analysis completed successfully!',
+  onStart: () => emit('run'),
   onComplete: (data, report) => {
     wsdotStopsRoutesReport.value = processWsdotStopsRoutesReport(data, report)
   },
 })
-
-const emit = defineEmits<{
-  cancel: []
-}>()
 
 // Track if results are loaded, to collapse the about message, also for navigation guard
 const { setHasResults } = useAnalysisResults()

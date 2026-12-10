@@ -88,8 +88,8 @@ export const streamRuns = {
     await runStopClustersPhase(config, client, emit)
     logMemory('stop-clusters-stream-complete')
   }),
-  'scenario/census-values': phase('census-values', 'Starting census-values phase', (config: CensusValuesPhaseConfig, client, emit) =>
-    runCensusValuesPhase(config, client, emit)),
+  'scenario/census-values': phase('census-values', 'Starting census-values phase', (config: CensusValuesPhaseConfig, client, emit, onError) =>
+    runCensusValuesPhase(config, client, emit, { onError })),
   'scenario/departures': phase('departures', 'Starting departures phase', (config: DeparturesPhaseConfig, client, emit, onError) =>
     runDeparturesPhase(config, client, emit, { onError })),
   'scenario/fares': phase('fares', 'Starting fares phase', (config: FaresPhaseConfig, client, emit, onError) =>

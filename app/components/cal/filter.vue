@@ -55,13 +55,26 @@
       </nav>
 
       <div class="cal-filter-summary">
-        <p>
-          Showing data for:<br>
-          {{ fmtDate(startDate) }}
-          <span v-if="endDate">
-            - {{ fmtDate(endDate) }}
-          </span>
-        </p>
+        <div class="cal-filter-summary-header">
+          <p>
+            Showing data for:<br>
+            {{ fmtDate(startDate) }}
+            <span v-if="endDate">
+              - {{ fmtDate(endDate) }}
+            </span>
+          </p>
+          <cat-dropdown position="top-right" @select="onQueryMenu">
+            <template #trigger="{ triggerAttrs }">
+              <cat-button icon="dots-vertical" v-bind="{ ...triggerAttrs, ariaLabel: 'Query options' }" />
+            </template>
+            <cat-dropdown-item value="change">
+              Change date or region
+            </cat-dropdown-item>
+            <cat-dropdown-item value="compare">
+              Load comparison...
+            </cat-dropdown-item>
+          </cat-dropdown>
+        </div>
         <p class="cal-filter-summary-geo">
           {{ geographicBoundaryLabel }}
         </p>
@@ -70,9 +83,6 @@
           <span>{{ markedStopCount }} of {{ totalStopCount }} stops</span>
           <span v-if="props.aggregateGeoCount">{{ props.aggregateGeoCount }} {{ props.aggregateLayerLabel }}</span>
         </div>
-        <p>
-          <a @click="emit('showQuery')">Change date or region</a>
-        </p>
       </div>
     </div>
 
@@ -103,7 +113,7 @@
         aria-labelledby="cal-filter-tab-timeframes"
         tabindex="0"
       >
-        <cal-filter-timeframes />
+        <cal-filter-timeframes :scenario-params="props.scenarioParams" />
       </div>
 
       <!-- FIXED-ROUTE SERVICES -->
@@ -115,6 +125,7 @@
         tabindex="0"
       >
         <cal-filter-fixed-route
+          :scenario-params="props.scenarioParams"
           :scenario-filter-result="props.scenarioFilterResult"
           :census-geography-layer-options="props.censusGeographyLayerOptions"
         />
@@ -128,7 +139,7 @@
         aria-labelledby="cal-filter-tab-flex-services"
         tabindex="0"
       >
-        <cal-filter-flex />
+        <cal-filter-flex :scenario-params="props.scenarioParams" />
       </div>
 
       <!-- FARES (fixed-route and flex) -->
@@ -139,7 +150,7 @@
         aria-labelledby="cal-filter-tab-fares"
         tabindex="0"
       >
-        <cal-filter-fares />
+        <cal-filter-fares :scenario-params="props.scenarioParams" />
       </div>
 
       <!-- MODES & AGENCIES -->
@@ -150,7 +161,10 @@
         aria-labelledby="cal-filter-tab-agencies"
         tabindex="0"
       >
-        <cal-filter-agencies :agency-filter-items="props.agencyFilterItems" />
+        <cal-filter-agencies
+          :scenario-params="props.scenarioParams"
+          :agency-filter-items="props.agencyFilterItems"
+        />
       </div>
 
       <!-- DATA DISPLAY -->
@@ -162,8 +176,8 @@
         tabindex="0"
       >
         <cal-filter-map-display
+          :scenario-params="props.scenarioParams"
           :census-geography-layer-options="props.censusGeographyLayerOptions"
-          @refresh-census="emit('refreshCensus')"
         />
       </div>
 
@@ -175,7 +189,7 @@
         aria-labelledby="cal-filter-tab-settings"
         tabindex="0"
       >
-        <cal-filter-settings />
+        <cal-filter-settings :scenario-params="props.scenarioParams" />
       </div>
     </div>
   </div>
@@ -188,9 +202,11 @@ import {
   PANEL_PADDING,
   FILTER_MAIN_WIDTH,
   FILTER_SUB_WIDTH,
+  censusGeographyStateName,
 } from '~~/src/core'
 import type { ScenarioFilterResult } from '~~/src/scenario'
 import type { CensusGeography } from '~~/src/tl/census'
+import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const menuItems = [
   { icon: 'calendar-blank', label: 'Timeframes', tab: 'timeframes' },
@@ -203,6 +219,7 @@ const menuItems = [
 ]
 
 const props = defineProps<{
+  scenarioParams: ScenarioParams
   scenarioFilterResult?: ScenarioFilterResult
   agencyFilterItems?: AgencyFilterItem[]
   censusGeographiesSelected?: CensusGeography[]
@@ -218,11 +235,11 @@ const {
   endDate,
   geomSource,
   fixedRouteEnabled,
-} = useScenarioInputs()
+} = props.scenarioParams.inputs
 const {
   selectedRouteTypes,
   flexServicesEnabled,
-} = useScenarioFilters()
+} = props.scenarioParams.filters
 
 const geographicBoundaryLabel = computed(() => {
   if (geomSource.value === 'custom' && props.queryAreaName) {
@@ -230,7 +247,7 @@ const geographicBoundaryLabel = computed(() => {
   }
   if (geomSource.value === 'adminBoundary' && props.censusGeographiesSelected?.length) {
     return props.censusGeographiesSelected
-      .map(g => g.adm1_name ? `${g.name}, ${g.adm1_name}` : g.name)
+      .map(censusGeographyStateName)
       .join('; ')
   }
   if (geomSource.value === 'mapExtent') {
@@ -252,8 +269,16 @@ const panelPaddingPx = `${PANEL_PADDING}px`
 const emit = defineEmits([
   'resetFilters',
   'showQuery',
-  'refreshCensus',
+  'loadComparison',
 ])
+
+function onQueryMenu (action: string) {
+  if (action === 'change') {
+    emit('showQuery')
+  } else if (action === 'compare') {
+    emit('loadComparison')
+  }
+}
 const activeTab = defineModel<string>('activeTab')
 
 ///////////////////
@@ -375,6 +400,13 @@ function isMenuItemDisabled (item: { tab: string, requiresFixedRoute?: boolean, 
 
 .cal-filter-summary {
   padding-bottom: v-bind(panelPaddingPx);
+}
+
+.cal-filter-summary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-right: v-bind(panelPaddingPx);
 }
 
 .cal-filter-summary-geo {

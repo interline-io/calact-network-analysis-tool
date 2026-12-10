@@ -41,16 +41,6 @@
         Clipping mode <cat-tooltip text="How much of each census geography the map measures and draws. Clipped modes scale demographics to the part of the geography inside the area, draw it as that clipped footprint rather than its whole outline, and hide geographies the area doesn't reach.">
           <i class="mdi mdi-information-outline" />
         </cat-tooltip>
-        <cat-tooltip text="Recompute the stop buffer clip against the stops matching your current filters. The clip is a server-side calculation, so it isn't redone automatically as you change filters.">
-          <button
-            type="button"
-            class="cal-agg-refresh"
-            aria-label="Recompute for current filters"
-            @click="$emit('refreshCensus')"
-          >
-            <i class="mdi mdi-refresh" />
-          </button>
-        </cat-tooltip>
       </template>
       <cat-select
         v-model="aggClipMode"
@@ -64,23 +54,11 @@
         </option>
       </cat-select>
     </cat-field>
-    <cat-field class="mt-2">
-      <template #label>
-        Aggregate by
-      </template>
-      <cat-select
-        v-model="aggregateLayer"
-      >
-        <option
-          v-for="option of props.censusGeographyLayerOptions"
-          :key="option.value"
-          :value="option.value"
-          :disabled="stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(option.value)"
-        >
-          {{ option.label }}{{ stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(option.value) ? ' (needs radius = 0)' : '' }}
-        </option>
-      </cat-select>
-    </cat-field>
+    <cal-aggregate-layer-field
+      class="mt-2"
+      :scenario-params="props.scenarioParams"
+      :census-geography-layer-options="props.censusGeographyLayerOptions"
+    />
     <cat-field class="mt-2">
       <template #label>
         Shade map by
@@ -140,29 +118,25 @@ import {
   baseMapStyles,
   CHOROPLETH_ELEMENT_OPTIONS,
   isElementDensityEligible,
-  HIERARCHICAL_TIGER_LAYERS,
 } from '~~/src/core'
+import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const props = defineProps<{
+  scenarioParams: ScenarioParams
   censusGeographyLayerOptions?: { label: string, value: string }[]
-}>()
-
-defineEmits<{
-  refreshCensus: []
 }>()
 
 const {
   showAggAreas,
   aggClipMode,
-  aggregateLayer,
   choroplethElement,
   shadeByDensity,
   onlyWithStops,
   hideUnmarked,
   baseMap,
   showBbox,
-} = useScenarioDisplay()
-const { stopBufferRadius } = useScenarioInputs()
+} = props.scenarioParams.display
+const { stopBufferRadius } = props.scenarioParams.inputs
 
 const shadeByDensityEligible = computed(() => isElementDensityEligible(choroplethElement.value))
 
@@ -171,18 +145,3 @@ const showFiltered = computed({
   set: (v: boolean) => { hideUnmarked.value = !v }
 })
 </script>
-
-<style scoped lang="scss">
-.cal-agg-refresh {
-  background: none;
-  border: 0;
-  padding: 0 2px;
-  font: inherit;
-  color: var(--bulma-link);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--bulma-link-hover);
-  }
-}
-</style>

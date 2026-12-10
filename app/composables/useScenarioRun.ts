@@ -1,15 +1,12 @@
-// The main scenario run lifecycle: streams the 'scenario' run into
-// a ScenarioDataReceiver and derives the filtered result whenever the raw data
-// or filters change. Stream consumption and progress state live in
-// useScenarioStream; this owns the receiver (shared with the
-// buffer/cluster/aggregate refetch composables) and the data-graph wiring.
-// Receives the data and config refs from the container, which owns the
-// scenario data graph.
+// The main scenario run: streams the 'scenario' run into a ScenarioDataReceiver
+// and derives the filtered result whenever the data or filters change.
+//
+// Stream consumption and progress state live in useScenarioStream. This owns
+// the receiver, which the buffer, cluster and aggregate refetches share.
 
 import { shallowRef, ref, watch, markRaw, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 import { useScenarioStream, type UseScenarioStreamReturn } from './useScenarioStream'
 import type { FetchMode } from './useOpenStream'
-import { useScenarioInputs } from './useScenarioInputs'
 import { hasSearchArea } from '~~/src/core'
 import {
   ScenarioDataReceiver,
@@ -22,24 +19,27 @@ import {
 } from '~~/src/scenario'
 
 interface UseScenarioRunDeps {
-  // Owned by the container (the central data graph); written here as the stream
-  // accumulates and as filters change.
+  // Written here as the stream accumulates and as filters change.
   scenarioData: Ref<ScenarioData | undefined>
   scenarioFilterResult: Ref<ScenarioFilterResult | undefined>
   // Read-only inputs to the request body and the result filter.
   scenarioConfig: Ref<ScenarioConfig>
   scenarioFilter: Ref<ScenarioFilter>
   fetchMode: MaybeRefOrGetter<FetchMode>
+  // Writes the inputs a run uses to their query, defaults included.
+  pinScenarioInputs: () => void
 }
 
 // The stream state passes through under its own names; renames happen at the
 // consumer's destructure, as the WSDOT components already do.
 export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
-  'loadingProgress' | 'showLoadingModal' | 'error' | 'requestErrors'
+  'loadingProgress' | 'showLoadingModal' | 'error' | 'requestErrors' | 'failed'
   | 'phasePlan' | 'phaseFractions' | 'stopDepartureCount'> {
   // Live accumulator, shared with the refetch composables so incremental
   // recomputes land in the same data. Reassigned on each fetch.
   scenarioReceiver: ShallowRef<ScenarioDataReceiver | undefined>
+  // The config the receiver's run used
+  runConfig: ShallowRef<ScenarioConfig | undefined>
   // Ref-counts concurrent refetches so the modal closes only when the last settles.
   refetchInFlight: Ref<number>
   // Non-zero while a run is streaming. The refetch composables hold off while
@@ -47,6 +47,8 @@ export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
   runInFlight: Ref<number>
   // Streams a scenario inside the shared modal/toast lifecycle.
   runQuery: (successToast: string) => Promise<void>
+  // Stops the run and drops the receiver, which stops the refetches too.
+  cancel: () => void
 }
 
 export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn {
@@ -54,7 +56,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
   const refetchInFlight = ref(0)
   const runInFlight = ref(0)
   const scenarioReceiver = shallowRef<ScenarioDataReceiver>()
-  const { pinScenarioInputs } = useScenarioInputs()
+  const runConfig = shallowRef<ScenarioConfig>()
 
   const fetchScenario = async (): Promise<boolean> => {
     const config = deps.scenarioConfig.value
@@ -62,7 +64,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
       return false
     }
     // Every run records its inputs in the URL, so a link to its results reruns it.
-    pinScenarioInputs()
+    deps.pinScenarioInputs()
 
     // Create receiver to accumulate scenario data
     const receiver = new ScenarioDataReceiver({
@@ -89,6 +91,8 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
         stream.error.value = err
       }
     })
+    // Set before the receiver, so a watch on the receiver finds this run's config
+    runConfig.value = config
     scenarioReceiver.value = receiver
 
     runInFlight.value++
@@ -115,15 +119,22 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
 
   return {
     scenarioReceiver,
+    runConfig,
     loadingProgress: stream.loadingProgress,
     showLoadingModal: stream.showLoadingModal,
     error: stream.error,
     requestErrors: stream.requestErrors,
+    failed: stream.failed,
     phasePlan: stream.phasePlan,
     phaseFractions: stream.phaseFractions,
     refetchInFlight,
     runInFlight,
     stopDepartureCount: stream.stopDepartureCount,
     runQuery: successToast => stream.runQuery(fetchScenario, successToast),
+    cancel: () => {
+      stream.cancel()
+      runConfig.value = undefined
+      scenarioReceiver.value = undefined
+    },
   }
 }

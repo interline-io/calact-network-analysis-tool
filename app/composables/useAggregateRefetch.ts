@@ -1,12 +1,12 @@
-// Debounced census-values refetch on Aggregate-by layer change: recomputes only
-// the ACS census geographies/values for the new layer into the
-// existing receiver, leaving the rest of the scenario untouched. The per-stop
-// half of the same layer change is useStopCensusRefetch's; the two run
+// Debounced census-values refetch: recomputes the ACS census geographies and
+// values into the existing receiver, leaving the rest of the scenario
+// untouched, when the Aggregate-by layer, the stop buffer radius, the clipped
+// outlines wanted, or the marked stops change.
+//
+// The per-stop half of a layer change is useStopCensusRefetch's; the two run
 // concurrently. Streaming/abort/debounce machinery lives in useStreamingRefetch.
 
-import { ref, watchEffect, type Ref } from 'vue'
-import { useScenarioDisplay } from './useScenarioDisplay'
-import { useScenarioInputs } from './useScenarioInputs'
+import { computed, ref, watch, watchEffect, type Ref } from 'vue'
 import { useStreamingRefetch, type StreamingRefetchDeps } from './useStreamingRefetch'
 import { queryArea } from '~~/src/core'
 import { phaseEnabled, type CensusValuesPhaseConfig } from '~~/src/scenario'
@@ -20,47 +20,65 @@ export interface UseAggregateRefetchDeps extends StreamingRefetchDeps {
   markedStopIds: Ref<number[]>
 }
 
-export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { refresh: () => void } {
-  const { aggregateLayer, showAggAreas, aggClipMode } = useScenarioDisplay()
-  // The radius defines the stop buffer clip, so changing it changes the
-  // numbers just as much as changing the layer does.
-  const { stopBufferRadius } = useScenarioInputs()
+// What a set of census values was computed for
+interface ClipRequest {
+  layer?: string
+  radius?: number
+  geometry: boolean
+  // The stop ids clipped against, joined; undefined for every stop the run
+  // loaded
+  stops?: string
+}
 
+export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { reset: () => void } {
   // The scenario run fetches clipped outlines when the display already wants
   // them, so this only has to cover turning a clipped mode on afterwards.
   // Latched, so switching back to unclipped doesn't throw the outlines away
   // and make returning cost another round trip.
   const geometryLatch = ref(false)
   watchEffect(() => {
-    if (showAggAreas.value && aggClipMode.value !== 'unclipped') {
+    if (deps.scenarioConfig.value.includeIntersectionGeometry) {
       geometryLatch.value = true
     }
   })
 
-  // The marked set churns while results stream in, so watching it would fire a
-  // recompute mid-load and fight the main run for the loading modal and the
-  // receiver's census slice. Bumped by `refresh()` instead.
-  const manualRefresh = ref(0)
+  // Compared as a string, since each refilter builds a new array
+  const markedStops = computed(() => deps.markedStopIds.value.join(','))
 
-  // Until the user asks for it, the clip uses the same stop set the main run
-  // did. Sticky once asked, so a later layer or radius change doesn't quietly
-  // revert the clip to every stop in the query area.
-  const clipToMarkedStops = ref(false)
+  // What the loaded values cover, so a recompute that would ask for the same
+  // again is skipped. A run computes its own over every stop it loads, and
+  // the marked set changes as its results stream in, so without this every
+  // run would be followed by a recompute of what it just fetched.
+  let loaded: ClipRequest | undefined
+  watch(deps.scenarioReceiver, () => {
+    const config = deps.runConfig.value
+    loaded = config && {
+      layer: config.aggregateLayer,
+      radius: config.stopBufferRadius,
+      geometry: !!config.includeIntersectionGeometry,
+    }
+  })
 
   useStreamingRefetch(deps, {
-    watchSources: [aggregateLayer, stopBufferRadius, geometryLatch, manualRefresh],
+    // The radius defines the stop buffer clip, so changing it changes the
+    // numbers just as much as changing the layer does.
+    inputs: ['aggregateLayer', 'stopBufferRadius'],
+    watchSources: [geometryLatch, markedStops],
     // Reuse the standalone census-values phase endpoint (it takes
     // geographyIds or a plain bbox) rather than a bespoke one.
     endpoint: 'scenario/census-values',
     loadingMessage: 'Recomputing aggregation demographics...',
+    // Filter changes set this off, and the modal would block the page for
+    // each one
+    quiet: true,
     // Drop the previous layer's geographies up-front so a slow/failed refetch
     // can't leave the choropleth painting the old layer. Only for a layer
     // change: a filter change keeps the same geographies and only moves their
     // numbers, so blanking the map on every checkbox would be worse than a
     // moment of staleness.
     clearBeforeFetch: () => {
-      const loaded = deps.scenarioData.value?.censusGeographies?.values().next().value
-      return !!loaded && loaded.layer !== aggregateLayer.value
+      const loadedGeo = deps.scenarioData.value?.censusGeographies?.values().next().value
+      return !!loadedGeo && loadedGeo.layer !== deps.scenarioConfig.value.aggregateLayer
     },
     clearStale: receiver => receiver.clearCensusGeographies(),
     plan: (data, config) => {
@@ -69,6 +87,16 @@ export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { refresh: 
       if (!phaseEnabled('census-values', config)) {
         return 'skip'
       }
+      const request: ClipRequest = {
+        layer: config.aggregateLayer,
+        radius: config.stopBufferRadius,
+        geometry: geometryLatch.value,
+        stops: markedStops.value,
+      }
+      if (loaded && sameRequest(loaded, request, data.stops.map(s => s.id).join(','))) {
+        return 'skip'
+      }
+      loaded = request
       const body: CensusValuesPhaseConfig = {
         ...queryArea(config),
         geoDatasetName: config.geoDatasetName,
@@ -76,11 +104,9 @@ export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { refresh: 
         tableDatasetName: config.tableDatasetName!,
         aggregateLayer: config.aggregateLayer!,
         stopBufferRadius: config.stopBufferRadius,
-        // An empty marked set means the filter excluded everything, so the
-        // clip pass correctly skips and the values stay query-area.
-        stopIds: clipToMarkedStops.value
-          ? deps.markedStopIds.value
-          : data.stops.map(s => s.id),
+        // Even when empty: a filter that keeps no stop leaves nothing in
+        // reach, and the phase returns an empty clip.
+        stopIds: deps.markedStopIds.value,
         includeIntersectionGeometry: geometryLatch.value,
         includeOutsideClip: config.includeOutsideClip,
       }
@@ -89,9 +115,18 @@ export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { refresh: 
   })
 
   return {
-    refresh: () => {
-      clipToMarkedStops.value = true
-      manualRefresh.value++
+    // Forgets the loaded run: the latch goes back to its value on a fresh page.
+    reset: () => {
+      geometryLatch.value = !!deps.scenarioConfig.value.includeIntersectionGeometry
     },
   }
+}
+
+// allStops spells out a request's stops when it has none: every stop the run
+// loaded
+function sameRequest (a: ClipRequest, b: ClipRequest, allStops: string): boolean {
+  return a.layer === b.layer
+    && a.radius === b.radius
+    && a.geometry === b.geometry
+    && (a.stops ?? allStops) === (b.stops ?? allStops)
 }
