@@ -215,6 +215,44 @@ describe('duplicate route collapse', () => {
     expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1] })
   })
 
+  it('hides a copy in a third feed behind the second feed\'s, when the kept one is smaller', () => {
+    // The agency's own feed (one agency) keeps A, which runs 40 trips; two
+    // aggregators (two agencies each) carry the same 50 trips as B and C.
+    const a = makeRoute(1, 'f-own', 1)
+    const b = makeRoute(2, 'f-agg1', 2)
+    const c = makeRoute(3, 'f-agg2', 2)
+    pair(a, b, 'SUBSET', 40, 50, 40)
+    pair(a, c, 'SUBSET', 40, 50, 40)
+    pair(b, c, 'SAME_TRIPS', 50, 50, 50)
+    const data = makeData([a, b, c, makeRoute(4, 'f-agg1', 3), makeRoute(5, 'f-agg2', 3)], [])
+    const result = applyScenarioResultFilter(data, config, {})
+    expect(ids(result.routes)).toEqual([1, 2, 4, 5])
+    expect(result.collapsedRoutes).toHaveLength(1)
+    expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 3 }, keptRouteIds: [2] })
+  })
+
+  it('keeps a route that passes the filters rather than hide it behind one that does not', () => {
+    // f-split has the line as rows 1 (Agency 1) and 2 (Agency 2); f-copy has
+    // route 3 (Agency 1), whose trips run in row 2 and in the two rows
+    // together, which puts all three in one group. Filtering to Agency 1 marks
+    // rows 1 and 3, so both feeds have a marked route, and f-split, with fewer
+    // agencies, is kept.
+    const row1 = makeRoute(1, 'f-split', 1)
+    const row2 = makeRoute(2, 'f-split', 2)
+    const copy = makeRoute(3, 'f-copy', 1)
+    compare(copy,
+      { routeId: 1, relationship: 'DISJOINT', trips: 4, otherTrips: 6, matchedTrips: 0, feedRelationship: 'SUBSET', feedMatchedTrips: 4 },
+      { routeId: 2, relationship: 'SUBSET', trips: 4, otherTrips: 8, matchedTrips: 4, feedRelationship: 'SUBSET', feedMatchedTrips: 4 },
+    )
+    const data = makeData([row1, row2, copy, makeRoute(4, 'f-copy', 3), makeRoute(5, 'f-copy', 4)], [])
+    const filter: ScenarioFilter = { selectedAgencies: ['Agency 1'] }
+    const result = applyScenarioResultFilter(data, config, filter)
+    expect(result.collapsedRoutes).toEqual([])
+    expect(result.routes.find(r => r.id === 3)?.marked).toBe(true)
+    // Without the filter, the copy runs in a kept route and is hidden.
+    expect(applyScenarioResultFilter(data, config, {}).collapsedRoutes.map(d => d.route.id)).toEqual([3])
+  })
+
   it('compares a copy with every row of the route in the kept feed', () => {
     // One feed splits the route into two rows; the other has it as one, whose
     // trips run in each.

@@ -32,7 +32,10 @@
  *      build it extends;
  *   6. the feed Onestop ID, compared by code point.
  * A route from another feed is hidden only when its trips run in a kept route,
- * or in all of the kept feed's rows in the group together.
+ * or in all of the kept feed's rows in the group together, and, if it passes
+ * the filters, only behind a kept route that passes them too. The feeds after
+ * the kept one then take their turn in the same order, each keeping its routes
+ * still showing, so a third feed's copy is compared with the second's.
  *
  * Applied in the result filter after routes are marked and before stops,
  * departures and clusters are derived, so every browse report, count, map layer
@@ -175,23 +178,40 @@ function findDuplicateRoutes (
       || trips(b) - trips(a)
       || (feedRoutes.get(b) || 0) - (feedRoutes.get(a) || 0)
       || compareCodePoints(a, b))
-    const keptFeed = feeds[0]!
-    const kept = new Set(byFeed.get(keptFeed)!.map(r => r.id))
-    for (const route of group) {
-      if (kept.has(route.id)) {
+    // Each feed in turn keeps its routes still showing, and hides the routes
+    // of the feeds after it that run in them, so copies in feeds after the
+    // first are compared with each other too.
+    const order = new Map(feeds.map((feed, i) => [feed, i]))
+    for (const [i, keptFeed] of feeds.entries()) {
+      const keptRoutes = byFeed.get(keptFeed)!.filter(r => !ret.has(r.id))
+      if (keptRoutes.length === 0) {
         continue
       }
-      const into = [...(runsIn.get(route.id) || new Map<number, RunsIn>()).entries()]
-        .filter(([other]) => kept.has(other))
-        .sort(([ia, a], [ib, b]) => b.matchedTrips - a.matchedTrips || ia - ib)
-      if (into.length > 0) {
-        ret.set(route.id, { ...into[0]![1], route, keptRouteIds: into.map(([other]) => other) })
-        continue
-      }
-      // No single kept row covers it; the kept feed's rows together may.
-      const together = runsInFeed.get(route.id)?.get(keptFeed)
-      if (together) {
-        ret.set(route.id, { ...together, route, keptRouteIds: [...kept].sort((a, b) => a - b) })
+      const kept = new Map(keptRoutes.map(r => [r.id, r]))
+      // A route that passes the filters is hidden only behind one that does
+      // too, so filtering never makes the route vanish.
+      const hidesBehind = (route: Route, keptIds: number[]) => !route.marked || keptIds.some(id => kept.get(id)?.marked)
+      for (const route of group) {
+        if (order.get(feedOf(route))! <= i || ret.has(route.id)) {
+          continue
+        }
+        const into = [...(runsIn.get(route.id) || new Map<number, RunsIn>()).entries()]
+          .filter(([other]) => kept.has(other))
+          .sort(([ia, a], [ib, b]) => b.matchedTrips - a.matchedTrips || ia - ib)
+        if (into.length > 0) {
+          const keptRouteIds = into.map(([other]) => other)
+          if (hidesBehind(route, keptRouteIds)) {
+            ret.set(route.id, { ...into[0]![1], route, keptRouteIds })
+          }
+          continue
+        }
+        // No single kept row covers it; the kept feed's rows together may,
+        // when none of them is hidden.
+        const together = runsInFeed.get(route.id)?.get(keptFeed)
+        const keptRouteIds = [...kept.keys()].sort((a, b) => a - b)
+        if (together && keptRoutes.length === byFeed.get(keptFeed)!.length && hidesBehind(route, keptRouteIds)) {
+          ret.set(route.id, { ...together, route, keptRouteIds })
+        }
       }
     }
   }
