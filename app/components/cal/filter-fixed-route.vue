@@ -230,7 +230,7 @@
     </cat-field>
 
     <p class="menu-label">
-      <cat-tooltip text="Multiple feeds may provider duplicate records for agencies, stops, or routes. Use matching logic to identify and hide duplicate records. Note this automatic deduplication process may be incomplete or produce errors.">
+      <cat-tooltip text="Multiple feeds may provide duplicate records for agencies, stops, or routes. Use matching logic to identify and hide duplicate records. Note this automatic deduplication process may be incomplete or produce errors.">
         Duplicates
         <cat-icon icon="information" />
       </cat-tooltip>
