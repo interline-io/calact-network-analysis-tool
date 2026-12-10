@@ -4,7 +4,7 @@
 // same state), run() for one run's lifecycle, and runQuery() for the
 // modal/toast framing around it.
 
-import { computed, ref, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, ref, toValue, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useToastNotification } from './useToastNotification'
 import { useOpenStream } from './useOpenStream'
 import type { FetchMode } from './scenarioInputs'
@@ -111,6 +111,10 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     // error would keep the success path (gated on !error) suppressed.
     resetState()
 
+    // The logged run time spans opening the stream through folding its last event.
+    const mode = toValue(fetchMode)
+    const startedAt = performance.now()
+
     let stream: ReadableStream<Uint8Array>
     try {
       stream = await openStream(endpoint, body, controller.signal)
@@ -133,6 +137,8 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     if (!success && !error.value) {
       error.value = new Error('Stream ended unexpectedly. The server may have run out of memory. Try a smaller region.')
     }
+    const seconds = ((performance.now() - startedAt) / 1000).toFixed(2)
+    console.log(`[${endpoint}] ${mode} run ${failed.value ? 'failed' : 'finished'} in ${seconds}s`)
   }
 
   // Gates the modal/toast framing on being the most recent runQuery
