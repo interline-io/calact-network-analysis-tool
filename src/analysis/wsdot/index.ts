@@ -14,7 +14,7 @@ import {
   runWsdotGeographiesPhase,
   wsdotDepartureDates,
   wsdotReportDates,
-  WSDOT_PHASE_PLAN,
+  wsdotPhasePlan,
   type WSDOTReport,
   type WSDOTReportConfig,
   type WSDOTProgress,
@@ -48,7 +48,7 @@ export async function runAnalysis (
   return runProgressStream(requestStream(controller), client, {
     startMessage: 'Starting WSDOT fetcher',
     config,
-    phasePlan: WSDOT_PHASE_PLAN,
+    phasePlan: wsdotPhasePlan(config),
   }, async (emit, onError) => {
     // Phase gating comes from the declared plan, never from browse flags; the
     // copy pins only parameters. departureDates defaults to the report's own
@@ -96,7 +96,8 @@ export async function runAnalysis (
     const excludeDepartureRoutes = configCopy.collapseDuplicateRoutes === false
       ? undefined
       : (fetched: StopsPhaseResult) => {
-          duplicates = findWsdotDuplicateRoutes(receiver.getCurrentData().routes, fetched.routeStopIds)
+          const { routes, similarRoutes } = receiver.getCurrentData()
+          duplicates = findWsdotDuplicateRoutes(routes, similarRoutes, fetched.routeStopIds)
           stops.remove(duplicates.removedStopIds)
           return duplicates.hidden
         }
@@ -105,7 +106,7 @@ export async function runAnalysis (
     // to the client.
     const fetcher = new ScenarioFetcher(configCopy, client, p => receiver.onProgress(p), {
       onError,
-      plan: WSDOT_PHASE_PLAN,
+      plan: wsdotPhasePlan(config),
       excludeDepartureRoutes,
     })
     await fetcher.fetch()

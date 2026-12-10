@@ -7,10 +7,10 @@
  * without this the reports list the route twice, the counts include it twice
  * and the map draws it twice.
  *
- * Detection is Transitland's: Route.similar_routes reports, for each route, the
- * routes in other feeds sharing its Onestop ID and how their trips compare on
- * the scenario's first week (the routes phase asks for it). Two routes are
- * copies when one's trips run in the other's: SAME_TRIPS, SUBSET or SUPERSET.
+ * The similar-routes phase reports, for each route, the routes in other feeds
+ * sharing its route Onestop ID and how their trips compare on the days the
+ * departures phase fetches (route-match.ts). Two routes are copies when one's
+ * trips run in the other's: SAME_TRIPS, SUBSET or SUPERSET.
  * A feed can split one route into several rows, such as one per branch, which
  * no single row covers, so a route also counts as a copy of a feed's rows when
  * its trips run in all of them together (the feed_ fields). Partial, disjoint
@@ -41,8 +41,13 @@
  */
 
 import { StopDepartureCache, type StopTimeCacheItem } from '~~/src/tl/departure-cache'
-import { routesById, type RouteGql, type RouteTripRelationship, type StopGql } from '~~/src/tl'
+import { routesById, type RouteGql, type StopGql } from '~~/src/tl'
 import { groupBy } from '~~/src/core/collections'
+import type { RouteTripRelationship } from './route-match'
+import type { SimilarRoute } from './phases/similar-routes'
+
+// Route id -> its comparisons with routes in other feeds (ScenarioData.similarRoutes).
+export type SimilarRoutes = ReadonlyMap<number, SimilarRoute[]>
 
 // How a hidden copy relates to the kept route it runs in.
 //   same-trips: each runs the other's trips
@@ -85,19 +90,18 @@ function compareCodePoints (a: string, b: string): number {
 }
 
 /**
- * True when the routes carry Transitland's comparison of copies, so the collapse
- * had something to work from. False before routes load, and for routes fetched
- * without it.
+ * True when the similar-routes phase has reported, so the collapse had
+ * something to work from. False until then, and for runs without the phase.
  */
-export function duplicateDetectionAvailable (routes: RouteGql[]): boolean {
-  return routes.some(r => Array.isArray(r.similar_routes))
+export function duplicateDetectionAvailable (similarRoutes: SimilarRoutes | undefined): boolean {
+  return similarRoutes != null
 }
 
 // From a route's side, the relationships in which its trips run in the
 // other's, and those in which the other's run in its own.
 const RUNS_IN: Partial<Record<RouteTripRelationship, DuplicateRouteRelationship>> = { SAME_TRIPS: 'same-trips', SUBSET: 'subset' }
 const RUN_IN_BY: Partial<Record<RouteTripRelationship, DuplicateRouteRelationship>> = { SAME_TRIPS: 'same-trips', SUPERSET: 'subset' }
-const relationshipOf = (table: typeof RUNS_IN, rel: string | null | undefined) => rel ? table[rel as RouteTripRelationship] : undefined
+const relationshipOf = (table: typeof RUNS_IN, rel: RouteTripRelationship) => table[rel]
 
 // Set outer[a][b] unless it is already set: a route's first report wins.
 function setFirst<K, V> (outer: Map<number, Map<K, V>>, a: number, b: K, value: V) {
@@ -118,6 +122,7 @@ function setFirst<K, V> (outer: Map<number, Map<K, V>>, a: number, b: K, value: 
  */
 export function findDuplicateRoutes (
   routes: RouteGql[],
+  similarRoutes: SimilarRoutes | undefined,
   marked: (routeId: number) => boolean,
 ): Map<number, CollapsedRoute> {
   const ret = new Map<number, CollapsedRoute>()
@@ -140,30 +145,26 @@ export function findDuplicateRoutes (
     return p
   }
   for (const route of routes) {
-    for (const s of route.similar_routes || []) {
-      const other = byId.get(s.route?.id)
+    for (const s of similarRoutes?.get(route.id) || []) {
+      const other = byId.get(s.routeId)
       if (!other || other.id === route.id || feedOf(other) === feedOf(route)) {
         continue
       }
-      if (s.trips != null) {
-        tripsOf.set(route.id, s.trips)
-      }
-      if (s.other_trips != null) {
-        tripsOf.set(other.id, s.other_trips)
-      }
-      const matchedTrips = s.matched_trips ?? 0
+      tripsOf.set(route.id, s.trips)
+      tripsOf.set(other.id, s.otherTrips)
+      const matchedTrips = s.matchedTrips
       const into = relationshipOf(RUNS_IN, s.relationship)
       const by = relationshipOf(RUN_IN_BY, s.relationship)
-      const intoFeed = relationshipOf(RUNS_IN, s.feed_relationship)
-      const byFeed = relationshipOf(RUN_IN_BY, s.feed_relationship)
+      const intoFeed = relationshipOf(RUNS_IN, s.feedRelationship)
+      const byFeed = relationshipOf(RUN_IN_BY, s.feedRelationship)
       if (into) {
-        setFirst(runsIn, route.id, other.id, { relationship: into, matchedTrips, trips: s.trips ?? 0 })
+        setFirst(runsIn, route.id, other.id, { relationship: into, matchedTrips, trips: s.trips })
       }
       if (by) {
-        setFirst(runsIn, other.id, route.id, { relationship: by, matchedTrips, trips: s.other_trips ?? 0 })
+        setFirst(runsIn, other.id, route.id, { relationship: by, matchedTrips, trips: s.otherTrips })
       }
       if (intoFeed) {
-        setFirst(runsInFeed, route.id, feedOf(other), { relationship: intoFeed, matchedTrips: s.feed_matched_trips ?? 0, trips: s.trips ?? 0 })
+        setFirst(runsInFeed, route.id, feedOf(other), { relationship: intoFeed, matchedTrips: s.feedMatchedTrips, trips: s.trips })
       }
       if (into || by || intoFeed || byFeed) {
         parent.set(find(route.id), find(other.id))
@@ -338,10 +339,10 @@ export function withoutCollapsedRoutes<T extends Pick<StopGql, 'id' | 'route_sto
  * keeps the scenario data as it is.
  */
 export function collapseDuplicateRoutes (
-  data: { routes: RouteGql[], stops: StopGql[], stopDepartureCache: StopDepartureCache },
+  data: { routes: RouteGql[], stops: StopGql[], stopDepartureCache: StopDepartureCache, similarRoutes?: SimilarRoutes },
   marked: (routeId: number) => boolean,
 ): DuplicateRouteCollapse | undefined {
-  const collapsed = findDuplicateRoutes(data.routes, marked)
+  const collapsed = findDuplicateRoutes(data.routes, data.similarRoutes, marked)
   if (collapsed.size === 0) {
     return undefined
   }

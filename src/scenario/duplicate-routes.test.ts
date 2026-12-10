@@ -4,8 +4,10 @@ import { StopDepartureCache } from '../tl/departure-cache'
 import { FlexDepartureCache } from '../tl/flex-departure-cache'
 import type { ScenarioConfig, ScenarioData, ScenarioFilter } from './scenario'
 import type { StopCluster } from './phases/stop-clusters'
-import type { RouteGql, RouteTripRelationship } from '../tl/route'
+import type { RouteGql } from '../tl/route'
 import type { StopGql } from '../tl/stop'
+import type { RouteTripRelationship } from './route-match'
+import type { SimilarRoute } from './phases/similar-routes'
 
 // Mon 2024-01-15 to Fri 2024-01-19.
 const config: ScenarioConfig = {
@@ -29,13 +31,21 @@ function makeRoute (id: number, feed: string, agencyId: number): RouteGql {
   }
 }
 
+// Each route's comparisons, as the similar-routes phase reports them; makeData
+// gathers them into ScenarioData.similarRoutes.
+const comparisons = new WeakMap<RouteGql, SimilarRoute[]>()
+
+function compare (route: RouteGql, ...entries: SimilarRoute[]) {
+  comparisons.set(route, [...(comparisons.get(route) || []), ...entries])
+}
+
 // The relationship as each side reports it. Each feed here has one row of the
 // route, so the feed-wide fields repeat the pair's.
 function pair (a: RouteGql, b: RouteGql, rel: RouteTripRelationship, tripsA: number, tripsB: number, matched: number) {
-  const back: Record<string, RouteTripRelationship> = { SUBSET: 'SUPERSET', SUPERSET: 'SUBSET' }
+  const back: Partial<Record<RouteTripRelationship, RouteTripRelationship>> = { SUBSET: 'SUPERSET', SUPERSET: 'SUBSET' }
   const relB = back[rel] || rel
-  a.similar_routes = [...(a.similar_routes || []), { route: { id: b.id }, relationship: rel, trips: tripsA, other_trips: tripsB, matched_trips: matched, feed_relationship: rel, feed_trips: tripsB, feed_matched_trips: matched }]
-  b.similar_routes = [...(b.similar_routes || []), { route: { id: a.id }, relationship: relB, trips: tripsB, other_trips: tripsA, matched_trips: matched, feed_relationship: relB, feed_trips: tripsA, feed_matched_trips: matched }]
+  compare(a, { routeId: b.id, relationship: rel, trips: tripsA, otherTrips: tripsB, matchedTrips: matched, feedRelationship: rel, feedTrips: tripsB, feedMatchedTrips: matched })
+  compare(b, { routeId: a.id, relationship: relB, trips: tripsB, otherTrips: tripsA, matchedTrips: matched, feedRelationship: relB, feedTrips: tripsA, feedMatchedTrips: matched })
 }
 
 // Route 1 in f-a and route 2 in f-b, running the same 5 trips.
@@ -78,6 +88,11 @@ function makeData (routes: RouteGql[], stops: StopGql[], cache = new StopDepartu
     flexDepartureCache: new FlexDepartureCache(),
     flexAreas: [],
     stopClusters,
+    // Absent when no route was compared, as before the similar-routes phase
+    // reports.
+    similarRoutes: routes.some(r => comparisons.has(r))
+      ? new Map(routes.filter(r => comparisons.has(r)).map(r => [r.id, comparisons.get(r)!]))
+      : undefined,
   }
 }
 
@@ -218,12 +233,12 @@ describe('duplicate route collapse', () => {
     const whole = makeRoute(1, 'f-whole', 1)
     const north = makeRoute(2, 'f-branches', 2)
     const west = makeRoute(3, 'f-branches', 2)
-    whole.similar_routes = [
-      { route: { id: 2 }, relationship: 'SUPERSET', trips: 10, other_trips: 6, matched_trips: 6, feed_relationship: 'SAME_TRIPS', feed_trips: 10, feed_matched_trips: 10 },
-      { route: { id: 3 }, relationship: 'SUPERSET', trips: 10, other_trips: 4, matched_trips: 4, feed_relationship: 'SAME_TRIPS', feed_trips: 10, feed_matched_trips: 10 },
-    ]
-    north.similar_routes = [{ route: { id: 1 }, relationship: 'SUBSET', trips: 6, other_trips: 10, matched_trips: 6, feed_relationship: 'SUBSET', feed_trips: 10, feed_matched_trips: 6 }]
-    west.similar_routes = [{ route: { id: 1 }, relationship: 'SUBSET', trips: 4, other_trips: 10, matched_trips: 4, feed_relationship: 'SUBSET', feed_trips: 10, feed_matched_trips: 4 }]
+    compare(whole,
+      { routeId: 2, relationship: 'SUPERSET', trips: 10, otherTrips: 6, matchedTrips: 6, feedRelationship: 'SAME_TRIPS', feedTrips: 10, feedMatchedTrips: 10 },
+      { routeId: 3, relationship: 'SUPERSET', trips: 10, otherTrips: 4, matchedTrips: 4, feedRelationship: 'SAME_TRIPS', feedTrips: 10, feedMatchedTrips: 10 },
+    )
+    compare(north, { routeId: 1, relationship: 'SUBSET', trips: 6, otherTrips: 10, matchedTrips: 6, feedRelationship: 'SUBSET', feedTrips: 10, feedMatchedTrips: 6 })
+    compare(west, { routeId: 1, relationship: 'SUBSET', trips: 4, otherTrips: 10, matchedTrips: 4, feedRelationship: 'SUBSET', feedTrips: 10, feedMatchedTrips: 4 })
     // One agency each and the same trips, so the feed with more routes is kept.
     const result = applyScenarioResultFilter(makeData([whole, north, west], []), config, {})
     expect(ids(result.routes)).toEqual([2, 3])
@@ -294,7 +309,7 @@ describe('duplicate route collapse', () => {
     const off = applyScenarioResultFilter(makeData([a, b], []), config, { collapseDuplicateRoutes: false })
     expect(off.routes).toHaveLength(2)
     expect(off.collapsedRoutes).toEqual([])
-    // Routes fetched without the comparison carry no similar_routes at all.
+    // Without the similar-routes phase there are no comparisons at all.
     const bare = applyScenarioResultFilter(makeData([makeRoute(1, 'f-a', 1), makeRoute(2, 'f-b', 2)], []), config, {})
     expect(bare.routes).toHaveLength(2)
     expect(bare.duplicateDetectionAvailable).toBe(false)

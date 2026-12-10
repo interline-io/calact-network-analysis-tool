@@ -1,4 +1,3 @@
-import { format } from 'date-fns'
 import {
   type WeekdayMode,
   type RouteType,
@@ -11,7 +10,6 @@ import {
   logMemory,
   type CensusGeographyData,
   STOP_BUFFER_DEFAULT_LAYER,
-  SIMILAR_ROUTE_MAX_DATES,
   queryArea,
   type QueryArea,
 } from '~~/src/core'
@@ -36,6 +34,7 @@ import {
   runStopsPhase,
   runStopCensusPhase,
   runRoutesPhase,
+  runSimilarRoutesPhase,
   runDeparturesPhase,
   runFlexPhase,
   runFaresPhase,
@@ -43,10 +42,10 @@ import {
   StopDepartureTuple,
   FlexDepartureTuple,
   SCENARIO_PHASE_ORDER,
-  getSelectedDateRange,
   type FeedVersionRef,
   type FlexPhaseResult,
   type StopsPhaseResult,
+  type SimilarRoute,
   type ScenarioPhaseName,
 } from './phases'
 
@@ -108,6 +107,8 @@ const PHASE_ENABLED: Record<ScenarioPhaseName, (config: ScenarioConfig) => boole
   // it, back when these geographies rode on the stop query.
   'stop-census': config => config.includeFixedRoute !== false && !!config.aggregateLayer,
   'routes': config => config.includeFixedRoute !== false,
+  // Compares the routes phase's routes, so it runs wherever routes do.
+  'similar-routes': config => config.includeFixedRoute !== false,
   'departures': config => config.includeFixedRoute !== false,
   'buffers': config => config.includeFixedRoute !== false
     && config.includeCensus !== false
@@ -197,6 +198,11 @@ export interface ScenarioData {
   // Standard-fare summary per route id, from the fares phase. A route with no
   // entry has not loaded yet, or its feed version's fare query failed.
   routeFares?: Map<number, RouteFareSummary>
+  // Route id -> how it compares with the routes in other feeds sharing its
+  // route Onestop ID, from the similar-routes phase; the duplicate route
+  // collapse reads it. Undefined until that phase reports; a route with no
+  // entry has no such route.
+  similarRoutes?: Map<number, SimilarRoute[]>
 }
 
 // Callback interface for scenario stream receivers.
@@ -248,6 +254,9 @@ export interface ScenarioProgress {
     stopClusters?: StopCluster[]
     // Route id -> standard-fare summary, one batch per feed version.
     routeFares?: [number, RouteFareSummary][]
+    // Route id -> its comparisons with similar routes, in one event, which
+    // may be empty.
+    similarRoutes?: [number, SimilarRoute[]][]
   }
   config?: any
 }
@@ -299,10 +308,10 @@ export interface ScenarioFetcherOpts extends PhaseOpts {
   // Phases to execute, in pipeline order. Defaults to the browse-derived
   // plan for the config; a report run declares its own.
   plan?: ScenarioPhaseName[]
-  // Routes whose departures to leave out, decided once the routes have
-  // loaded: the WSDOT reports leave out copies of routes kept from another
-  // feed. When set, departures wait for the routes phase instead of running
-  // alongside it.
+  // Routes whose departures to leave out, decided once the routes have loaded
+  // and been compared: the WSDOT reports leave out copies of routes kept from
+  // another feed. When set, departures wait for the routes and similar-routes
+  // phases instead of running alongside them.
   excludeDepartureRoutes?: (stops: StopsPhaseResult) => ReadonlySet<number>
 }
 
@@ -314,7 +323,8 @@ export interface ScenarioFetcherOpts extends PhaseOpts {
 //                           │                                  └─ census-values
 //                           └─ fares (fixed routes, then the flex routes)
 //
-// With excludeDepartureRoutes, departures follow routes instead.
+// similar-routes follows routes. With excludeDepartureRoutes, departures
+// follow both instead.
 //
 // Follows the same contract as a phase — emit plus non-fatal onError — and
 // runs inside a stream envelope that owns the run's framing.
@@ -436,18 +446,22 @@ export class ScenarioFetcher {
       ? runRoutesPhase({
           routeIds,
           includeGeometry: this.config.includeRouteGeometry,
-          // Copies are compared on the days departures are fetched for when the
-          // caller narrows them (a WSDOT report reads a few days), else on the
-          // scenario's first week: at most the dates the API compares on.
-          similarRouteDates: this.config.departureDates
-            ? [...new Set(this.config.departureDates)].sort().slice(0, SIMILAR_ROUTE_MAX_DATES)
-            : getSelectedDateRange(this.config).slice(0, SIMILAR_ROUTE_MAX_DATES).map(d => format(d, 'yyyy-MM-dd')),
         }, this.client, this.emit, { onError })
-      : Promise.resolve({ agencyIds: [] as number[] })
-    // With routes to leave out, departures start once the routes are in.
+      : Promise.resolve({ agencyIds: [] as number[], similarRouteCandidateIds: [] as number[] })
+    // Copies are compared on the days departures are fetched for.
+    const similarRoutesPromise = enabled.has('similar-routes')
+      ? routesPromise.then(({ similarRouteCandidateIds }) => runSimilarRoutesPhase({
+          routeIds: similarRouteCandidateIds,
+          startDate: this.config.startDate,
+          endDate: this.config.endDate,
+          dates: this.config.departureDates,
+        }, this.client, this.emit, { onError }))
+      : Promise.resolve()
+    // With routes to leave out, departures start once the routes are in and
+    // compared.
     const exclude = this.excludeDepartureRoutes
     const departureRoutes = exclude
-      ? routesPromise.then(() => {
+      ? Promise.all([routesPromise, similarRoutesPromise]).then(() => {
           const excluded = exclude(stops)
           return {
             routeIds: routeIds.filter(id => !excluded.has(id)),
@@ -464,7 +478,7 @@ export class ScenarioFetcher {
           ...routes,
         }, this.client, this.emit, { onError }))
       : Promise.resolve()
-    const [, , { agencyIds }] = await Promise.all([departuresPromise, stopCensusPromise, routesPromise])
+    const [, , { agencyIds }] = await Promise.all([departuresPromise, stopCensusPromise, routesPromise, similarRoutesPromise])
     logMemory('after-departures')
 
     if (enabled.has('buffers')) {
@@ -687,6 +701,10 @@ export class ScenarioDataReceiver {
       mergeIntoMap(p.routeBufferGeographies, this.accumulatedData.routeBufferGeographies)
       mergeIntoMap(p.agencyBufferGeographies, this.accumulatedData.agencyBufferGeographies)
       mergeIntoMap(p.routeFares, this.accumulatedData.routeFares)
+      if (p.similarRoutes) {
+        this.accumulatedData.similarRoutes ??= new Map<number, SimilarRoute[]>()
+        mergeIntoMap(p.similarRoutes, this.accumulatedData.similarRoutes)
+      }
       if (p.aggregationBufferGeographies && this.accumulatedData.aggregationBufferGeographies) {
         this.accumulatedData.aggregationBufferGeographies.push(...p.aggregationBufferGeographies)
       }

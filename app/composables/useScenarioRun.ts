@@ -77,7 +77,9 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
         const hasStops = (progress.partialData?.stops?.length || 0) > 0
         const hasFlexAreas = (progress.partialData?.flexAreas?.length || 0) > 0
         const hasRouteFares = (progress.partialData?.routeFares?.length || 0) > 0
-        if (!hasRoutes && !hasStops && !hasFlexAreas && !hasRouteFares) {
+        // Even when empty: it says the collapse has looked for copies.
+        const hasSimilarRoutes = progress.partialData?.similarRoutes != null
+        if (!hasRoutes && !hasStops && !hasFlexAreas && !hasRouteFares && !hasSimilarRoutes) {
           return
         }
         deps.scenarioData.value = markRaw(receiver.getCurrentData())

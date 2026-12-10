@@ -1,5 +1,6 @@
 // Phase 3: fetch route details for the route ids discovered by the stops
-// phase. Returns the agency ids the buffer passes roll up to.
+// phase. Returns the agency ids the buffer passes roll up to, and the routes
+// the similar-routes phase compares.
 
 import { chunkArray, type GraphQLClient } from '~~/src/core'
 import { routeQuery, type RouteGql } from '~~/src/tl'
@@ -17,14 +18,31 @@ export interface RoutesPhaseConfig {
   // Fetch each route's shape. Defaults to true; the map needs it. Off for
   // consumers that only classify routes, since it is 98% of the response.
   includeGeometry?: boolean
-  // Service dates (YYYY-MM-DD, at most 7) to compare each route with its
-  // copies in other feeds on (Route.similar_routes). Omitted, routes carry no
-  // copies and the duplicate route collapse has nothing to work from.
-  similarRouteDates?: string[]
 }
 
 export interface RoutesPhaseResult {
   agencyIds: number[]
+  // Routes whose route Onestop ID a route from another feed shares, which may
+  // be copies of one route; the similar-routes phase compares their trips.
+  similarRouteCandidateIds: number[]
+}
+
+// The routes whose route Onestop ID routes from more than one feed carry.
+export function similarRouteCandidates (routes: Pick<RouteGql, 'id' | 'onestop_id' | 'feed_version'>[]): number[] {
+  const byOnestopId = new Map<string, { feeds: Set<string>, ids: number[] }>()
+  for (const r of routes) {
+    if (!r.onestop_id) {
+      continue
+    }
+    const group = byOnestopId.get(r.onestop_id) ?? { feeds: new Set<string>(), ids: [] }
+    group.feeds.add(r.feed_version?.feed?.onestop_id ?? '')
+    group.ids.push(r.id)
+    byOnestopId.set(r.onestop_id, group)
+  }
+  return [...byOnestopId.values()]
+    .filter(g => g.feeds.size > 1)
+    .flatMap(g => g.ids)
+    .sort((a, b) => a - b)
 }
 
 export async function runRoutesPhase (
@@ -34,6 +52,9 @@ export async function runRoutesPhase (
   opts: PhaseOpts = {},
 ): Promise<RoutesPhaseResult> {
   const agencyIds: Set<number> = new Set()
+  // Just what candidate selection reads, kept across batches since a route's
+  // copies can arrive in another batch.
+  const loaded: Pick<RouteGql, 'id' | 'onestop_id' | 'feed_version'>[] = []
 
   const { queue, progressEvent, done } = phaseQueue<number[]>('routes', emit, ids => fetchRouteBatch(ids), opts)
 
@@ -41,12 +62,9 @@ export async function runRoutesPhase (
     if (ids.length === 0) {
       return
     }
-    const similarDates = config.similarRouteDates ?? []
     const response = await client.query<{ routes: RouteGql[] }>(routeQuery, {
       ids,
       include_geometry: config.includeGeometry !== false,
-      include_similar: similarDates.length > 0,
-      similar_dates: similarDates.length > 0 ? similarDates : null,
     })
     const routeData = response.data?.routes || []
 
@@ -56,6 +74,7 @@ export async function runRoutesPhase (
     }
 
     for (const r of routeData) {
+      loaded.push({ id: r.id, onestop_id: r.onestop_id, feed_version: r.feed_version })
       const aid = r.agency?.id
       if (aid != null) {
         agencyIds.add(aid)
@@ -71,5 +90,5 @@ export async function runRoutesPhase (
   await queue.run()
   done()
 
-  return { agencyIds: [...agencyIds] }
+  return { agencyIds: [...agencyIds], similarRouteCandidateIds: similarRouteCandidates(loaded) }
 }

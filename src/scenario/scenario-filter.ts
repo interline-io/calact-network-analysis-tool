@@ -647,8 +647,8 @@ export interface ScenarioFilterResult {
   // Route copies hidden as duplicates of a route kept from another feed.
   // Empty when the collapse is off or found nothing.
   collapsedRoutes: CollapsedRouteSummary[]
-  // Whether the routes carry Transitland's comparison of copies, so the
-  // collapse could look for any; false before routes load.
+  // Whether the similar-routes phase has reported, so the collapse could look
+  // for copies; false until then.
   duplicateDetectionAvailable: boolean
   // The stops and routes as loaded, before the collapse hides any copies, for
   // whatever must not change when copies are hidden: the map's agency colors.
@@ -891,7 +891,7 @@ export function applyScenarioResultFilter (
     aggregationBufferGeographies: data.aggregationBufferGeographies,
     stopClusters,
     collapsedRoutes: collapse?.summaries ?? [],
-    duplicateDetectionAvailable: duplicateDetectionAvailable(data.routes),
+    duplicateDetectionAvailable: duplicateDetectionAvailable(data.similarRoutes),
     loaded: { stops: data.stops, routes: data.routes },
   }
   return result

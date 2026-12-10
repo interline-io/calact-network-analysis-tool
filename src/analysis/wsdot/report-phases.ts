@@ -55,8 +55,16 @@ export interface WSDOTReportConfig extends ScenarioConfig {
 // then the report's own phases. What runs is exactly what is declared —
 // browse-style derivation from config flags never applies.
 export const WSDOT_PHASE_PLAN: ScenarioPhaseName[] = [
-  'feed-versions', 'stops', 'stop-census', 'routes', 'departures', 'wsdot-levels', 'wsdot-geographies',
+  'feed-versions', 'stops', 'stop-census', 'routes', 'similar-routes', 'departures', 'wsdot-levels', 'wsdot-geographies',
 ]
+
+// The plan for one report run: without the route comparison when the run
+// shows duplicate routes, since nothing would read it.
+export function wsdotPhasePlan (config: Pick<WSDOTReportConfig, 'collapseDuplicateRoutes'>): ScenarioPhaseName[] {
+  return config.collapseDuplicateRoutes === false
+    ? WSDOT_PHASE_PLAN.filter(phase => phase !== 'similar-routes')
+    : WSDOT_PHASE_PLAN
+}
 
 // The calendar dates the report reads: the weekday, the weekend day, and the
 // day after the weekday (whose early hours are the post-midnight half of the

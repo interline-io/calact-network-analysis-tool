@@ -5,11 +5,11 @@
 // under a browse agency filter, the browse can keep a different copy than the
 // report does.
 //
-// The copies are found once the routes are in and before departures start
-// (ScenarioFetcherOpts.excludeDepartureRoutes), so their departures are never
-// fetched and never reach the report's per-stop counts.
+// The copies are found once the routes are in and compared, before departures
+// start (ScenarioFetcherOpts.excludeDepartureRoutes), so their departures are
+// never fetched and never reach the report's per-stop counts.
 
-import { collapsedRouteSummaries, findDuplicateRoutes, type CollapsedRouteSummary } from '~~/src/scenario'
+import { collapsedRouteSummaries, findDuplicateRoutes, type CollapsedRouteSummary, type SimilarRoutes } from '~~/src/scenario'
 import type { RouteGql } from '~~/src/tl'
 
 export interface WSDOTDuplicateRoutes {
@@ -24,11 +24,12 @@ export interface WSDOTDuplicateRoutes {
 const NONE: WSDOTDuplicateRoutes = { hidden: new Set(), removedStopIds: [], collapsedRoutes: [] }
 
 /**
- * Find the copies among the routes, and the stops only they serve, from the
- * stops phase's route id -> stop ids.
+ * Find the copies among the routes from the similar-routes phase's
+ * comparisons, and the stops only they serve from the stops phase's route id
+ * -> stop ids.
  */
-export function findWsdotDuplicateRoutes (routes: RouteGql[], routeStopIds: Record<number, number[]>): WSDOTDuplicateRoutes {
-  const collapsed = findDuplicateRoutes(routes, () => true)
+export function findWsdotDuplicateRoutes (routes: RouteGql[], similarRoutes: SimilarRoutes | undefined, routeStopIds: Record<number, number[]>): WSDOTDuplicateRoutes {
+  const collapsed = findDuplicateRoutes(routes, similarRoutes, () => true)
   if (collapsed.size === 0) {
     return NONE
   }

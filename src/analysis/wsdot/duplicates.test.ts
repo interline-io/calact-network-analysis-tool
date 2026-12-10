@@ -4,8 +4,8 @@ import { WSDOTFrequencyAggregator, type FrequencyLabels } from './frequency'
 import { WSDOTStopCollector } from './stops'
 import { wsdotDepartureDates, wsdotReportDates, type WSDOTReportConfig } from './report-phases'
 import { apiFetch, BasicGraphQLClient, parseBbox, parseDate, SCENARIO_DEFAULTS } from '~~/src/core'
-import { ScenarioDataReceiver, ScenarioFetcher, StopDepartureTuple, type ScenarioData } from '~~/src/scenario'
-import type { RouteGql, RouteTripRelationship } from '~~/src/tl'
+import { ScenarioDataReceiver, ScenarioFetcher, StopDepartureTuple, type ScenarioData, type SimilarRoute } from '~~/src/scenario'
+import type { RouteGql } from '~~/src/tl'
 
 describe('findWsdotDuplicateRoutes', () => {
   const route = (id: number, feed: string, agencyId: number): RouteGql => ({
@@ -17,10 +17,10 @@ describe('findWsdotDuplicateRoutes', () => {
     agency: { id: agencyId, agency_id: `a${agencyId}`, agency_name: `Agency ${agencyId}` },
     feed_version: { sha1: `sha-${feed}`, feed: { onestop_id: feed } },
   })
-  const same = (a: RouteGql, b: RouteGql) => {
-    const rel: RouteTripRelationship = 'SAME_TRIPS'
-    a.similar_routes = [{ route: { id: b.id }, relationship: rel, trips: 4, other_trips: 4, matched_trips: 4, feed_relationship: rel, feed_trips: 4, feed_matched_trips: 4 }]
-    b.similar_routes = [{ route: { id: a.id }, relationship: rel, trips: 4, other_trips: 4, matched_trips: 4, feed_relationship: rel, feed_trips: 4, feed_matched_trips: 4 }]
+  // Each runs the other's 4 trips.
+  const same = (a: RouteGql, b: RouteGql): Map<number, SimilarRoute[]> => {
+    const entry = (other: RouteGql): SimilarRoute => ({ routeId: other.id, relationship: 'SAME_TRIPS', trips: 4, otherTrips: 4, matchedTrips: 4, feedRelationship: 'SAME_TRIPS', feedTrips: 4, feedMatchedTrips: 4 })
+    return new Map([[a.id, [entry(b)]], [b.id, [entry(a)]]])
   }
 
   it('finds the copies and the stops only they serve', () => {
@@ -29,16 +29,15 @@ describe('findWsdotDuplicateRoutes', () => {
     // with route 3; stop 10 is route 1's.
     const own = route(1, 'f-own', 1)
     const copy = route(2, 'f-copy', 2)
-    same(own, copy)
     const routes = [own, copy, route(3, 'f-copy', 3), route(4, 'f-own', 1), route(5, 'f-own', 1)]
-    const found = findWsdotDuplicateRoutes(routes, { 1: [10], 2: [20, 21], 3: [21] })
+    const found = findWsdotDuplicateRoutes(routes, same(own, copy), { 1: [10], 2: [20, 21], 3: [21] })
     expect([...found.hidden]).toEqual([2])
     expect(found.removedStopIds).toEqual([20])
     expect(found.collapsedRoutes.map(c => [c.route.id, c.kept[0]?.id])).toEqual([[2, 1]])
   })
 
   it('finds nothing without copies', () => {
-    expect(findWsdotDuplicateRoutes([route(1, 'f-own', 1)], { 1: [10] }).hidden.size).toBe(0)
+    expect(findWsdotDuplicateRoutes([route(1, 'f-own', 1)], new Map(), { 1: [10] }).hidden.size).toBe(0)
   })
 })
 
@@ -94,10 +93,11 @@ async function fetchRun (client: BasicGraphQLClient, collapse: boolean): Promise
     },
   })
   const fetcher = new ScenarioFetcher(runConfig, client, p => receiver.onProgress(p), {
-    plan: ['feed-versions', 'stops', 'routes', 'departures'],
+    plan: ['feed-versions', 'stops', 'routes', 'similar-routes', 'departures'],
     excludeDepartureRoutes: collapse
       ? (fetched) => {
-          run.duplicates = findWsdotDuplicateRoutes(receiver.getCurrentData().routes, fetched.routeStopIds)
+          const { routes, similarRoutes } = receiver.getCurrentData()
+          run.duplicates = findWsdotDuplicateRoutes(routes, similarRoutes, fetched.routeStopIds)
           stops.remove(run.duplicates.removedStopIds)
           return run.duplicates.hidden
         }
