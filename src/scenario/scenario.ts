@@ -336,7 +336,7 @@ export class ScenarioFetcher {
     // Phases in the plan this fetcher doesn't implement (the report phases)
     // are run afterwards by whoever composed it.
     const enabled = new Set(this.plan)
-    console.log(`[Scenario] phase plan: ${this.plan.join(', ')}`)
+    console.log(`[scenario] plan: ${this.plan.join(', ')}`)
 
     // FIRST STAGE: the active feed versions in the query area
     const feedVersions = await runFeedVersionsPhase({
@@ -402,7 +402,7 @@ export class ScenarioFetcher {
     // No completion event here: 'complete' is the envelope's, emitted once
     // the whole run — including any report phases after this — has finished.
     logMemory('fetchMain-complete')
-    console.log(`🎉 Scenario fetch complete`)
+    console.log('[scenario] fetch complete')
   }
 
   // The phases that consume the stops phase's ids: departures, the per-stop
@@ -457,7 +457,7 @@ export class ScenarioFetcher {
   private async fetchStopCensus (stopIds: number[], onError: (error: any) => void): Promise<void> {
     const { aggregateLayer, geoDatasetName } = this.config
     if (!aggregateLayer) {
-      console.warn('[StopCensus] Planned but aggregateLayer missing — skipping')
+      console.warn('[stop-census] planned without an aggregateLayer — skipping')
       await this.emit({ currentStage: 'stop-census', phaseProgress: phaseDone('stop-census') })
       return
     }
@@ -473,7 +473,7 @@ export class ScenarioFetcher {
   private async fetchCensusValues (stopIds: number[], onError: (error: any) => void): Promise<void> {
     const { tableDatasetName, aggregateLayer, geoDatasetName } = this.config
     if (!tableDatasetName || !aggregateLayer) {
-      console.warn('[CensusValues] Planned but tableDatasetName/aggregateLayer missing — skipping')
+      console.warn('[census-values] planned without a tableDatasetName or aggregateLayer — skipping')
       return
     }
     await runCensusValuesPhase({
@@ -494,7 +494,7 @@ export class ScenarioFetcher {
     const { tableDatasetName, geoDatasetName } = this.config
     const radius = this.config.stopBufferRadius ?? 0
     if (radius <= 0 || !tableDatasetName) {
-      console.warn('[BufferData] Planned but stopBufferRadius/tableDatasetName missing — skipping')
+      console.warn('[buffers] planned without a stopBufferRadius or tableDatasetName — skipping')
       return
     }
     await runBufferPasses(
@@ -518,7 +518,7 @@ export class ScenarioFetcher {
   private async fetchStopClusters (fvRefs: FeedVersionRef[]): Promise<void> {
     const distance = this.config.stopClusterDistance ?? 0
     if (distance <= 0) {
-      console.warn('[StopClusters] Planned but stopClusterDistance missing — skipping')
+      console.warn('[stop-clusters] planned without a stopClusterDistance — skipping')
       return
     }
     await runStopClustersPhase(
@@ -715,7 +715,7 @@ export class ScenarioDataReceiver {
         flexAreas: this.accumulatedData.flexAreas.length,
         departureCacheStops: this.accumulatedData.stopDepartureCache.cache.size,
       }
-      console.log('[ScenarioDataReceiver] accumulated data stats:', stats)
+      console.log('[memory] receiver data:', stats)
       logMemory('getCurrentData')
     }
     return { ...this.accumulatedData }

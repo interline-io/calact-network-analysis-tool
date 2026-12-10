@@ -582,6 +582,7 @@ export async function runStopClustersPhase (
 ): Promise<StopCluster[]> {
   const inputs = await fetchStopClusterInputs(config, client, emit, opts)
   const clusters = await addNearNames(deriveStopClusters(inputs, config.maxDistanceMeters), inputs, client, config, opts)
+  console.log(`[stop-clusters] ${clusters.length} clusters of stops within ${config.maxDistanceMeters}m`)
   await emit({
     currentStage: 'stop-clusters',
     partialData: { stopClusters: clusters },

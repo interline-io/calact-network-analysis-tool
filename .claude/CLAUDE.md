@@ -109,6 +109,13 @@ Critical information from collaborators is often in the issue follow-up comments
 - CSS class names on our own components are prefixed with `cal-` (e.g. `cal-map-sidebar`, `cal-census-details-header`). Do not introduce unprefixed class names for component-internal styling — they can collide with Bulma, Catenary, or other libraries.
 - A major feature's components live in their own directory under `app/components/cal/`, as the Transfer Analyst's do in `cal/transfer/`. Name the files without the directory's prefix: Nuxt prefixes the path, so `cal/transfer/report.vue` is `<cal-transfer-report>`.
 
+## Logging
+- Every console line starts with a lowercase tag in brackets: a scenario phase's plan name (`[stops]`, `[fares]`), a run's endpoint (`[scenario]`, `[wsdot]`), or the module's name (`[gql]`, `[iwa]`, `[trip-details]`). The message starts lowercase unless it opens with a name that has its own case, and carries no emoji.
+- A phase logs one summary line when it finishes, not a line per feed version, page or batch. `TL_LOG=trace` covers per-request detail.
+- A line that names a feed names its version too, as `onestop_id:sha1`, or `onestop_id:id` where the code holds the feed version's id.
+- Warnings and errors pass the error object as the last argument rather than interpolating its message.
+- The CLI's output in `src/cli/` is its interface, not logging, and keeps its own format.
+
 ## Geometry operations: server-side only
 
 Avoid client-side geometry operations (union, buffer, intersection, difference, area, etc.) — including via turf.js or any other JS geometry library. These libraries are not production-grade and cannot be trusted to agree closely with the calculations done in PostGIS on the backend. Always perform geometric work server-side via the Transitland GraphQL API (e.g. `stop_buffer`, `intersection_area`, `intersection_geometry`) and consume the results on the client. If a feature appears to require client-side geometry, treat that as a signal to extend the backend or adjust the design — not to introduce client-side geometric math.

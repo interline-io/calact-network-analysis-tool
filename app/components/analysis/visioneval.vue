@@ -278,7 +278,7 @@ const runQuery = async () => {
       throw new Error('No report received. Try again or reduce query size.')
     }
   } catch (err: any) {
-    console.error('VisionEval analysis error:', err)
+    console.error('[visioneval] analysis failed:', err)
     error.value = err
     showLoadingModal.value = false
   } finally {

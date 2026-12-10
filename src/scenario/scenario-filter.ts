@@ -269,26 +269,22 @@ function routeMarked (
 
   // Check route types
   if (selectedRouteTypes != null && !selectedRouteTypes.includes(route.route_type)) {
-    // console.debug('routeMarked:', route.id, 'unmarked: route_type', route.route_type, 'not in', selectedRouteTypes)
     return false
   }
 
   // Check agencies
   if (selectedAgencies != null && !selectedAgencies.includes(route.agency.agency_name)) {
-    // console.debug('routeMarked:', route.id, 'unmarked: agency', route.agency.agency_name, 'not in', selectedAgencies)
     return false
   }
 
   if (routeIndex && frequencyOver != null) {
     if (!route.average_frequency || route.average_frequency < frequencyOver * 60) {
-      // console.debug('routeMarked:', route.id, 'unmarked: average_frequency', route.average_frequency, '< frequencyOver', frequencyOver * 60)
       return false
     }
   }
 
   if (routeIndex && frequencyUnder != null) {
     if (!route.average_frequency || route.average_frequency > frequencyUnder * 60) {
-      // console.debug('routeMarked:', route.id, 'unmarked: average_frequency', route.average_frequency, '> frequencyUnder', frequencyUnder * 60)
       return false
     }
   }
@@ -298,7 +294,6 @@ function routeMarked (
   }
 
   // Default is to return true
-  // console.debug('routeMarked:', route.id, 'marked: passed all filters')
   return true
 }
 
@@ -456,7 +451,6 @@ function stopMarked (
     }
     // Not found, no further processing
     if (!found) {
-      // console.debug('stopMarked:', stop.id, 'unmarked: no service on selectedWeekdays', selectedWeekdays, 'mode:', selectedWeekdayMode)
       return false
     }
   }
@@ -473,13 +467,11 @@ function stopMarked (
   if (markedRoutes && routeFiltersActive) {
     const hasMarkedRoute = stop.route_stops.some(rs => markedRoutes.has(rs.route_id))
     if (!hasMarkedRoute) {
-      // console.debug('stopMarked:', stop.id, 'unmarked: no marked routes')
       return false
     }
   }
 
   // Default is to return true
-  // console.debug('stopMarked:', stop.id, 'marked: passed all filters')
   return true
 }
 

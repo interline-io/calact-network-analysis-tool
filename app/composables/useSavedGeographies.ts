@@ -59,7 +59,7 @@ export function useSavedGeographies () {
       accessError.value = ''
     } catch (e) {
       accessError.value = iwaErrorMessage(e)
-      console.warn('[saved-geographies] No Interline account access:', accessError.value)
+      console.warn('[saved-geographies] no Interline account access:', accessError.value)
       access.value = { ...NO_ACCESS }
     }
     return access.value

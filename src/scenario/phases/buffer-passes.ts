@@ -132,7 +132,7 @@ export async function runBufferPasses (
         intersectionArea: f.properties.intersection_area,
         values: f.properties.values,
       }))
-    console.log(`[AggregationBuffer] union over ${config.stopIds.length} stops → ${geographies.length} geographies`)
+    console.log(`[buffers] ${config.radius}m buffers around ${config.stopIds.length} stops reach ${geographies.length} ${config.layer} geographies`)
     completedChunks += 1
     await emit({
       currentStage: 'buffers',
