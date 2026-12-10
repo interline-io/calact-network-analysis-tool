@@ -127,6 +127,11 @@ describe('duplicate route collapse', () => {
       matchedTrips: 10,
       trips: 10,
     })
+    // Its two stops leave with it, each with its 2 trips a day over 5 days.
+    expect(result.collapsedStops.map(s => [s.stop.id, s.removed, s.visits, s.hiddenRouteIds])).toEqual([
+      [10, true, 10, [1]],
+      [11, true, 10, [1]],
+    ])
   })
 
   it('hides a subset copy and keeps the one with more trips when the feeds tie', () => {
@@ -307,6 +312,8 @@ describe('duplicate route collapse', () => {
     expect(stop20.route_stops).toEqual([{ route_id: 4, agency_id: 2 }])
     expect(stop20.visits?.total.visit_count).toBe(2 * DATES.length)
     expect(result.stopDepartureCache.get(20, DATES[0]!).map(st => st.routeId)).toEqual([4, 4])
+    // The shared stop stays, without the copy's one trip a day.
+    expect(result.collapsedStops.map(s => [s.stop.id, s.removed, s.visits, s.hiddenRouteIds])).toEqual([[20, false, DATES.length, [2]]])
   })
 
   it('hands back the same departures for as long as the same copies are hidden', () => {

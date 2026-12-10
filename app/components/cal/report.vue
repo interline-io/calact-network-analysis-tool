@@ -72,6 +72,38 @@
       </p>
     </cat-msg>
 
+    <!-- What hidden duplicate routes took from the stops, which the stops
+         tables no longer show. -->
+    <cat-msg
+      v-if="collapsedStopsNote && activeReportTab === 'stops'"
+      variant="info"
+      title="Stops served by hidden duplicate routes"
+      expandable
+      :open="false"
+      class="mb-4"
+    >
+      <div class="content is-small">
+        <p>{{ collapsedStopsNote.stopsSummary }}</p>
+        <ul v-if="collapsedStopsNote.removed.length > 0">
+          <li v-for="s of collapsedStopsNote.removed" :key="s.id">
+            {{ s.name }} ({{ s.stopId }}) from <code>{{ s.feed }}</code>, served by {{ s.routes }}
+          </li>
+        </ul>
+      </div>
+    </cat-msg>
+    <cat-msg
+      v-if="collapsedStopsNote && activeReportTab === 'stops-aggregated'"
+      variant="info"
+      title="Stops served by hidden duplicate routes"
+      expandable
+      :open="false"
+      class="mb-4"
+    >
+      <p class="is-size-7">
+        {{ collapsedStopsNote.areasSummary }}
+      </p>
+    </cat-msg>
+
     <!-- Transfers at one stop or cluster, given by the page. -->
     <slot v-if="isTransfers" name="transfers" />
 
@@ -623,6 +655,54 @@ const routeCopyRowsByRoute = computed(() => {
   }
   return byRoute
 })
+// What hidden duplicate routes took from the stops, in words, for the notes
+// above the stops tables: the stops only they served, which left the results,
+// and the visits they had at stops other routes also serve.
+const collapsedStopsNote = computed(() => {
+  const result = props.scenarioFilterResult
+  const stops = result?.collapsedStops ?? []
+  if (stops.length === 0) {
+    return undefined
+  }
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const visits = (xs: typeof stops) => xs.reduce((n, s) => n + s.visits, 0)
+  const routeName = (id: number) => {
+    const route = result!.collapsedRoutes.find(d => d.route.id === id)?.route
+    return route ? `${route.agency_name} ${route.route_short_name || route.route_long_name}` : String(id)
+  }
+  const removed = stops.filter(s => s.removed)
+  const trimmed = stops.filter(s => !s.removed)
+  const sentences: string[] = []
+  if (removed.length > 0) {
+    sentences.push(`${count(removed.length, 'stop', 'stops')} only hidden duplicate routes serve ${removed.length === 1 ? 'is' : 'are'} left out, with ${count(visits(removed), 'visit', 'visits')}.`)
+  }
+  if (trimmed.length > 0) {
+    sentences.push(`${count(trimmed.length, 'stop', 'stops')} other routes also serve ${trimmed.length === 1 ? 'counts' : 'count'} ${count(visits(trimmed), 'visit', 'visits')} fewer without them.`)
+  }
+  // The areas as the aggregated table names them.
+  const areaNames = new Map(geoReportData.value.data.map(row => [row.geoid, row.name]))
+  const areas = new Map<string, string>()
+  for (const area of stops.flatMap(s => s.areas ?? [])) {
+    areas.set(area.geoid, areaNames.get(area.geoid) || area.name || area.geoid)
+  }
+  const taken = removed.length > 0
+    ? `${count(removed.length, 'stop', 'stops')} and ${count(visits(stops), 'visit', 'visits')}`
+    : count(visits(stops), 'visit', 'visits')
+  return {
+    stopsSummary: sentences.join(' '),
+    areasSummary: areas.size > 0
+      ? `Hidden duplicate routes take ${taken} out of ${[...areas.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ')}.`
+      : `Hidden duplicate routes take ${taken} out of these areas.`,
+    removed: removed.map(s => ({
+      id: s.stop.id,
+      name: s.stop.stop_name || s.stop.stop_id,
+      stopId: s.stop.stop_id,
+      feed: feedOf(s.stop),
+      routes: [...new Set(s.hiddenRouteIds.map(routeName))].join(', '),
+    })),
+  }
+})
+
 // The routes whose hidden copies are revealed under them, from their menus.
 const revealedCopies = ref(new Set<number>())
 function toggleRevealedCopies (routeId: number) {

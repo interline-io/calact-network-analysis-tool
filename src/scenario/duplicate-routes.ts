@@ -44,7 +44,7 @@
  */
 
 import { StopDepartureCache, type StopTimeCacheItem } from '~~/src/tl/departure-cache'
-import { routesById, type Route, type RouteGql, type StopGql } from '~~/src/tl'
+import { routesById, type Route, type StopGql } from '~~/src/tl'
 import { groupBy } from '~~/src/core/collections'
 import type { RouteTripRelationship } from './route-match'
 import type { SimilarRoute } from './phases/similar-routes'
@@ -64,8 +64,9 @@ export interface HiddenDuplicate extends RunsIn {
   keptRouteIds: number[]
 }
 
-export function feedOf (route: Pick<RouteGql, 'feed_version'>): string {
-  return route.feed_version?.feed?.onestop_id || ''
+// The feed a route or stop record came from.
+export function feedOf (record: { feed_version?: { feed?: { onestop_id?: string } } }): string {
+  return record.feed_version?.feed?.onestop_id || ''
 }
 
 // Code point order, the same in every locale.
@@ -221,6 +222,9 @@ function findDuplicateRoutes (
 interface DuplicateRouteCollapse {
   // The hidden routes, by id.
   collapsed: Map<number, HiddenDuplicate>
+  // Each stop a hidden route served, and whether it left the results because
+  // only hidden routes served it.
+  touched: Map<number, boolean>
   // Stops without those served only by hidden copies, and with hidden copies
   // left out of every remaining stop's route_stops.
   stops: StopGql[]
@@ -326,6 +330,7 @@ export function collapseDuplicateRoutes (
   const { stops, touched } = withoutCollapsedRoutes(data.stops, collapsed)
   return {
     collapsed,
+    touched,
     stops,
     stopDepartureCache: collapsedDepartures(data.stopDepartureCache, collapsed, touched),
   }

@@ -106,6 +106,7 @@ import type {
   RouteGql,
   Stop,
   StopGql,
+  StopCensusGeography,
   StopDepartureCache,
   StopVisitCounts,
   FlexAreaFeature,
@@ -648,9 +649,24 @@ export interface ScenarioFilterResult {
   // id, with the metrics worked out before the collapse hid them. Empty when
   // the collapse is off or found nothing.
   collapsedRoutes: HiddenDuplicate[]
+  // The stops those routes served, with what hiding them took from each.
+  collapsedStops: CollapsedStop[]
   // The stops and routes as loaded, before the collapse hides any copies, for
   // whatever must not change when copies are hidden: the map's agency colors.
   loaded: { stops: StopGql[], routes: RouteGql[] }
+}
+
+// A stop a hidden duplicate route served, as loaded.
+export interface CollapsedStop {
+  stop: StopGql
+  // True when only hidden routes served it, so it left the results.
+  removed: boolean
+  // The visits those routes had at it, under the current filters.
+  visits: number
+  // The hidden routes that served it.
+  hiddenRouteIds: number[]
+  // Its geographies at the aggregation layer, when loaded.
+  areas?: StopCensusGeography[]
 }
 
 export function applyScenarioResultFilter (
@@ -761,6 +777,30 @@ export function applyScenarioResultFilter (
     )
     return stop
   })
+
+  // What the collapse took from the stops it touched: the visits its hidden
+  // routes had at each, counted as the stops' own visits are.
+  const collapsedStops: CollapsedStop[] = []
+  if (collapse) {
+    const effectiveWeekdays = resolveEffectiveWeekdays(selectedDaysValue, selectedWeekdayModeValue)
+    const visitsOf = (stop: StopGql, cache: StopDepartureCache) =>
+      stopVisits(stop, effectiveWeekdays, selectedDateRangeValue, startTimeValue, endTimeValue, cache).total.visit_count
+    const kept = new Map(stopFeatures.map(s => [s.id, s]))
+    for (const stop of data.stops) {
+      const removed = collapse.touched.get(stop.id)
+      if (removed === undefined) {
+        continue
+      }
+      const after = removed ? 0 : (kept.get(stop.id)?.visits?.total.visit_count ?? 0)
+      collapsedStops.push({
+        stop,
+        removed,
+        visits: visitsOf(stop, data.stopDepartureCache) - after,
+        hiddenRouteIds: (stop.route_stops || []).map(rs => rs.route_id).filter(id => collapse.collapsed.has(id)),
+        areas: data.stopCensusGeographies?.get(stop.id),
+      })
+    }
+  }
 
   // Before agencies are derived below, so they follow the final route marks.
   if (stopFiltersActive) {
@@ -888,6 +928,7 @@ export function applyScenarioResultFilter (
     aggregationBufferGeographies: data.aggregationBufferGeographies,
     stopClusters,
     collapsedRoutes: collapse ? [...collapse.collapsed.values()].sort((a, b) => a.route.id - b.route.id) : [],
+    collapsedStops,
     loaded: { stops: data.stops, routes: data.routes },
   }
   return result
