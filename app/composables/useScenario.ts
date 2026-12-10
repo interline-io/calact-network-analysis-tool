@@ -2,10 +2,12 @@
 // config and filter the parameters describe, the run and refetches that load
 // the data, and what the map and reports draw from the filtered result.
 
-import { computed, shallowRef, type MaybeRefOrGetter } from 'vue'
+import { computed, shallowRef, type MaybeRefOrGetter, type Ref } from 'vue'
+import { until } from '@vueuse/core'
 import { useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
 import type { FetchMode } from './scenarioInputs'
+import type { UploadedGeography } from './useUploadedGeography'
 import { useQueryGeography } from './useQueryGeography'
 import { useCensusGeographyLayers } from './useCensusGeographyLayers'
 import { useFlexDisplayFeatures } from './useFlexDisplayFeatures'
@@ -46,6 +48,8 @@ import {
 interface UseScenarioDeps {
   scenarioParams: ScenarioParams
   fetchMode: MaybeRefOrGetter<FetchMode>
+  // The file being uploaded on the Query tab, for the URL's scenario only
+  upload?: Ref<UploadedGeography | null>
 }
 
 // A scenario: its query area, its run, and its results.
@@ -132,6 +136,7 @@ export function useScenario (deps: UseScenarioDeps) {
     geographyIds,
     geoDatasetName,
     censusGeographiesSelected: () => censusGeographiesSelected.value,
+    upload: deps.upload,
   })
   const { censusGeographyLayerOptions, censusGeographiesSelected } = useCensusGeographyLayers(queryGeographyIds, geoDatasetName)
 
@@ -446,9 +451,29 @@ export function useScenario (deps: UseScenarioDeps) {
     return tags
   })
 
+  // Counts clears, so a run still waiting for its area knows it was cleared
+  let clears = 0
+
+  // Runs the scenario once its query area has loaded. When the area is an
+  // upload or saved boundaries it can't use, it returns why rather than fall
+  // back to the box.
+  async function runQuery (successToast: string): Promise<string | undefined> {
+    const cleared = clears
+    await until(savedGeographyLoading).toBe(false)
+    if (clears !== cleared) {
+      return undefined
+    }
+    if (geomSource.value === 'custom' && !queryPolygon.value && queryGeographyIds.value.length === 0) {
+      return queryGeographyMessages.value[0]?.text ?? 'Its area is an uploaded file that wasn\'t saved.'
+    }
+    await run.runQuery(successToast)
+    return undefined
+  }
+
   // Stops the run and its refetches, drops the loaded data and its filtered
   // result, and resets the census clip for the next run.
   function clear () {
+    clears++
     run.cancel()
     scenarioData.value = undefined
     scenarioFilterResult.value = undefined
@@ -497,7 +522,7 @@ export function useScenario (deps: UseScenarioDeps) {
     stopDepartureCount: run.stopDepartureCount,
     refetchInFlight: run.refetchInFlight,
     runInFlight: run.runInFlight,
-    runQuery: run.runQuery,
+    runQuery,
     clear,
   }
 }
