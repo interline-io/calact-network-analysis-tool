@@ -292,6 +292,17 @@ function collapsedDepartures (source: StopDepartureCache, collapsed: Map<number,
 }
 
 /**
+ * How many of a hidden copy's trips its kept route runs, to complete
+ * "<copy> from <feed>, … <kept route>": "all 8 of its trips also run by".
+ */
+export function copyTripsLabel (c: { trips: number, matchedTrips: number }): string {
+  if (c.trips > 0 && c.matchedTrips >= c.trips) {
+    return `all ${c.trips} of its trips also run by`
+  }
+  return `${c.matchedTrips} of its ${c.trips} trips also run by`
+}
+
+/**
  * The hidden copies as the collapse lists them, by agency and route name.
  */
 export function collapsedRouteSummaries (routes: RouteGql[], collapsed: Map<number, CollapsedRoute>): CollapsedRouteSummary[] {

@@ -7,7 +7,7 @@
       <li v-for="c of routes" :key="c.route.id">
         <strong>{{ c.route.agencyName }}: {{ c.route.name }}</strong>
         from <code>{{ c.route.feedOnestopId }}</code>,
-        {{ tripsLabel(c) }}
+        {{ copyTripsLabel(c) }}
         {{ keptNames(c) }} from <code>{{ c.kept[0]?.feedOnestopId }}</code>
       </li>
     </ul>
@@ -15,22 +15,13 @@
 </template>
 
 <script setup lang="ts">
-import type { CollapsedRouteSummary } from '~~/src/scenario'
+import { copyTripsLabel, type CollapsedRouteSummary } from '~~/src/scenario'
 
 // The route copies the duplicate route collapse hid, each with the copy it
 // was hidden behind.
 defineProps<{
   routes: CollapsedRouteSummary[]
 }>()
-
-// Completes "<route> from <feed>, … <kept route> from <feed>", with the
-// trips the API matched over the compared dates.
-function tripsLabel (c: CollapsedRouteSummary): string {
-  if (c.trips > 0 && c.matchedTrips >= c.trips) {
-    return `all ${c.trips} of its trips also run by`
-  }
-  return `${c.matchedTrips} of its ${c.trips} trips also run by`
-}
 
 // The kept copies' names, once each: usually one route, sometimes several
 // rows of one route in the kept feed.

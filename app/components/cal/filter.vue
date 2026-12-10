@@ -177,7 +177,6 @@
       >
         <cal-filter-map-display
           :scenario-params="props.scenarioParams"
-          :scenario-filter-result="props.scenarioFilterResult"
           :census-geography-layer-options="props.censusGeographyLayerOptions"
         />
       </div>

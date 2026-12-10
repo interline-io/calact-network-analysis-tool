@@ -85,6 +85,7 @@
       :row-actions="activeReportTab === 'agencies' ? undefined : rowActions"
       :row-label="rowLabel"
       :row-key="rowKey"
+      :sub-rows="activeReportTab === 'routes' ? routeCopyRows : undefined"
       :highlight-row-key="highlightRowKey"
       :reveal-key="revealKey"
       @revealed="emit('revealed')"
@@ -105,13 +106,36 @@
           <span v-if="!row.info_url && !row.booking_url" class="has-text-grey-light">—</span>
         </span>
       </template>
+      <!-- A route's hidden duplicates, revealed as rows under it from its
+           menu. Until then the route says how many it has; once they show,
+           it names its feed, as each of them does. -->
+      <template #column-route_name="{ value, row }">
+        <template v-if="row.hidden_copy">
+          <span class="tag mr-1">Hidden duplicate</span>{{ value }}
+          <span class="is-block is-size-7">
+            from <code>{{ row.hidden_copy.route.feedOnestopId }}</code>, {{ copyTripsLabel(row.hidden_copy) }} the route above
+          </span>
+        </template>
+        <template v-else>
+          {{ value }}
+          <template v-if="routeCopyCount(row) > 0">
+            <span v-if="revealedCopies.has(row.id)" class="is-block is-size-7">
+              from <code>{{ routeLookup.get(row.id)?.feed_version?.feed?.onestop_id }}</code>
+            </span>
+            <span v-else class="is-block is-size-7 has-text-grey">
+              {{ routeCopyCount(row) }} hidden {{ routeCopyCount(row) === 1 ? 'duplicate' : 'duplicates' }}
+            </span>
+          </template>
+        </template>
+      </template>
       <template
         v-for="col of routeDrillColumns"
         :key="col.id"
         #[`column-${col.id}`]="{ value, row }"
       >
+        <span v-if="row.hidden_copy && value != null">{{ col.format(value) }}</span>
         <button
-          v-if="value != null && row.id != null"
+          v-else-if="value != null && row.id != null"
           type="button"
           class="cal-report-cell-button"
           :title="col.title"
@@ -178,7 +202,7 @@
         #[`column-${col.id}`]="{ value, row }"
       >
         <button
-          v-if="drillableBufferTab && value != null && row.id != null"
+          v-if="drillableBufferTab && value != null && row.id != null && !row.hidden_copy"
           type="button"
           class="cal-report-cell-button"
           :title="`View per-geography derivation for this ${drillableBufferTab}`"
@@ -200,7 +224,7 @@
 import type { TripDetailsTab } from './trip-details.vue'
 import type { DatagridRowAction, DatagridView } from './datagrid.vue'
 import { stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
-import { stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
+import { copyTripsLabel, stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
 import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, SCENARIO_DEFAULTS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
@@ -285,6 +309,15 @@ function rowActions (row: Record<string, any>): DatagridRowAction[] {
     case 'route':
       // Only a route in the current results, as with its drill buttons.
       actions.push(tripsAction(() => handleRouteDrill(target.id, 'trips')))
+      // Its hidden copies, as rows under it.
+      if (routeCopyCount(row) > 0) {
+        const revealed = revealedCopies.value.has(target.id)
+        actions.push({
+          label: revealed ? 'Hide duplicates' : 'Reveal duplicates',
+          icon: revealed ? 'eye-off' : 'eye',
+          run: () => toggleRevealedCopies(target.id),
+        })
+      }
       break
     case 'stop':
       actions.push(tripsAction(() => emit('openTrips', { kind: 'stop', stopId: target.id })), transfersAction({ kind: 'stop', stopId: target.id }))
@@ -566,6 +599,44 @@ const routesReportData = computed((): TableReport => {
     columns: routeColumns.value
   }
 })
+
+// Each route's hidden copies, as rows of this table carrying what the
+// collapse matched, under the first of the routes they were hidden behind that
+// the table shows.
+const routeCopyRowsByRoute = computed(() => {
+  const result = props.scenarioFilterResult
+  const byRoute = new Map<number, Record<string, any>[]>()
+  if (!result?.collapsedRoutes.length) {
+    return byRoute
+  }
+  const shown = new Set(routesReportData.value.data.map(row => row.id))
+  for (const summary of result.collapsedRoutes) {
+    const copy = result.collapsedRouteFeatures.get(summary.route.id)
+    const keptId = summary.kept.map(k => k.id).find(id => shown.has(id))
+    if (!copy || keptId == null) {
+      continue
+    }
+    const rows = byRoute.get(keptId) ?? []
+    rows.push({ ...routeToRouteCsv(copy, result.routeBufferGeographies?.get(copy.id)), hidden_copy: summary })
+    byRoute.set(keptId, rows)
+  }
+  return byRoute
+})
+// The routes whose hidden copies are revealed under them, from their menus.
+const revealedCopies = ref(new Set<number>())
+function toggleRevealedCopies (routeId: number) {
+  const next = new Set(revealedCopies.value)
+  if (!next.delete(routeId)) {
+    next.add(routeId)
+  }
+  revealedCopies.value = next
+}
+function routeCopyRows (row: Record<string, any>): Record<string, any>[] | undefined {
+  return revealedCopies.value.has(row.id) ? routeCopyRowsByRoute.value.get(row.id) : undefined
+}
+function routeCopyCount (row: Record<string, any>): number {
+  return row.hidden_copy ? 0 : (routeCopyRowsByRoute.value.get(row.id)?.length ?? 0)
+}
 
 const stopsReportData = computed((): TableReport => {
   const stopBufferGeographies = props.scenarioFilterResult?.stopBufferGeographies

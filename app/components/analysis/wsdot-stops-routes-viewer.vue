@@ -9,7 +9,7 @@
       class="mt-4"
     >
       <p class="is-size-7 mb-2">
-        Copies of routes kept from another feed are left out of the stops, routes and agencies, as in the browse reports.
+        Duplicates of routes kept from another feed are left out of the stops, routes and agencies, as in the browse reports.
       </p>
       <cal-duplicate-routes-list :routes="report.collapsedRoutes" />
     </cat-msg>

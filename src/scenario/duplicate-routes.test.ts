@@ -8,6 +8,7 @@ import type { RouteGql } from '../tl/route'
 import type { StopGql } from '../tl/stop'
 import type { RouteTripRelationship } from './route-match'
 import type { SimilarRoute } from './phases/similar-routes'
+import type { FlexAreaFeature } from '../tl/flex'
 
 // Mon 2024-01-15 to Fri 2024-01-19.
 const config: ScenarioConfig = {
@@ -125,6 +126,10 @@ describe('duplicate route collapse', () => {
       matchedTrips: 10,
       trips: 10,
     })
+    // The copy as a route, with the metrics worked out before it was hidden,
+    // for the Routes report's rows under the kept route.
+    expect([...result.collapsedRouteFeatures.keys()]).toEqual([1])
+    expect(result.collapsedRouteFeatures.get(1)).toMatchObject({ id: 1, agency_name: 'Agency 1', average_trips_per_day: 2 })
     expect(result.duplicateDetectionAvailable).toBe(true)
   })
 
@@ -304,11 +309,45 @@ describe('duplicate route collapse', () => {
     expect(applyScenarioResultFilter(data, config, { collapseDuplicateRoutes: false }).stopClusters).toHaveLength(1)
   })
 
+  it('leaves flex areas alone, including one a hidden copy serves', () => {
+    // Route 2 is hidden behind route 1; a flex area in route 2's feed lists it.
+    const [a, b] = sameTripsPair()
+    const area: FlexAreaFeature = {
+      type: 'Feature',
+      id: 'f-b:zone',
+      geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] },
+      properties: {
+        internal_id: 7,
+        location_id: 'zone',
+        agencies: [{ agency_id: 'agency-2', agency_name: 'Agency 2' }],
+        agency_ids: ['agency-2'],
+        routes: [{ id: b.id, route_id: b.route_id, route_type: 3 }],
+        route_ids: [b.route_id],
+        route_types: [3],
+        pickup_available: true,
+        pickup_types: [2],
+        pickup_booking_rule_ids: [],
+        pickup_booking_rules: [],
+        drop_off_available: true,
+        drop_off_types: [2],
+        drop_off_booking_rule_ids: [],
+        drop_off_booking_rules: [],
+      },
+    }
+    const data = { ...makeData([a, b], []), flexAreas: [area] }
+    const on = applyScenarioResultFilter(data, config, {})
+    const off = applyScenarioResultFilter(data, config, { collapseDuplicateRoutes: false })
+    expect(on.collapsedRoutes.map(c => c.route.id)).toEqual([2])
+    expect(on.flexAreas).toEqual(off.flexAreas)
+    expect(on.flexAreas.map(f => [f.id, f.properties.marked])).toEqual([['f-b:zone', true]])
+  })
+
   it('shows every copy when turned off, and reports when there was nothing to detect from', () => {
     const [a, b] = sameTripsPair()
     const off = applyScenarioResultFilter(makeData([a, b], []), config, { collapseDuplicateRoutes: false })
     expect(off.routes).toHaveLength(2)
     expect(off.collapsedRoutes).toEqual([])
+    expect(off.collapsedRouteFeatures.size).toBe(0)
     // Without the similar-routes phase there are no comparisons at all.
     const bare = applyScenarioResultFilter(makeData([makeRoute(1, 'f-a', 1), makeRoute(2, 'f-b', 2)], []), config, {})
     expect(bare.routes).toHaveLength(2)

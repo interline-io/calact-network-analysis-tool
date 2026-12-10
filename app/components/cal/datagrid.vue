@@ -240,6 +240,37 @@
                 </slot>
               </td>
             </tr>
+            <!-- A row's sub-rows, which take no part in sorting, filtering,
+                 paging, the count or the download, and have no menus. -->
+            <tr
+              v-for="(sub, subIdx) in subRowsOf(row)"
+              :key="`sub-${subIdx}`"
+              class="cal-datagrid-sub-row"
+              :class="rowClass?.(sub)"
+            >
+              <td v-for="column in tableReport.columns" :key="column.key" :class="[column.class, columnClass(column)]">
+                <span v-if="isMenuColumn(column)" class="cal-datagrid-row-menu-cell">
+                  <span class="cal-datagrid-row-menu-spacer" />
+                  <slot
+                    :name="`column-${column.key}`"
+                    :row="sub"
+                    :column="column"
+                    :value="sub[column.key]"
+                  >
+                    {{ renderCell(column, sub[column.key]) }}
+                  </slot>
+                </span>
+                <slot
+                  v-else
+                  :name="`column-${column.key}`"
+                  :row="sub"
+                  :column="column"
+                  :value="sub[column.key]"
+                >
+                  {{ renderCell(column, sub[column.key]) }}
+                </slot>
+              </td>
+            </tr>
             <!-- The note under a heading that has no other rows. -->
             <tr v-if="showsEmptyGroupNote(row)" class="cal-datagrid-group-row cal-datagrid-group-note">
               <td :colspan="tableReport.columns.length">
@@ -389,6 +420,10 @@ const props = withDefaults(defineProps<{
   rowLabel?: (row: any) => string | undefined
   // A row's identity, for highlightRowKey.
   rowKey?: (row: any) => string | undefined
+  // Rows shown under a row, as detail on it, such as rows a row action
+  // reveals. They take no part in sorting, filtering, paging, the count or
+  // the download, and have no menus. Not for grouped grids.
+  subRows?: (row: any) => Record<string, any>[] | undefined
   // The row to highlight, by rowKey.
   highlightRowKey?: string
   // Change to bring the highlighted row into view: its page, scrolled to, the
@@ -849,6 +884,11 @@ onMounted(() => {
 const hasRowMenus = computed(() => !!props.rowActions && !props.groupKey)
 
 // The column whose cells lead with a row's menu button.
+// A row's sub-rows, if any.
+function subRowsOf (row: Record<string, any>): Record<string, any>[] {
+  return (!props.groupKey && props.subRows?.(row)) || []
+}
+
 function isMenuColumn (column: TableColumn): boolean {
   return hasRowMenus.value && column === tableReport.value?.columns[0]
 }
@@ -1443,6 +1483,12 @@ watch(() => props.revealKey, async (key) => {
 .cal-datagrid-shim-menu {
   display: flex;
   gap: 0.35rem;
+}
+
+// Sub-rows, set back from the rows they are under.
+.cal-report-table tr.cal-datagrid-sub-row td {
+  background: var(--bulma-scheme-main-bis);
+  color: var(--bulma-text-weak);
 }
 
 .cal-report-table tr.cal-datagrid-row-actionable {

@@ -647,6 +647,9 @@ export interface ScenarioFilterResult {
   // Route copies hidden as duplicates of a route kept from another feed.
   // Empty when the collapse is off or found nothing.
   collapsedRoutes: CollapsedRouteSummary[]
+  // The same copies as routes, by id, with the metrics worked out before the
+  // collapse hid them, for the Routes report's rows under each kept route.
+  collapsedRouteFeatures: Map<number, Route>
   // Whether the similar-routes phase has reported, so the collapse could look
   // for copies; false until then.
   duplicateDetectionAvailable: boolean
@@ -891,6 +894,7 @@ export function applyScenarioResultFilter (
     aggregationBufferGeographies: data.aggregationBufferGeographies,
     stopClusters,
     collapsedRoutes: collapse?.summaries ?? [],
+    collapsedRouteFeatures: new Map(collapse ? allRouteFeatures.filter(r => collapse.collapsed.has(r.id)).map(r => [r.id, r]) : []),
     duplicateDetectionAvailable: duplicateDetectionAvailable(data.similarRoutes),
     loaded: { stops: data.stops, routes: data.routes },
   }
