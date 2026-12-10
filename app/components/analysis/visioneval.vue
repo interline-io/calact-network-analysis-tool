@@ -112,7 +112,8 @@ import type {
   VisionEvalReport,
   VisionEvalProgress,
 } from '~~/src/analysis/visioneval'
-import { useOpenStream, type FetchMode } from '~/composables/useOpenStream'
+import { useOpenStream } from '~/composables/useOpenStream'
+import type { FetchMode } from '~/composables/scenarioInputs'
 
 const props = defineProps<{
   fetchMode: FetchMode

@@ -15,6 +15,21 @@ import {
 import type { QuerySource } from './pendingQuery'
 import { scenarioInputsToPin } from './scenarioInputsToPin'
 
+// Where a run's GraphQL requests come from: the BFF, or the browser. In
+// 'hybrid' mode every GraphQL request the browser sends, Apollo's included,
+// goes to the hybrid backend.
+export type FetchMode = 'bff' | 'direct' | 'hybrid'
+
+// Reads the fetchMode query parameter: 'bff' when it's absent or unknown.
+export function parseFetchMode (v: string | undefined): FetchMode {
+  return v === 'direct' || v === 'hybrid' ? v : 'bff'
+}
+
+// The API proxy backend that answers a fetch mode's GraphQL requests.
+export function fetchModeBackend (mode: FetchMode): 'default' | 'hybrid' {
+  return mode === 'hybrid' ? 'hybrid' : 'default'
+}
+
 export interface ScenarioInputs {
   bbox: WritableComputedRef<Bbox>
   cannedBbox: WritableComputedRef<string>
@@ -39,6 +54,8 @@ export interface ScenarioInputs {
   // Stop clustering — distance in meters; 0 disables the feature (drives
   // the stop-clusters fetch phase). The enable checkbox derives from this.
   clusterDistance: WritableComputedRef<number>
+  // Debug only; useOpenStream reads it.
+  fetchMode: WritableComputedRef<FetchMode>
   // Atomic commit of the "Dates & feed versions" modal's staged state —
   // setQuery is only race-safe within a single call, so the three params
   // must land in one navigation.
@@ -172,6 +189,11 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     }
   })
 
+  const fetchMode = computed<FetchMode>({
+    get: () => parseFetchMode(query.value.fetchMode?.toString()),
+    set: (v) => { setQuery({ fetchMode: v === 'bff' ? undefined : v }) }
+  })
+
   function applyDatesAndFvids (v: { startDate: Date, endDate: Date, fvids: string }) {
     setQuery({
       startDate: asDateString(v.startDate),
@@ -210,6 +232,7 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
+    fetchMode,
     applyDatesAndFvids,
     pinScenarioInputs,
   }

@@ -338,6 +338,9 @@
             <option value="direct">
               From the browser (direct)
             </option>
+            <option value="hybrid">
+              From the browser (hybrid)
+            </option>
           </cat-select>
         </cat-field>
       </cat-msg>
@@ -411,7 +414,6 @@ import { type CensusDataset, type CensusGeography, geographySearchQuery, parseFv
 import CalFeedVersionPickerModal from '~/components/cal/feed-version-picker-modal.vue'
 import CalFeedVersionOverrideSummary from '~/components/cal/feed-version-override-summary.vue'
 import CalEndDateField from '~/components/cal/end-date-field.vue'
-import { useFetchMode } from '~/composables/useFetchMode'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import type { SavedGeographyAccess } from '~/composables/useSavedGeographies'
 import type { QueryGeographyMessage, SavedSelectionKind } from '~/composables/useQueryGeography'
@@ -471,6 +473,7 @@ const {
   includeFlexAreas,
   includeCensus,
   fvids,
+  fetchMode,
   applyDatesAndFvids,
 } = props.scenarioParams.inputs
 const { upload, clear: clearUpload } = useUploadedGeography()
@@ -489,7 +492,6 @@ const fvOverrideCount = computed(() => {
 })
 const { aggregateLayer } = props.scenarioParams.display
 const debugMenu = useDebugMenu()
-const fetchMode = useFetchMode()
 const geomSearch = ref('')
 // Single-day mode is an explicit opt-in: derived from the committed dates on
 // load (a shared single-day link shows single-day mode), defaulting to the

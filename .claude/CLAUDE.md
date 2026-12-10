@@ -10,6 +10,7 @@ CALACT Network Analysis Tool — a Nuxt 4 (Vue 3) SPA for browsing, analyzing, a
 
 ```bash
 pnpm dev          # Dev server at localhost:3000
+pnpm dev:op       # Dev server with a 1Password Environment's variables (op run)
 pnpm build        # Production build
 pnpm start        # Launch production server
 pnpm lint         # ESLint (flat config)
@@ -128,9 +129,14 @@ calact works with GTFS agencies (`agency` on routes, `agencies` on feed versions
 
 ## Environment Variables
 
-Interline doesn't use `.env` files: Nuxt loads one on its own, so a stray file silently changes which server the app uses. Set the environment from sources you load on purpose: `source docker/docker-env.sh` for the local docker stack, and 1Password environments for API keys. Key variables:
+Interline doesn't use `.env` files: Nuxt loads one on its own, so a stray file silently changes which server the app uses. Set the environment from sources you load on purpose: `source docker/docker-env.sh` for the local docker stack, and 1Password Environments for API keys.
+
+Load a 1Password Environment with `op run`, not as a local `.env` file. `pnpm dev:op` runs the dev server under `op run --environment "$CALACT_OP_ENVIRONMENT"`, with the Environment's ID in that variable. A local `.env` file from 1Password is a named pipe that looks changed every time it is read, and the Nuxt CLI restarts the dev server whenever `.env` changes, so the server restarts in a loop; turn the local `.env` file off in the Environment. Variables from the Environment take precedence over the shell's, including those `docker/docker-env.sh` sets.
+
+Key variables:
 - `TRANSITLAND_API_BASE` — GraphQL API endpoint (used by CLI)
 - `NUXT_TLV2PROXY_BACKENDS_DEFAULT_BASE` / `NUXT_TLV2PROXY_BACKENDS_DEFAULT_APIKEY` — Transitland API base URL and apikey, for the proxy and the server API
+- `NUXT_TLV2PROXY_BACKENDS_HYBRID_BASE` / `NUXT_TLV2PROXY_BACKENDS_HYBRID_APIKEY` — base URL and apikey for the hybrid backend, a separate implementation of the Transitland API. In the debug menu's hybrid mode, the browser sends every GraphQL request to this backend, Apollo's as well as a run's. `docker/docker-env.sh` sets the base, and the apikey comes from 1Password.
 - `NUXT_PUBLIC_TLV2_PROTOMAPS_APIKEY` — Map tiles API key
 - `NUXT_PUBLIC_TLV2_LOGIN_GATE` / `NUXT_PUBLIC_TLV2_REQUIRE_LOGIN` — Set to `true` to test production auth behavior
 

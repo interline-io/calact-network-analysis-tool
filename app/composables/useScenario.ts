@@ -6,7 +6,7 @@ import { computed, shallowRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { until } from '@vueuse/core'
 import { useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
-import type { FetchMode } from './useOpenStream'
+import type { FetchMode } from './scenarioInputs'
 import type { UploadedGeography } from './useUploadedGeography'
 import { useQueryGeography } from './useQueryGeography'
 import { useCensusGeographyLayers } from './useCensusGeographyLayers'
@@ -511,6 +511,7 @@ export function useScenario (deps: UseScenarioDeps) {
     choroplethFeatures,
     filterTags,
     // Run state, under useScenarioRun's names
+    loadingData: run.loadingData,
     loadingProgress: run.loadingProgress,
     showLoadingModal: run.showLoadingModal,
     error: run.error,
