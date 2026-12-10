@@ -5,7 +5,7 @@
 import { computed, shallowRef, type MaybeRefOrGetter } from 'vue'
 import { useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
-import type { FetchMode } from './useOpenStream'
+import type { FetchMode } from './scenarioInputs'
 import { useQueryGeography } from './useQueryGeography'
 import { useCensusGeographyLayers } from './useCensusGeographyLayers'
 import { useFlexDisplayFeatures } from './useFlexDisplayFeatures'

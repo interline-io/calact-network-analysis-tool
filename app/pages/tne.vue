@@ -406,6 +406,7 @@ import { useUrlQuery } from '~/composables/useUrlQuery'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
 import { createScenarioParams } from '~/composables/scenarioParams'
+import { fetchModeBackend } from '~/composables/scenarioInputs'
 import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
@@ -482,7 +483,8 @@ const {
   flexServicesEnabled,
 } = scenarioParams.filters
 
-// Whether runs fetch through the BFF or straight from the browser.
+// Whether runs fetch through the BFF or straight from the browser, and which
+// backend answers the browser's GraphQL requests.
 const fetchMode = scenarioParams.inputs.fetchMode
 
 // The scenario the parameters describe: its query area, its run, and what the
@@ -561,6 +563,10 @@ function clearScenario () {
   clearTripPanelDetails()
   clearAllResults()
 }
+
+// Loaded results, and trip details kept across runs, come from one backend, so
+// a switch to or from the hybrid backend clears them.
+watch(() => fetchModeBackend(fetchMode.value), () => { clearScenario() })
 
 // Resets the query and the Transfer Analyst for a new query. Kept apart from
 // clearScenario, which the leave guard also calls: a URL write there would

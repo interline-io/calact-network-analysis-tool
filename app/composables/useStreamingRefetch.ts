@@ -4,7 +4,8 @@
 // wiring. Each feature supplies its inputs/endpoint/body.
 
 import { markRaw, toValue, watch, onScopeDispose, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef, type WatchSource } from 'vue'
-import { useOpenStream, type FetchMode } from './useOpenStream'
+import { useOpenStream } from './useOpenStream'
+import type { FetchMode } from './scenarioInputs'
 import {
   ScenarioStreamReceiver,
   type ScenarioConfig,

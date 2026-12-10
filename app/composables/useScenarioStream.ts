@@ -6,7 +6,8 @@
 
 import { computed, ref, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useToastNotification } from './useToastNotification'
-import { useOpenStream, type FetchMode } from './useOpenStream'
+import { useOpenStream } from './useOpenStream'
+import type { FetchMode } from './scenarioInputs'
 import {
   ScenarioStreamReceiver,
   trackPhaseProgress,

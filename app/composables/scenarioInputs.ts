@@ -16,8 +16,19 @@ import type { QuerySource } from './pendingQuery'
 import { scenarioInputsToPin } from './scenarioInputsToPin'
 
 // Where a run's GraphQL requests come from: the BFF, or the browser. In
-// 'hybrid' mode the browser sends them to the hybrid backend.
+// 'hybrid' mode every GraphQL request the browser sends, Apollo's included,
+// goes to the hybrid backend.
 export type FetchMode = 'bff' | 'direct' | 'hybrid'
+
+// Reads the fetchMode query parameter: 'bff' when it's absent or unknown.
+export function parseFetchMode (v: string | undefined): FetchMode {
+  return v === 'direct' || v === 'hybrid' ? v : 'bff'
+}
+
+// The API proxy backend that answers a fetch mode's GraphQL requests.
+export function fetchModeBackend (mode: FetchMode): 'default' | 'hybrid' {
+  return mode === 'hybrid' ? 'hybrid' : 'default'
+}
 
 export interface ScenarioInputs {
   bbox: WritableComputedRef<Bbox>
@@ -179,10 +190,7 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
   })
 
   const fetchMode = computed<FetchMode>({
-    get: () => {
-      const v = query.value.fetchMode?.toString()
-      return v === 'direct' || v === 'hybrid' ? v : 'bff'
-    },
+    get: () => parseFetchMode(query.value.fetchMode?.toString()),
     set: (v) => { setQuery({ fetchMode: v === 'bff' ? undefined : v }) }
   })
 

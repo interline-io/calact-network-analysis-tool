@@ -10,6 +10,7 @@
     "build": "nuxt build",
     "calact": "tsx src/cli/calact.ts",
     "dev": "nuxt dev",
+    "dev:op": "op run --environment \"${CALACT_OP_ENVIRONMENT:?Set CALACT_OP_ENVIRONMENT to the ID of a 1Password Environment}\" -- nuxt dev",
     "generate": "nuxt generate",
     "lint": "eslint .",
     "typecheck": "nuxt typecheck && vue-tsc --noEmit -p tsconfig.test.json",

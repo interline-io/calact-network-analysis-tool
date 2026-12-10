@@ -6,7 +6,7 @@
 
 import { shallowRef, ref, watch, markRaw, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 import { useScenarioStream, type UseScenarioStreamReturn } from './useScenarioStream'
-import type { FetchMode } from './useOpenStream'
+import type { FetchMode } from './scenarioInputs'
 import { hasSearchArea } from '~~/src/core'
 import {
   ScenarioDataReceiver,
