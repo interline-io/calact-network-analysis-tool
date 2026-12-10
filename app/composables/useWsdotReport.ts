@@ -3,7 +3,7 @@
 // lifecycle. Each component keeps its viewer, its own config fields, and
 // whatever it derives from the finished report.
 
-import { ref, shallowRef, toValue, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
+import { ref, shallowRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 import { useScenarioStream, type UseScenarioStreamReturn } from './useScenarioStream'
 import type { FetchMode } from './useOpenStream'
 import { useToastNotification } from './useToastNotification'
@@ -29,9 +29,6 @@ export interface UseWsdotReportDeps {
   // Runs once the report is rebuilt on completion, for reports derived on top.
   onComplete?: (data: ScenarioData, report: WSDOTReport) => void
   fetchMode: MaybeRefOrGetter<FetchMode>
-  // The browse filter's setting, so a report hides route copies when the
-  // browse does and shows them when it is turned off there.
-  collapseDuplicateRoutes: MaybeRefOrGetter<boolean>
 }
 
 // The stream state plus the report refs and its run entry point.
@@ -63,9 +60,6 @@ export function useWsdotReport (deps: UseWsdotReportDeps): UseWsdotReportReturn 
   })
 
   const fetchReport = async (): Promise<boolean> => {
-    // Recorded on the report's config, so its viewer says what this run did
-    // whatever the browse filter says later.
-    wsdotReportConfig.value.collapseDuplicateRoutes = toValue(deps.collapseDuplicateRoutes)
     const config = wsdotReportConfig.value
     if (!hasSearchArea(config)) {
       useToastNotification().showToast('Please provide a bounding box or geography IDs.')
@@ -98,7 +92,7 @@ export function useWsdotReport (deps: UseWsdotReportDeps): UseWsdotReportReturn 
     })
     reportReceiver = receiver
 
-    await stream.run(receiver, 'wsdot', { config })
+    await stream.run(receiver, 'wsdot', { config: wsdotReportConfig.value })
     return true
   }
 

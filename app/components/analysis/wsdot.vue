@@ -158,8 +158,6 @@ import type { FetchMode } from '~/composables/useOpenStream'
 
 const props = defineProps<{
   fetchMode: FetchMode
-  // The browse filter's duplicate route collapse, which the report follows.
-  collapseDuplicateRoutes: boolean
 }>()
 const scenarioConfig = defineModel<ScenarioConfig>('scenarioConfig', { required: true })
 const scenarioData = shallowRef<ScenarioData>()
@@ -188,7 +186,6 @@ const {
   scenarioConfig,
   scenarioData,
   fetchMode: () => props.fetchMode,
-  collapseDuplicateRoutes: () => props.collapseDuplicateRoutes,
   successToast: 'WSDOT analysis completed successfully!',
   onStart: () => emit('run'),
   configExtras: {

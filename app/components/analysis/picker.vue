@@ -7,7 +7,6 @@
       :scenario-config="scenarioConfig"
       :scenario-data="scenarioData"
       :fetch-mode="fetchMode"
-      :collapse-duplicate-routes="collapseDuplicateRoutes"
       @cancel="handleCancel"
       @run="emit('run')"
     />
@@ -67,8 +66,6 @@ import type { FetchMode } from '~/composables/useOpenStream'
 
 defineProps<{
   fetchMode: FetchMode
-  // The browse filter's duplicate route collapse, which the WSDOT reports follow.
-  collapseDuplicateRoutes: boolean
 }>()
 const scenarioConfig = defineModel<ScenarioConfig>('scenarioConfig')
 const scenarioData = defineModel<ScenarioData>('scenarioData')

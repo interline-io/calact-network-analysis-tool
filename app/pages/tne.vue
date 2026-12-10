@@ -145,7 +145,6 @@
             :scenario-data="scenarioData"
             :scenario-config="scenarioConfig"
             :fetch-mode="fetchMode"
-            :collapse-duplicate-routes="collapseDuplicateRoutes"
             @cancel="setTab({ tab: 'query', sub: '' })"
             @run="pinScenarioInputs"
           />
@@ -456,7 +455,6 @@ const {
   selectedWeekdays,
   selectedWeekdayMode,
   flexServicesEnabled,
-  collapseDuplicateRoutes,
 } = scenarioParams.filters
 
 // Whether runs fetch through the BFF or straight from the browser.

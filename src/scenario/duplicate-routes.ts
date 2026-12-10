@@ -36,8 +36,8 @@
  *
  * Applied in the result filter after routes are marked and before stops,
  * departures and clusters are derived, so every browse report, count, map layer
- * and export sees one copy; and in the WSDOT reports, which take the copies out
- * of their own folded records (src/analysis/wsdot/duplicates.ts).
+ * and export sees one copy. The WSDOT reports, which fold departures without
+ * their routes, do not collapse.
  */
 
 import { StopDepartureCache, type StopTimeCacheItem } from '~~/src/tl/departure-cache'

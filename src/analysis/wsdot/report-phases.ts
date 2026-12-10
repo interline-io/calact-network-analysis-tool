@@ -17,7 +17,6 @@ import {
 } from '~~/src/core'
 import {
   phaseDone,
-  type CollapsedRouteSummary,
   type ScenarioConfig,
   type ScenarioPhaseName,
   type ScenarioProgress,
@@ -46,25 +45,14 @@ export interface WSDOTReportConfig extends ScenarioConfig {
   geoDatasetName: string
   geoDatasetLayer: string
   routeHourCompatMode: boolean
-  // Hide copies of routes kept from another feed, as the browse does
-  // (src/analysis/wsdot/duplicates.ts). On unless false.
-  collapseDuplicateRoutes?: boolean
 }
 
 // The declared phase plan for both WSDOT reports: the fetch phases they read,
 // then the report's own phases. What runs is exactly what is declared —
 // browse-style derivation from config flags never applies.
 export const WSDOT_PHASE_PLAN: ScenarioPhaseName[] = [
-  'feed-versions', 'stops', 'stop-census', 'routes', 'similar-routes', 'departures', 'wsdot-levels', 'wsdot-geographies',
+  'feed-versions', 'stops', 'stop-census', 'routes', 'departures', 'wsdot-levels', 'wsdot-geographies',
 ]
-
-// The plan for one report run: without the route comparison when the run
-// shows duplicate routes, since nothing would read it.
-export function wsdotPhasePlan (config: Pick<WSDOTReportConfig, 'collapseDuplicateRoutes'>): ScenarioPhaseName[] {
-  return config.collapseDuplicateRoutes === false
-    ? WSDOT_PHASE_PLAN.filter(phase => phase !== 'similar-routes')
-    : WSDOT_PHASE_PLAN
-}
 
 // The calendar dates the report reads: the weekday, the weekend day, and the
 // day after the weekday (whose early hours are the post-midnight half of the
@@ -108,8 +96,6 @@ export interface WSDOTReport {
   // map overlay asks: the outlines weigh more than everything else in a level
   // rollup put together, and the overlay is off by default.
   levelGeometry: Record<string, Geometry[]>
-  // Copies of routes kept from another feed, left out of the report.
-  collapsedRoutes: CollapsedRouteSummary[]
 }
 
 // One stop-table row, with per-level qualification flags.
@@ -157,8 +143,6 @@ export interface WSDOTReportPartialData {
   wsdotBboxIntersection?: GeographyDataFeature[]
   // Buffer-clipped outlines, chunked; each entry carries one level.
   wsdotLevelGeometry?: { level: string, geometry: Geometry[] }[]
-  // The copies of routes the report left out, in one event.
-  wsdotCollapsedRoutes?: CollapsedRouteSummary[]
 }
 
 // ScenarioProgress with the report's payloads layered onto partialData.

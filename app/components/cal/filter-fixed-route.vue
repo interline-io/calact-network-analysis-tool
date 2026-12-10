@@ -230,15 +230,15 @@
     </cat-field>
 
     <p class="menu-label">
-      <cat-tooltip text="The same route can be published in more than one feed. A route is hidden as a duplicate when a route sharing its route Onestop ID, kept from another feed, runs the same trips or more; it then leaves every report, count, map layer and export, and the WSDOT reports run afterwards. Duplicates that run different trips stay. Only fixed routes are compared; flex service areas are not affected. In Reports, a route's menu reveals its hidden duplicates in the Routes table.">
-        Duplicate routes
+      <cat-tooltip text="Multiple feeds may provider duplicate records for agencies, stops, or routes. Use matching logic to identify and hide duplicate records. Note this automatic deduplication process may be incomplete or produce errors.">
+        Duplicates
         <cat-icon icon="information" />
       </cat-tooltip>
     </p>
     <cat-field>
       <cat-checkbox
         v-model="collapseDuplicateRoutes"
-        label="Hide duplicates of routes kept from another feed"
+        label="Hide duplicate routes"
       />
     </cat-field>
 

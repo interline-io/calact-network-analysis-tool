@@ -308,11 +308,6 @@ export interface ScenarioFetcherOpts extends PhaseOpts {
   // Phases to execute, in pipeline order. Defaults to the browse-derived
   // plan for the config; a report run declares its own.
   plan?: ScenarioPhaseName[]
-  // Routes whose departures to leave out, decided once the routes have loaded
-  // and been compared: the WSDOT reports leave out copies of routes kept from
-  // another feed. When set, departures wait for the routes and similar-routes
-  // phases instead of running alongside them.
-  excludeDepartureRoutes?: (stops: StopsPhaseResult) => ReadonlySet<number>
 }
 
 // Composes the scenario pipeline out of the standalone phases in ./phases:
@@ -323,8 +318,7 @@ export interface ScenarioFetcherOpts extends PhaseOpts {
 //                           │                                  └─ census-values
 //                           └─ fares (fixed routes, then the flex routes)
 //
-// similar-routes follows routes. With excludeDepartureRoutes, departures
-// follow both instead.
+// similar-routes follows routes.
 //
 // Follows the same contract as a phase — emit plus non-fatal onError — and
 // runs inside a stream envelope that owns the run's framing.
@@ -336,7 +330,6 @@ export class ScenarioFetcher {
 
   // The phases this run executes, in pipeline order.
   private plan: ScenarioPhaseName[]
-  private excludeDepartureRoutes?: ScenarioFetcherOpts['excludeDepartureRoutes']
 
   constructor (
     config: ScenarioConfig,
@@ -349,7 +342,6 @@ export class ScenarioFetcher {
     this.emit = emit
     this.onError = opts.onError ?? (() => {})
     this.plan = opts.plan ?? scenarioPhasePlan(config)
-    this.excludeDepartureRoutes = opts.excludeDepartureRoutes
   }
 
   async fetch () {
@@ -439,6 +431,16 @@ export class ScenarioFetcher {
 
     // Awaited as one group rather than in sequence, for the same reason as
     // the fetch() branches.
+    const departuresPromise = enabled.has('departures')
+      ? runDeparturesPhase({
+          stopIds,
+          startDate: this.config.startDate,
+          endDate: this.config.endDate,
+          dates: this.config.departureDates,
+          routeIds,
+          routeStopIds,
+        }, this.client, this.emit, { onError })
+      : Promise.resolve()
     const stopCensusPromise = enabled.has('stop-census')
       ? this.fetchStopCensus(stopIds, onError)
       : Promise.resolve()
@@ -455,27 +457,6 @@ export class ScenarioFetcher {
           startDate: this.config.startDate,
           endDate: this.config.endDate,
           dates: this.config.departureDates,
-        }, this.client, this.emit, { onError }))
-      : Promise.resolve()
-    // With routes to leave out, departures start once the routes are in and
-    // compared.
-    const exclude = this.excludeDepartureRoutes
-    const departureRoutes = exclude
-      ? Promise.all([routesPromise, similarRoutesPromise]).then(() => {
-          const excluded = exclude(stops)
-          return {
-            routeIds: routeIds.filter(id => !excluded.has(id)),
-            routeStopIds: Object.fromEntries(Object.entries(routeStopIds).filter(([id]) => !excluded.has(Number(id)))),
-          }
-        })
-      : Promise.resolve({ routeIds, routeStopIds })
-    const departuresPromise = enabled.has('departures')
-      ? departureRoutes.then(routes => runDeparturesPhase({
-          stopIds,
-          startDate: this.config.startDate,
-          endDate: this.config.endDate,
-          dates: this.config.departureDates,
-          ...routes,
         }, this.client, this.emit, { onError }))
       : Promise.resolve()
     const [, , { agencyIds }] = await Promise.all([departuresPromise, stopCensusPromise, routesPromise, similarRoutesPromise])
