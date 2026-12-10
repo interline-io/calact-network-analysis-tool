@@ -109,6 +109,26 @@
         </cat-checkbox>
       </li>
     </ul>
+    <p class="menu-label">
+      <cat-tooltip text="The same route can be published in more than one feed. A copy is hidden when another feed's copy, sharing its route Onestop ID, runs the same trips or more; it then leaves every report, count, map layer and export, and the WSDOT reports run afterwards. Copies that run different trips stay.">
+        Duplicate routes
+        <cat-icon icon="information" />
+      </cat-tooltip>
+    </p>
+    <cat-field>
+      <cat-checkbox
+        v-model="collapseDuplicateRoutes"
+        label="Hide copies of routes kept from another feed"
+      />
+    </cat-field>
+    <cal-duplicate-routes-list
+      v-if="collapseDuplicateRoutes && collapsedRoutes.length > 0"
+      :routes="collapsedRoutes"
+      class="mb-4"
+    />
+    <p v-else-if="collapseDuplicateRoutes && detectionAvailable" class="is-size-7 mb-4">
+      None found
+    </p>
   </aside>
 </template>
 
@@ -119,10 +139,12 @@ import {
   CHOROPLETH_ELEMENT_OPTIONS,
   isElementDensityEligible,
 } from '~~/src/core'
+import type { ScenarioFilterResult } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const props = defineProps<{
   scenarioParams: ScenarioParams
+  scenarioFilterResult?: ScenarioFilterResult
   censusGeographyLayerOptions?: { label: string, value: string }[]
 }>()
 
@@ -137,6 +159,12 @@ const {
   showBbox,
 } = props.scenarioParams.display
 const { stopBufferRadius } = props.scenarioParams.inputs
+const { collapseDuplicateRoutes } = props.scenarioParams.filters
+
+const collapsedRoutes = computed(() => props.scenarioFilterResult?.collapsedRoutes ?? [])
+
+// Whether the similar-routes phase has run, so that finding none means none.
+const detectionAvailable = computed(() => props.scenarioFilterResult?.duplicateDetectionAvailable ?? false)
 
 const shadeByDensityEligible = computed(() => isElementDensityEligible(choroplethElement.value))
 
