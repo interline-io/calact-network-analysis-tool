@@ -126,7 +126,7 @@ import type {
   ScenarioData,
   ScenarioConfig,
 } from '~~/src/scenario'
-import type { FetchMode } from '~/composables/useOpenStream'
+import type { FetchMode } from '~/composables/scenarioInputs'
 
 const props = defineProps<{
   fetchMode: FetchMode

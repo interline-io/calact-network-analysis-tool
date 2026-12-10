@@ -5,7 +5,7 @@
 
 import { ref, shallowRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 import { useScenarioStream, type UseScenarioStreamReturn } from './useScenarioStream'
-import type { FetchMode } from './useOpenStream'
+import type { FetchMode } from './scenarioInputs'
 import { useToastNotification } from './useToastNotification'
 import {
   WSDOTReportDataReceiver,
