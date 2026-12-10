@@ -55,7 +55,7 @@ export class PendingQuery {
     try {
       await this.navigate(this.merge(sent))
     } catch (error) {
-      console.error('[useUrlQuery] navigation failed:', error)
+      console.error('[url-query] navigation failed:', error)
     }
     // A write leaves `pending` once the URL holds it. One the URL doesn't
     // hold (the navigation was cancelled or failed) stays if a later flush

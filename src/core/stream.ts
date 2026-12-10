@@ -217,7 +217,7 @@ export function producerStream (
       try {
         await run(controller)
       } catch (e) {
-        console.error('Stream request failed:', e)
+        console.error('[stream] request failed:', e)
         controller.error(e)
       }
     },

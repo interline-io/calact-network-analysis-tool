@@ -180,6 +180,7 @@ export async function runDeparturesPhase (
     ? [...config.dates]
     : getSelectedDateRange(config).map(d => format(d, 'yyyy-MM-dd'))
   const batchSize = config.routeBatchSize ?? TRIP_ROUTE_BATCH_SIZE
+  let departureCount = 0
 
   const { queue, progressEvent, done } = phaseQueue<TripFetchTask>('departures', emit, task => fetchRouteTrips(task), opts)
 
@@ -253,6 +254,7 @@ export async function runDeparturesPhase (
         }
       }
     }
+    departureCount += stopDepartures.length
     // A route batch expands to far more departures than a stop batch, so tuples
     // go out in bounded slices. The tripIdStrings sidecar rides on the first.
     const tripIdStringPairs: [number, string][] = [...tripIdStrings.entries()]
@@ -280,9 +282,6 @@ export async function runDeparturesPhase (
     ? routeIds.filter(id => (routeStopIds[id] || []).length > 0)
     : routeIds
   const skipped = routeIds.length - fetchableRouteIds.length
-  if (skipped > 0) {
-    console.log(`Skipping ${skipped} routes with no stops in the scenario`)
-  }
   const batches = chunkArray(fetchableRouteIds, batchSize).map(ids => ({
     routeIds: ids,
     stopIds: routeStopIds
@@ -301,5 +300,7 @@ export async function runDeparturesPhase (
     }
   }
   await queue.run()
+  const skippedNote = skipped > 0 ? `, skipping ${skipped} with no stops in the scenario` : ''
+  console.log(`[departures] ${departureCount} departures on ${selectedDates.length} days from ${fetchableRouteIds.length} routes${skippedNote}`)
   done()
 }

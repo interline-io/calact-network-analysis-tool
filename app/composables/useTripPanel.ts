@@ -128,7 +128,7 @@ export function createTripDetailsStore (): TripDetailsStore {
         throw new Error(response.errors?.[0]?.message || 'No trip details returned')
       }
       if (response.errors?.length) {
-        console.warn(`[TripDetails] ${response.errors.length} partial errors`, response.errors[0])
+        console.warn(`[trip-details] ${response.errors.length} partial errors, the first:`, response.errors[0])
       }
       for (const d of parseTripDetails(response.data)) {
         details.value.set(d.id, d)

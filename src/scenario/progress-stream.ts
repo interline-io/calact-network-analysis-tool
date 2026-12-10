@@ -65,6 +65,6 @@ export async function runProgressStream<T> (
     failures.dispose()
     // The one place the stream is closed; a failed close must not replace a
     // failure being propagated.
-    await writer.close().catch(err => console.error('[ProgressStream] close failed:', err))
+    await writer.close().catch(err => console.error('[stream] close failed:', err))
   }
 }

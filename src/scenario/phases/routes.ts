@@ -30,6 +30,7 @@ export async function runRoutesPhase (
   opts: PhaseOpts = {},
 ): Promise<RoutesPhaseResult> {
   const agencyIds: Set<number> = new Set()
+  let routeCount = 0
 
   const { queue, progressEvent, done } = phaseQueue<number[]>('routes', emit, ids => fetchRouteBatch(ids), opts)
 
@@ -42,6 +43,7 @@ export async function runRoutesPhase (
       include_geometry: config.includeGeometry !== false,
     })
     const routeData = response.data?.routes || []
+    routeCount += routeData.length
 
     // Send progress updates in batches using the generic helper function
     for (const routeBatch of chunkArray(routeData, PROGRESS_LIMIT_ROUTES)) {
@@ -54,14 +56,13 @@ export async function runRoutesPhase (
         agencyIds.add(aid)
       }
     }
-
-    console.log(`Fetched ${routeData.length} routes`)
   }
 
   for (const chunk of chunkArray(config.routeIds, config.batchSize ?? ROUTE_FETCH_BATCH_SIZE)) {
     queue.enqueueOne(chunk)
   }
   await queue.run()
+  console.log(`[routes] ${routeCount} routes from ${agencyIds.size} agencies`)
   done()
 
   return { agencyIds: [...agencyIds] }

@@ -46,7 +46,7 @@ export async function iwaFetch<T> (event: H3Event, path: string, opts: IwaFetchO
         data: { error: data?.error },
       })
     }
-    console.warn(`[iwa] Couldn't reach ${url}:`, err)
+    console.warn(`[iwa] couldn't reach ${url}:`, err)
     throw createError({ statusCode: 502, statusMessage: `Couldn't reach Interline at ${base}` })
   }
 }

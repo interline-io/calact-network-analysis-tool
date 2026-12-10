@@ -14,6 +14,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return streamEnvelopeResponse(event, 'WSDOT run', (client, controller) =>
+  return streamEnvelopeResponse(event, 'wsdot', (client, controller) =>
     runAnalysis(controller, config, client))
 })
