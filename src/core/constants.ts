@@ -122,9 +122,10 @@ export const UPLOAD_COORDINATE_PRECISION = 5
 export const UPLOAD_SIMPLIFY_MIN_WEIGHT = 1e-7
 // Larger files aren't read at all.
 export const UPLOAD_MAX_FILE_BYTES = 50 * 1024 * 1024
-// The largest geography that can be saved: Interline stores saved geographies
-// as documents of at most 2 MB, less room for the rest of the document.
-export const SAVED_GEOGRAPHY_MAX_BYTES = 1.9 * 1024 * 1024
+// The largest content a saved geography or query can have: Interline stores
+// user assets as documents of at most 2 MB, less room for the rest of the
+// document.
+export const USER_ASSET_MAX_BYTES = 1.9 * 1024 * 1024
 
 export const routeColorModes = [
   'Mode',

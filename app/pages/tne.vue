@@ -66,10 +66,13 @@
             :census-geography-layer-options="censusGeographyLayerOptions"
             :aggregate-geo-count="aggregateGeoCount"
             :aggregate-layer-label="aggregateLayerLabel"
+            :can-save-query="!!savedGeographyAccess?.save"
+            :save-query-blocker="saveQueryBlocker"
             :active-tab="activeTab.sub"
             @reset-filters="resetFilters"
             @show-query="activeTab = { tab: 'query', sub: '' }"
             @load-comparison="showComparisonPicker = true"
+            @save-query="showSaveQueryModal = true"
           />
         </div>
 
@@ -150,7 +153,7 @@
           />
         </div>
 
-        <!-- The map and its legend; while comparing, the linked query's map
+        <!-- The map and its legend; while comparing, the other query's map
              beside the current one, moving in step -->
         <div class="cal-map-panes">
           <div class="cal-map-pane">
@@ -259,7 +262,7 @@
               </template>
             </cal-map>
             <div class="cal-map-pane-label">
-              Linked query
+              {{ comparisonName }}
             </div>
           </div>
         </div>
@@ -297,7 +300,7 @@
         </template>
         <template v-if="comparison.showLoadingModal">
           <p>
-            <strong>Linked query</strong>
+            <strong>{{ comparisonName }}</strong>
           </p>
           <cal-scenario-loading
             :progress="comparison.loadingProgress"
@@ -314,6 +317,14 @@
       <cal-compare-picker
         v-model:open="showComparisonPicker"
         @load="compareQuery"
+      />
+
+      <cal-user-asset-save-modal
+        v-model:open="showSaveQueryModal"
+        route="queries"
+        singular="query"
+        :request="saveQueryRequest"
+        @saved="onQuerySaved"
       />
 
       <!-- Every trip behind the trip panel, or behind a Reports row, at full
@@ -422,6 +433,14 @@ import {
   FILTER_COLLAPSED_WIDTH,
   FILTER_EXPANDED_WIDTH,
   STOP_CLUSTER_DEFAULT_DISTANCE,
+  fmtDate,
+  fmtDateRange,
+  queryAreaLabel,
+  savedQueryDocument,
+  type SaveAssetRequest,
+  type SavedQuery,
+  type SavedQueryDocument,
+  type SavedQueryMetadata,
 } from '~~/src/core'
 import { useRouter } from '#imports'
 import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
@@ -444,10 +463,13 @@ const {
 const {
   bbox,
   cannedBbox,
+  startDate,
+  endDate,
   geographyIds,
   geomSource,
   geomLayer,
   geoDatasetName,
+  savedGeographies,
   stopBufferRadius,
   clusterDistance,
   pinScenarioInputs,
@@ -1273,8 +1295,9 @@ watch(() => [scenarioData.value, scenarioData.value?.stops.length, scenarioData.
 // Comparison
 //////////////////////
 
-// Whether a linked query shows on the right-hand map
-const comparing = ref(false)
+// The query on the right-hand map, while comparing
+const comparisonName = ref<string>()
+const comparing = computed(() => comparisonName.value !== undefined)
 const showComparisonPicker = ref(false)
 
 // The view both maps share while comparing: the current map's last view
@@ -1282,17 +1305,17 @@ const showComparisonPicker = ref(false)
 const linkedCamera = shallowRef<MapCamera>()
 
 // Loads a query beside the URL's, and runs the comparison
-async function compareQuery (query: LocationQuery) {
+async function compareQuery (name: string, query: LocationQuery) {
   showComparisonPicker.value = false
   // The previous comparison goes, rather than stay on the map while this
   // one's area loads
   comparison.clear()
   comparisonStore.value = query
-  comparing.value = true
+  comparisonName.value = name
   activeTab.value = { tab: 'map', sub: '' }
-  const problem = await comparison.runQuery('Loaded the linked query to compare')
+  const problem = await comparison.runQuery(`Loaded "${name}" to compare`)
   if (problem) {
-    showToast(`Couldn't compare the linked query. ${problem}`, 'danger')
+    showToast(`Couldn't compare "${name}". ${problem}`, 'danger')
     exitComparison()
   }
 }
@@ -1301,7 +1324,7 @@ function exitComparison () {
   comparison.clear()
   comparisonQuery.discard()
   comparisonStore.value = {}
-  comparing.value = false
+  comparisonName.value = undefined
 }
 
 // Closable once a scenario reports a failure, which stays on screen
@@ -1318,6 +1341,67 @@ function closeLoadingModal () {
   if (comparison.failed) {
     comparison.showLoadingModal = false
   }
+}
+
+//////////////////////
+// Saved queries
+//////////////////////
+
+const showSaveQueryModal = ref(false)
+
+// Why Save query can't save the query, or empty if it can. A custom area must
+// be saved boundaries: the URL can't hold a file being uploaded.
+const saveQueryBlocker = computed((): string => {
+  if (geomSource.value !== 'custom') {
+    return ''
+  }
+  if (sessionUpload.value?.result) {
+    return 'save its uploaded boundary first'
+  }
+  return savedGeographies.value.length === 0 ? 'choose its area first' : ''
+})
+
+// What Save query saves: the page's URL query, listed with its area and dates.
+// Built only while the modal is open.
+const saveQueryRequest = computed((): SaveAssetRequest<SavedQueryMetadata, SavedQueryDocument> | null => {
+  if (!showSaveQueryModal.value) {
+    return null
+  }
+  const areaLabel = queryAreaLabel({
+    geomSource: geomSource.value,
+    queryAreaName: queryAreaName.value,
+    censusGeographies: censusGeographiesSelected.value,
+  })
+  const dates = fmtDateRange(startDate.value, endDate.value)
+  // The filters that are on, each with its values
+  const filters = new Map<string, string[]>()
+  for (const tag of filterTags.value) {
+    if (tag.active && tag.label !== 'Dates') {
+      filters.set(tag.label, [...(filters.get(tag.label) || []), tag.value])
+    }
+  }
+  // A name from what sets the query apart: its area, unless it's only a box,
+  // and its first filter
+  const namedArea = geomSource.value === 'custom' || geomSource.value === 'adminBoundary' ? areaLabel : ''
+  const firstFilter = [...filters.values()][0]?.join(', ') ?? ''
+  return {
+    defaultName: [namedArea, firstFilter, dates].filter(Boolean).join(', '),
+    summary: [
+      `Area: ${areaLabel}`,
+      `Dates: ${dates}`,
+      ...[...filters].map(([label, values]) => `${label}: ${values.join(', ')}`),
+    ],
+    metadata: {
+      start_date: fmtDate(startDate.value) || undefined,
+      end_date: fmtDate(endDate.value) || undefined,
+      area_label: areaLabel,
+    },
+    content: savedQueryDocument(query.value),
+  }
+})
+
+function onQuerySaved (saved: SavedQuery) {
+  showToast(`Saved "${saved.name}" to your profile`, 'success')
 }
 
 //////////////////////

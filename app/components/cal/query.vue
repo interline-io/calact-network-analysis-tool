@@ -376,8 +376,10 @@
       @apply="onModalApply"
     />
 
-    <cal-save-geography-modal
+    <cal-user-asset-save-modal
       v-model:open="showSaveModal"
+      route="geographies"
+      singular="geography"
       :request="saveRequest"
       @saved="onGeographySaved"
     />
@@ -400,14 +402,17 @@ import {
   polygonBbox,
   QUERY_PANEL_WIDTH,
   suggestUploadName,
+  summarizeNames,
   uploadFeatureCollection,
   validEndDate,
   wideMaxAllowedDate,
   wideMinAllowedDate,
   type Point,
   type QueryPolygon,
+  type SaveAssetRequest,
   type SavedGeography,
-  type SaveGeographyRequest,
+  type SavedGeographyContent,
+  type SavedGeographyMetadata,
   censusGeographyStateName,
 } from '~~/src/core'
 import { type CensusDataset, type CensusGeography, geographySearchQuery, parseFvids } from '~~/src/tl'
@@ -415,12 +420,12 @@ import CalFeedVersionPickerModal from '~/components/cal/feed-version-picker-moda
 import CalFeedVersionOverrideSummary from '~/components/cal/feed-version-override-summary.vue'
 import CalEndDateField from '~/components/cal/end-date-field.vue'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
-import type { SavedGeographyAccess } from '~/composables/useSavedGeographies'
+import type { UserAssetAccess } from '~/composables/useUserAssets'
 import type { QueryGeographyMessage, SavedSelectionKind } from '~/composables/useQueryGeography'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 import CalGeographyUpload from '~/components/cal/geography-upload.vue'
-import CalSavedGeographyPicker from '~/components/cal/saved-geography-picker.vue'
-import CalSaveGeographyModal from '~/components/cal/save-geography-modal.vue'
+import CalSavedGeographyPicker from '~/components/cal/saved-geography/picker.vue'
+import CalUserAssetSaveModal from '~/components/cal/user-asset/save-modal.vue'
 
 const emit = defineEmits([
   'fitToGeographies',
@@ -444,7 +449,7 @@ const props = defineProps<{
   // The uploaded or saved area a query would run on
   queryPolygon?: QueryPolygon
   // What the user's Interline plan allows with saved geographies
-  savedGeographyAccess?: SavedGeographyAccess
+  savedGeographyAccess?: UserAssetAccess
   savedGeographyLoading?: boolean
   // The chosen saved boundaries have loaded and can run together
   savedSelectionRunnable?: boolean
@@ -651,7 +656,7 @@ const adminSaveReady = computed(() => {
 })
 
 // Built only while the modal is open, as it copies the whole upload
-const saveRequest = computed((): SaveGeographyRequest | null => {
+const saveRequest = computed((): SaveAssetRequest<SavedGeographyMetadata, SavedGeographyContent> | null => {
   if (!showSaveModal.value) {
     return null
   }
@@ -660,11 +665,10 @@ const saveRequest = computed((): SaveGeographyRequest | null => {
     const { features, polygon, vertexCount } = upload.value.result
     return {
       defaultName: suggestUploadName(filename, features),
-      summary: `${features.length} ${features.length === 1 ? 'feature' : 'features'} from ${filename}, with ${vertexCount.toLocaleString()} points.`,
-      geography: {
-        metadata: { source: 'upload', bbox: bboxMetadata(polygonBbox(polygon)), feature_count: features.length, filename },
-        content: uploadFeatureCollection(features),
-      },
+      summary: [`${features.length} ${features.length === 1 ? 'feature' : 'features'} from ${filename}, with ${vertexCount.toLocaleString()} points.`],
+      metadata: { source: 'upload', bbox: bboxMetadata(polygonBbox(polygon)), feature_count: features.length, filename },
+      content: uploadFeatureCollection(features),
+      tooLargeAdvice: 'Turn on rounding and simplifying under Simplification options, or choose fewer features.',
     }
   }
   if (geomSource.value === 'adminBoundary' && adminSaveReady.value) {
@@ -672,15 +676,13 @@ const saveRequest = computed((): SaveGeographyRequest | null => {
     const names = geos.map(censusGeographyStateName)
     const outlines = geos.map(g => g.geometry).filter(isPolygonal)
     return {
-      defaultName: names.length <= 3 ? names.join('; ') : `${names.slice(0, 2).join('; ')} and ${names.length - 2} more`,
-      summary: `${geos.length} administrative ${geos.length === 1 ? 'boundary' : 'boundaries'}: ${names.join('; ')}.`,
-      geography: {
-        metadata: { source: 'admin_boundary', bbox: bboxMetadata(polygonBbox(mergePolygons(outlines))), feature_count: geos.length, dataset: geoDatasetName.value },
-        content: {
-          type: 'admin_boundaries',
-          dataset: geoDatasetName.value,
-          geographies: geos.map(g => ({ id: g.id, geoid: g.geoid, name: g.name, layer: g.layer?.name ?? '' })),
-        },
+      defaultName: summarizeNames(names),
+      summary: [`${geos.length} administrative ${geos.length === 1 ? 'boundary' : 'boundaries'}: ${names.join('; ')}.`],
+      metadata: { source: 'admin_boundary', bbox: bboxMetadata(polygonBbox(mergePolygons(outlines))), feature_count: geos.length, dataset: geoDatasetName.value },
+      content: {
+        type: 'admin_boundaries',
+        dataset: geoDatasetName.value,
+        geographies: geos.map(g => ({ id: g.id, geoid: g.geoid, name: g.name, layer: g.layer?.name ?? '' })),
       },
     }
   }

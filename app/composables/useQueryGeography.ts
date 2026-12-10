@@ -19,7 +19,7 @@ import {
   type QueryPolygon,
 } from '~~/src/core'
 import type { CensusGeography } from '~~/src/tl'
-import { iwaErrorMessage, useSavedGeographies } from './useSavedGeographies'
+import { iwaErrorMessage, useSavedGeographies } from './useUserAssets'
 import type { UploadedGeography } from './useUploadedGeography'
 
 export interface LoadedSavedGeography {
@@ -56,7 +56,7 @@ interface UseQueryGeographyDeps {
 export function useQueryGeography (deps: UseQueryGeographyDeps) {
   const { geomSource, savedGeographies, geographyIds, geoDatasetName, censusGeographiesSelected } = deps
   const upload = computed(() => deps.upload?.value ?? null)
-  const { access, geographies, loadAccess, get } = useSavedGeographies()
+  const { access, assets: geographies, loadAccess, get } = useSavedGeographies()
 
   // Kept for the session by id, so coming back to the page, or adding a
   // boundary to the selection, doesn't fetch the others again
@@ -157,7 +157,7 @@ export function useQueryGeography (deps: UseQueryGeographyDeps) {
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode
       return status === 404
-        ? 'A boundary in this link isn\'t in your account. Saved boundaries belong to the person who saved them: ask them to download it from their profile and send you the file to upload.'
+        ? 'A saved boundary in this query isn\'t in your account: it was deleted, or it belongs to someone else. To use someone else\'s boundary, ask them to download it from their profile and send you the file to upload.'
         : `Couldn't load a saved boundary: ${iwaErrorMessage(e)}`
     }
     return undefined
