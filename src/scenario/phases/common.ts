@@ -2,6 +2,7 @@
 // explicit, JSON-serializable config, callable inline by ScenarioFetcher or
 // standalone via its own server endpoint.
 
+import { format } from 'date-fns'
 import { parseCalendarDate, TaskQueue } from '~~/src/core'
 import type { GraphQLClient, RequestFailure } from '~~/src/core'
 import type { ScenarioProgress } from '../scenario'
@@ -89,6 +90,15 @@ export interface FeedVersionRef {
 // Expands a config's date range into calendar days. Configs cross a JSON
 // boundary, so dates are read as local-midnight calendar dates to survive
 // whatever zone the runtime is in.
+// The calendar dates (`yyyy-MM-dd`) a phase fetches: explicit `dates`, else
+// every day from startDate to endDate. `[]` narrows to nothing, rather than
+// meaning the widest range.
+export function requestedDates (config: { dates?: string[], startDate?: Date, endDate?: Date }): string[] {
+  return config.dates
+    ? [...config.dates]
+    : getSelectedDateRange(config).map(d => format(d, 'yyyy-MM-dd'))
+}
+
 export function getSelectedDateRange (config: { startDate?: Date, endDate?: Date }): Date[] {
   const sd = parseCalendarDate(config.startDate) || new Date()
   const ed = parseCalendarDate(config.endDate) || new Date()

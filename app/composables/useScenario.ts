@@ -441,7 +441,7 @@ export function useScenario (deps: UseScenarioDeps) {
       tags.push({ label: 'Duplicate routes', value: 'Shown', active: true })
     } else if (collapsedCount > 0) {
       tags.push({ label: 'Duplicate routes', value: `${collapsedCount} hidden`, active: true })
-    } else if (scenarioFilterResult.value?.duplicateDetectionAvailable) {
+    } else if (scenarioData.value?.similarRoutes != null) {
       tags.push({ label: 'Duplicate routes', value: 'None found', active: false })
     }
 

@@ -9,6 +9,7 @@ import {
 import { routeHeadways } from './route-headway'
 import { stopVisits } from './stop-visits'
 import { RouteDepartureIndex } from '~~/src/tl/departure-cache'
+import type { RouteGql } from '~~/src/tl'
 import {
   apiFetch,
   BasicGraphQLClient,
@@ -93,10 +94,14 @@ function dailyCounts (routeId: string): { dir0: number[], dir1: number[] } {
 // higher each.
 const GOLDEN_COUNTS = { routes: 55, stops: 176, agencies: 10, dates: 7 }
 const GOLDEN_COLLAPSED = [{
-  route: { name: '1', agencyName: 'Columbia County Rider', feedOnestopId: 'f-c20-tillamook~or~us' },
-  kept: [{ name: '1', agencyName: 'Columbia County Rider', feedOnestopId: 'f-c20-columbiacountyrider' }],
-  relationship: 'same-trips',
+  route: 'Columbia County Rider 1 from f-c20-tillamook~or~us',
+  kept: ['Columbia County Rider 1 from f-c20-columbiacountyrider'],
 }]
+
+// A route by agency, name and feed, which stay put when the dumps are rebuilt.
+function routeName (route: Pick<RouteGql, 'agency' | 'route_short_name' | 'feed_version'>): string {
+  return `${route.agency.agency_name} ${route.route_short_name} from ${route.feed_version.feed.onestop_id}`
+}
 
 // Departures per day for the three busiest routes, Monday through Sunday. The
 // weekday/weekend structure is visible in the numbers, so a date range that
@@ -128,8 +133,11 @@ describe('browse goldens (integration)', () => {
   })
 
   it('collapses the pinned duplicate routes, and only those', () => {
-    expect(filtered.collapsedRoutes).toMatchObject(GOLDEN_COLLAPSED)
-    expect(filtered.collapsedRoutes).toHaveLength(GOLDEN_COLLAPSED.length)
+    const byId = new Map(filtered.routes.map(r => [r.id, r]))
+    expect(filtered.collapsedRoutes.map(d => ({
+      route: routeName(d.route),
+      kept: d.keptRouteIds.map(id => routeName(byId.get(id)!)),
+    }))).toEqual(GOLDEN_COLLAPSED)
     expect({
       routes: uncollapsed.routes.length,
       stops: uncollapsed.stops.length,

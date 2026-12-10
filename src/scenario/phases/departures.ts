@@ -11,7 +11,7 @@
 import { format } from 'date-fns'
 import { chunkArray, parseHMS, type GraphQLClient } from '~~/src/core'
 import { routeTripsQuery, type RouteTripFrequency, type RouteTripsResponse } from '~~/src/tl'
-import { getSelectedDateRange, phaseQueue, type PhaseEmit, type PhaseOpts } from './common'
+import { phaseQueue, requestedDates, type PhaseEmit, type PhaseOpts } from './common'
 
 // Routes per GraphQL request. One, because that is the shape this phase's
 // measured performance was established with.
@@ -176,9 +176,7 @@ export async function runDeparturesPhase (
   // `undefined` means the caller did not narrow the range; `[]` means it
   // narrowed to nothing. Treating them alike would have a caller that computed
   // zero dates run the widest query there is.
-  const selectedDates = config.dates
-    ? [...config.dates]
-    : getSelectedDateRange(config).map(d => format(d, 'yyyy-MM-dd'))
+  const selectedDates = requestedDates(config)
   const batchSize = config.routeBatchSize ?? TRIP_ROUTE_BATCH_SIZE
 
   const { queue, progressEvent, done } = phaseQueue<TripFetchTask>('departures', emit, task => fetchRouteTrips(task), opts)

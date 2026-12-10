@@ -41,46 +41,27 @@
  */
 
 import { StopDepartureCache, type StopTimeCacheItem } from '~~/src/tl/departure-cache'
-import { routesById, type RouteGql, type StopGql } from '~~/src/tl'
+import { routesById, type Route, type RouteGql, type StopGql } from '~~/src/tl'
 import { groupBy } from '~~/src/core/collections'
 import type { RouteTripRelationship } from './route-match'
 import type { SimilarRoute } from './phases/similar-routes'
 
-// Route id -> its comparisons with routes in other feeds (ScenarioData.similarRoutes).
-export type SimilarRoutes = ReadonlyMap<number, SimilarRoute[]>
-
-// How a hidden copy relates to the kept route it runs in.
-//   same-trips: each runs the other's trips
-//   subset:     its trips are among the kept route's, which runs more
-export type DuplicateRouteRelationship = 'same-trips' | 'subset'
-
 // A route's trips running in another's, over the compared dates.
 interface RunsIn {
-  relationship: DuplicateRouteRelationship
   matchedTrips: number
   trips: number
 }
 
-// A hidden copy, against the first of the kept routes its trips run in.
-export interface CollapsedRoute extends RunsIn {
+// A route hidden as a copy of one kept from another feed, with the metrics
+// worked out before the collapse hid it, against the first of the kept routes
+// its trips run in.
+export interface HiddenDuplicate extends RunsIn {
+  route: Route
   // The kept routes its trips run in, most matched trips first.
   keptRouteIds: number[]
 }
 
-// A route as the collapse summary names it.
-export interface CollapsedRouteRef {
-  id: number
-  name: string
-  agencyName: string
-  feedOnestopId: string
-}
-
-export interface CollapsedRouteSummary extends RunsIn {
-  route: CollapsedRouteRef
-  kept: CollapsedRouteRef[]
-}
-
-function feedOf (route: RouteGql): string {
+export function feedOf (route: Pick<RouteGql, 'feed_version'>): string {
   return route.feed_version?.feed?.onestop_id || ''
 }
 
@@ -89,19 +70,10 @@ function compareCodePoints (a: string, b: string): number {
   return a < b ? -1 : (a > b ? 1 : 0)
 }
 
-/**
- * True when the similar-routes phase has reported, so the collapse had
- * something to work from. False until then, and for runs without the phase.
- */
-export function duplicateDetectionAvailable (similarRoutes: SimilarRoutes | undefined): boolean {
-  return similarRoutes != null
-}
-
 // From a route's side, the relationships in which its trips run in the
 // other's, and those in which the other's run in its own.
-const RUNS_IN: Partial<Record<RouteTripRelationship, DuplicateRouteRelationship>> = { SAME_TRIPS: 'same-trips', SUBSET: 'subset' }
-const RUN_IN_BY: Partial<Record<RouteTripRelationship, DuplicateRouteRelationship>> = { SAME_TRIPS: 'same-trips', SUPERSET: 'subset' }
-const relationshipOf = (table: typeof RUNS_IN, rel: RouteTripRelationship) => table[rel]
+const RUNS_IN: ReadonlySet<RouteTripRelationship> = new Set(['SAME_TRIPS', 'SUBSET'])
+const RUN_IN_BY: ReadonlySet<RouteTripRelationship> = new Set(['SAME_TRIPS', 'SUPERSET'])
 
 // Set outer[a][b] unless it is already set: a route's first report wins.
 function setFirst<K, V> (outer: Map<number, Map<K, V>>, a: number, b: K, value: V) {
@@ -117,15 +89,14 @@ function setFirst<K, V> (outer: Map<number, Map<K, V>>, a: number, b: K, value: 
 
 /**
  * Find the routes to hide as copies of a route kept from another feed, keyed by
- * the hidden route's id. `marked` says whether a route passes the current
- * filters, which the keeper prefers.
+ * the hidden route's id. The keeper prefers routes marked as passing the
+ * current filters.
  */
-export function findDuplicateRoutes (
-  routes: RouteGql[],
-  similarRoutes: SimilarRoutes | undefined,
-  marked: (routeId: number) => boolean,
-): Map<number, CollapsedRoute> {
-  const ret = new Map<number, CollapsedRoute>()
+function findDuplicateRoutes (
+  routes: Route[],
+  similarRoutes: ReadonlyMap<number, SimilarRoute[]> | undefined,
+): Map<number, HiddenDuplicate> {
+  const ret = new Map<number, HiddenDuplicate>()
   const byId = routesById(routes)
 
   // runsIn.get(a)?.get(b): a's trips run in b's.
@@ -152,19 +123,18 @@ export function findDuplicateRoutes (
       }
       tripsOf.set(route.id, s.trips)
       tripsOf.set(other.id, s.otherTrips)
-      const matchedTrips = s.matchedTrips
-      const into = relationshipOf(RUNS_IN, s.relationship)
-      const by = relationshipOf(RUN_IN_BY, s.relationship)
-      const intoFeed = relationshipOf(RUNS_IN, s.feedRelationship)
-      const byFeed = relationshipOf(RUN_IN_BY, s.feedRelationship)
+      const into = RUNS_IN.has(s.relationship)
+      const by = RUN_IN_BY.has(s.relationship)
+      const intoFeed = RUNS_IN.has(s.feedRelationship)
+      const byFeed = RUN_IN_BY.has(s.feedRelationship)
       if (into) {
-        setFirst(runsIn, route.id, other.id, { relationship: into, matchedTrips, trips: s.trips })
+        setFirst(runsIn, route.id, other.id, { matchedTrips: s.matchedTrips, trips: s.trips })
       }
       if (by) {
-        setFirst(runsIn, other.id, route.id, { relationship: by, matchedTrips, trips: s.otherTrips })
+        setFirst(runsIn, other.id, route.id, { matchedTrips: s.matchedTrips, trips: s.otherTrips })
       }
       if (intoFeed) {
-        setFirst(runsInFeed, route.id, feedOf(other), { relationship: intoFeed, matchedTrips: s.feedMatchedTrips, trips: s.trips })
+        setFirst(runsInFeed, route.id, feedOf(other), { matchedTrips: s.feedMatchedTrips, trips: s.trips })
       }
       if (into || by || intoFeed || byFeed) {
         parent.set(find(route.id), find(other.id))
@@ -196,7 +166,7 @@ export function findDuplicateRoutes (
     if (byFeed.size < 2) {
       continue
     }
-    const anyMarked = (feed: string) => byFeed.get(feed)!.some(r => marked(r.id))
+    const anyMarked = (feed: string) => byFeed.get(feed)!.some(r => r.marked)
     const trips = (feed: string) => byFeed.get(feed)!.reduce((n, r) => n + (tripsOf.get(r.id) || 0), 0)
     const feeds = [...byFeed.keys()].sort((a, b) =>
       Number(anyMarked(b)) - Number(anyMarked(a))
@@ -215,37 +185,28 @@ export function findDuplicateRoutes (
         .filter(([other]) => kept.has(other))
         .sort(([ia, a], [ib, b]) => b.matchedTrips - a.matchedTrips || ia - ib)
       if (into.length > 0) {
-        ret.set(route.id, { ...into[0]![1], keptRouteIds: into.map(([other]) => other) })
+        ret.set(route.id, { ...into[0]![1], route, keptRouteIds: into.map(([other]) => other) })
         continue
       }
       // No single kept row covers it; the kept feed's rows together may.
       const together = runsInFeed.get(route.id)?.get(keptFeed)
       if (together) {
-        ret.set(route.id, { ...together, keptRouteIds: [...kept].sort((a, b) => a - b) })
+        ret.set(route.id, { ...together, route, keptRouteIds: [...kept].sort((a, b) => a - b) })
       }
     }
   }
   return ret
 }
 
-export interface DuplicateRouteCollapse {
-  collapsed: Map<number, CollapsedRoute>
-  summaries: CollapsedRouteSummary[]
+interface DuplicateRouteCollapse {
+  // The hidden routes, by id.
+  collapsed: Map<number, HiddenDuplicate>
   // Stops without those served only by hidden copies, and with hidden copies
   // left out of every remaining stop's route_stops.
   stops: StopGql[]
   // Departures without the hidden copies' trips. The same object for as long as
   // the same copies are hidden and no departures arrive.
   stopDepartureCache: StopDepartureCache
-}
-
-function routeRef (route: RouteGql): CollapsedRouteRef {
-  return {
-    id: route.id,
-    name: route.route_short_name || route.route_long_name || route.route_id,
-    agencyName: route.agency?.agency_name || 'Unknown',
-    feedOnestopId: feedOf(route),
-  }
 }
 
 // The departures with hidden copies removed, per scenario cache, so refiltering
@@ -255,7 +216,7 @@ function routeRef (route: RouteGql): CollapsedRouteRef {
 // routes, since a streaming scenario adds departures to the same cache.
 const collapsedCaches = new WeakMap<StopDepartureCache, { key: string, cache: StopDepartureCache }>()
 
-function collapsedDepartures (source: StopDepartureCache, collapsed: Map<number, CollapsedRoute>, touched: Map<number, boolean>): StopDepartureCache {
+function collapsedDepartures (source: StopDepartureCache, collapsed: ReadonlyMap<number, unknown>, touched: Map<number, boolean>): StopDepartureCache {
   const key = `${source.version}:${[...collapsed.keys()].sort((a, b) => a - b).join(',')}`
   const memo = collapsedCaches.get(source)
   if (memo && memo.key === key) {
@@ -303,31 +264,15 @@ export function copyTripsLabel (c: { trips: number, matchedTrips: number }): str
 }
 
 /**
- * The hidden copies as the collapse lists them, by agency and route name.
- */
-export function collapsedRouteSummaries (routes: RouteGql[], collapsed: Map<number, CollapsedRoute>): CollapsedRouteSummary[] {
-  const routeById = routesById(routes)
-  const summaries: CollapsedRouteSummary[] = [...collapsed].map(([id, { keptRouteIds, ...runsIn }]) => ({
-    ...runsIn,
-    route: routeRef(routeById.get(id)!),
-    kept: keptRouteIds.map(k => routeRef(routeById.get(k)!)),
-  }))
-  return summaries.sort((a, b) =>
-    compareCodePoints(a.route.agencyName, b.route.agencyName)
-    || compareCodePoints(a.route.name, b.route.name)
-    || a.route.id - b.route.id)
-}
-
-/**
  * The stops without those only hidden routes serve, and with hidden routes left
  * out of the rest's route_stops. `touched` maps each stop a hidden route served
  * to whether it was removed.
  */
-export function withoutCollapsedRoutes<T extends Pick<StopGql, 'id' | 'route_stops'>> (
-  stops: T[],
-  hidden: { has: (routeId: number) => boolean },
-): { stops: T[], touched: Map<number, boolean> } {
-  const kept: T[] = []
+function withoutCollapsedRoutes (
+  stops: StopGql[],
+  hidden: ReadonlyMap<number, unknown>,
+): { stops: StopGql[], touched: Map<number, boolean> } {
+  const kept: StopGql[] = []
   const touched = new Map<number, boolean>()
   for (const stop of stops) {
     const routeStops = stop.route_stops || []
@@ -346,21 +291,21 @@ export function withoutCollapsedRoutes<T extends Pick<StopGql, 'id' | 'route_sto
 
 /**
  * Hide duplicate copies of routes from the stops and departures the result
- * filter works from. Undefined when there is nothing to hide, so the caller
- * keeps the scenario data as it is.
+ * filter works from, given the routes as marked by the current filters.
+ * Undefined when there is nothing to hide, so the caller keeps the scenario
+ * data as it is.
  */
 export function collapseDuplicateRoutes (
-  data: { routes: RouteGql[], stops: StopGql[], stopDepartureCache: StopDepartureCache, similarRoutes?: SimilarRoutes },
-  marked: (routeId: number) => boolean,
+  routes: Route[],
+  data: { stops: StopGql[], stopDepartureCache: StopDepartureCache, similarRoutes?: ReadonlyMap<number, SimilarRoute[]> },
 ): DuplicateRouteCollapse | undefined {
-  const collapsed = findDuplicateRoutes(data.routes, data.similarRoutes, marked)
+  const collapsed = findDuplicateRoutes(routes, data.similarRoutes)
   if (collapsed.size === 0) {
     return undefined
   }
   const { stops, touched } = withoutCollapsedRoutes(data.stops, collapsed)
   return {
     collapsed,
-    summaries: collapsedRouteSummaries(data.routes, collapsed),
     stops,
     stopDepartureCache: collapsedDepartures(data.stopDepartureCache, collapsed, touched),
   }

@@ -6,7 +6,7 @@ import type { RouteRuns, TripRun } from '../route-match'
 import type { RouteTripStartsTrip } from '~~/src/tl'
 
 const LA = 'America/Los_Angeles'
-const stop = (lon: number, lat: number) => ({ id: 1, geometry: { type: 'Point' as const, coordinates: [lon, lat] } })
+const stop = (lon: number, lat: number) => ({ geometry: { type: 'Point' as const, coordinates: [lon, lat] } })
 
 function trip (serviceDates: string[], departure: string | null, frequencies?: RouteTripStartsTrip['frequencies']) {
   return { service_dates: serviceDates, stop_times: [{ departure_time: departure, stop: stop(-123.26, 44.56) }], frequencies }
@@ -63,13 +63,13 @@ describe('compareSimilarRoutes', () => {
       { id: 3, onestopId: 'r-line', feed: 'f-branches', runs: runs(10, 11) },
     ]))
     expect(result.get(1)).toEqual([
-      { routeId: 2, trips: 4, otherTrips: 2, matchedTrips: 2, relationship: 'SUPERSET', feedTrips: 4, feedMatchedTrips: 4, feedRelationship: 'SAME_TRIPS' },
-      { routeId: 3, trips: 4, otherTrips: 2, matchedTrips: 2, relationship: 'SUPERSET', feedTrips: 4, feedMatchedTrips: 4, feedRelationship: 'SAME_TRIPS' },
+      { routeId: 2, trips: 4, otherTrips: 2, matchedTrips: 2, relationship: 'SUPERSET', feedMatchedTrips: 4, feedRelationship: 'SAME_TRIPS' },
+      { routeId: 3, trips: 4, otherTrips: 2, matchedTrips: 2, relationship: 'SUPERSET', feedMatchedTrips: 4, feedRelationship: 'SAME_TRIPS' },
     ])
     // A branch row against the other feed's one row: the feed-wide fields
     // repeat the pair's. Rows of one feed are not compared with each other.
     expect(result.get(2)).toEqual([
-      { routeId: 1, trips: 2, otherTrips: 4, matchedTrips: 2, relationship: 'SUBSET', feedTrips: 4, feedMatchedTrips: 2, feedRelationship: 'SUBSET' },
+      { routeId: 1, trips: 2, otherTrips: 4, matchedTrips: 2, relationship: 'SUBSET', feedMatchedTrips: 2, feedRelationship: 'SUBSET' },
     ])
   })
 

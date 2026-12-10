@@ -85,7 +85,7 @@ import {
   restrictClustersToStops,
   type StopCluster,
 } from './phases/stop-clusters'
-import { collapseDuplicateRoutes, duplicateDetectionAvailable, type CollapsedRouteSummary } from './duplicate-routes'
+import { collapseDuplicateRoutes, type HiddenDuplicate } from './duplicate-routes'
 import { stopVisits } from './stop-visits'
 import {
   type Weekday,
@@ -644,15 +644,10 @@ export interface ScenarioFilterResult {
   // cross-agency transfer-hub clusters, after the client-side max-transfer
   // -time prune. Populated only when the scenario ran with clustering enabled.
   stopClusters?: StopCluster[]
-  // Route copies hidden as duplicates of a route kept from another feed.
-  // Empty when the collapse is off or found nothing.
-  collapsedRoutes: CollapsedRouteSummary[]
-  // The same copies as routes, by id, with the metrics worked out before the
-  // collapse hid them, for the Routes report's rows under each kept route.
-  collapsedRouteFeatures: Map<number, Route>
-  // Whether the similar-routes phase has reported, so the collapse could look
-  // for copies; false until then.
-  duplicateDetectionAvailable: boolean
+  // Routes hidden as duplicates of a route kept from another feed, by route
+  // id, with the metrics worked out before the collapse hid them. Empty when
+  // the collapse is off or found nothing.
+  collapsedRoutes: HiddenDuplicate[]
   // The stops and routes as loaded, before the collapse hides any copies, for
   // whatever must not change when copies are hidden: the map's agency colors.
   loaded: { stops: StopGql[], routes: RouteGql[] }
@@ -732,10 +727,9 @@ export function applyScenarioResultFilter (
   // Hide duplicate route copies once routes are marked, since the copy kept is
   // one that passes the current filters, and before stops, departures, agencies
   // and clusters are derived from what remains.
-  const markedById = new Map(allRouteFeatures.map(r => [r.id, r.marked]))
   const collapse = filter.collapseDuplicateRoutes === false
     ? undefined
-    : collapseDuplicateRoutes(data, id => markedById.get(id) ?? false)
+    : collapseDuplicateRoutes(allRouteFeatures, data)
   const routeFeatures = collapse ? allRouteFeatures.filter(r => !collapse.collapsed.has(r.id)) : allRouteFeatures
   const sdCache = collapse?.stopDepartureCache ?? data.stopDepartureCache
   const markedRoutes = new Set(routeFeatures.filter(r => r.marked).map(r => r.id))
@@ -893,9 +887,7 @@ export function applyScenarioResultFilter (
     agencyBufferGeographies: data.agencyBufferGeographies,
     aggregationBufferGeographies: data.aggregationBufferGeographies,
     stopClusters,
-    collapsedRoutes: collapse?.summaries ?? [],
-    collapsedRouteFeatures: new Map(collapse ? allRouteFeatures.filter(r => collapse.collapsed.has(r.id)).map(r => [r.id, r]) : []),
-    duplicateDetectionAvailable: duplicateDetectionAvailable(data.similarRoutes),
+    collapsedRoutes: collapse ? [...collapse.collapsed.values()].sort((a, b) => a.route.id - b.route.id) : [],
     loaded: { stops: data.stops, routes: data.routes },
   }
   return result

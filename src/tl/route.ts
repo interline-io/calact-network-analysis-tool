@@ -78,7 +78,6 @@ query RouteTripStarts($ids: [Int!], $dates: [Date!], $limit: Int) {
       stop_times(limit: 1) {
         departure_time
         stop {
-          id
           geometry
         }
       }
@@ -104,7 +103,7 @@ export interface RouteTripStartsTrip {
   stop_times: {
     // Null when the feed leaves it blank, as a flex trip serving a location does.
     departure_time: string | null
-    stop: { id: number, geometry: GeoJSON.Point }
+    stop: { geometry: GeoJSON.Point }
   }[]
   frequencies?: RouteTripFrequency[]
 }

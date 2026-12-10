@@ -8,12 +8,11 @@
 // a run counts as a trip when it leaves on a requested calendar date, and runs
 // the query also returns for the day before can still match one.
 
-import { format } from 'date-fns'
-import { chunkArray, parseHMS, serviceDayStart, type GraphQLClient } from '~~/src/core'
-import { routeTripStartsQuery, type RouteTripStartsRoute, type RouteTripStartsTrip } from '~~/src/tl'
+import { chunkArray, groupBy, parseHMS, serviceDayStart, type GraphQLClient } from '~~/src/core'
+import { isoToOrdinal, ordinalToIso, routeTripStartsQuery, type RouteTripStartsRoute, type RouteTripStartsTrip } from '~~/src/tl'
 import { combineRuns, compareRoutes, type RouteComparison, type RouteRuns, type RouteTripRelationship, type TripRun } from '../route-match'
-import { frequencySchedule } from './departures'
-import { getSelectedDateRange, phaseQueue, type PhaseEmit, type PhaseOpts } from './common'
+import { frequencyDepartures } from './departures'
+import { phaseQueue, requestedDates, type PhaseEmit, type PhaseOpts } from './common'
 
 // Candidate routes per GraphQL request. A request returns each trip once with
 // its dates, and only its first stop time, so it stays small.
@@ -41,43 +40,41 @@ export interface SimilarRoute extends RouteComparison {
   // The same comparison against all of the other route's feed's routes with
   // this Onestop ID together, since a feed can split one route into several
   // rows, such as one per branch, that no single row covers. The same on each
-  // of that feed's entries. feedTrips counts the rows' trips together, and
-  // feedMatchedTrips this route's trips matched among them.
-  feedTrips: number
+  // of that feed's entries: this route's trips matched among the rows, and how
+  // it relates to them.
   feedMatchedTrips: number
   feedRelationship: RouteTripRelationship
 }
 
-// One route as the query returns it, its trips merged across date windows.
+// A trip as the query returns it, its dates merged across date windows.
+type LoadedTrip = Omit<RouteTripStartsTrip, 'service_dates'> & { service_dates: Set<string> }
+
+// One route as the query returns it.
 interface LoadedRoute {
   id: number
   onestopId: string
   feed: string
   timeZone: string
-  trips: Map<number, RouteTripStartsTrip & { allDates: Set<string> }>
+  trips: Map<number, LoadedTrip>
 }
 
 // The date `days` after a `yyyy-MM-dd` date.
 function shiftDate (date: string, days: number): string {
-  if (days === 0) {
-    return date
-  }
-  const d = new Date(`${date}T00:00:00`)
-  d.setDate(d.getDate() + days)
-  return format(d, 'yyyy-MM-dd')
+  return days === 0 ? date : ordinalToIso(isoToOrdinal(date) + days)
 }
 
 // A route's runs: one per trip per service date, or one per start of a
 // frequency-based trip. Trips without a timed first stop (flex trips serving
-// locations or time windows) have none.
+// locations or time windows) have none. `dayStarts` caches serviceDayStart by
+// date and timezone, and can be shared across routes.
 export function routeRuns (
-  trips: Iterable<{ service_dates: Iterable<string>, stop_times: RouteTripStartsTrip['stop_times'], frequencies?: RouteTripStartsTrip['frequencies'] }>,
+  trips: Iterable<Pick<RouteTripStartsTrip, 'stop_times' | 'frequencies'> & { service_dates: Iterable<string> }>,
   timeZone: string,
   requested: ReadonlySet<string>,
+  dayStarts = new Map<string, number>(),
 ): RouteRuns {
   const counted: TripRun[] = []
   const around: TripRun[] = []
-  const dayStarts = new Map<string, number>()
   for (const trip of trips) {
     const first = trip.stop_times?.[0]
     const firstSeconds = parseHMS(first?.departure_time)
@@ -86,16 +83,13 @@ export function routeRuns (
       continue
     }
     const frequencies = trip.frequencies || []
-    let starts = [firstSeconds]
-    if (frequencies.length > 0) {
-      const schedule = frequencySchedule(frequencies)
-      starts = schedule ? schedule.starts.map(t => t + firstSeconds - schedule.anchor) : []
-    }
+    const starts = frequencies.length > 0 ? frequencyDepartures(frequencies, firstSeconds) : [firstSeconds]
     for (const serviceDate of trip.service_dates) {
-      let dayStart = dayStarts.get(serviceDate)
+      const key = `${timeZone}|${serviceDate}`
+      let dayStart = dayStarts.get(key)
       if (dayStart === undefined) {
         dayStart = serviceDayStart(serviceDate, timeZone)
-        dayStarts.set(serviceDate, dayStart)
+        dayStarts.set(key, dayStart)
       }
       for (const t of starts) {
         if (t < 0) {
@@ -123,18 +117,9 @@ export function routeRuns (
 export function compareSimilarRoutes (
   routes: { id: number, onestopId: string, feed: string, runs: RouteRuns }[],
 ): [number, SimilarRoute[]][] {
-  const groups = new Map<string, typeof routes>()
-  for (const r of routes) {
-    if (r.onestopId) {
-      groups.set(r.onestopId, [...(groups.get(r.onestopId) ?? []), r])
-    }
-  }
   const ret: [number, SimilarRoute[]][] = []
-  for (const group of groups.values()) {
-    const byFeed = new Map<string, typeof routes>()
-    for (const r of group) {
-      byFeed.set(r.feed, [...(byFeed.get(r.feed) ?? []), r])
-    }
+  for (const group of groupBy(routes.filter(r => r.onestopId), r => r.onestopId).values()) {
+    const byFeed = groupBy(group, r => r.feed)
     if (byFeed.size < 2) {
       continue
     }
@@ -151,7 +136,6 @@ export function compareSimilarRoutes (
           entries.push({
             routeId: o.id,
             ...one,
-            feedTrips: feedCmp.otherTrips,
             feedMatchedTrips: feedCmp.matchedTrips,
             feedRelationship: feedCmp.relationship,
           })
@@ -170,10 +154,7 @@ export async function runSimilarRoutesPhase (
   emit: PhaseEmit,
   opts: PhaseOpts = {},
 ): Promise<void> {
-  // As the departures phase reads them: `[]` narrows to nothing.
-  const selectedDates = config.dates
-    ? [...new Set(config.dates)].sort()
-    : getSelectedDateRange(config).map(d => format(d, 'yyyy-MM-dd'))
+  const selectedDates = requestedDates(config)
   const requested = new Set(selectedDates)
   const loaded = new Map<number, LoadedRoute>()
   // Routes a request failed for. A group with one is left out rather than
@@ -214,10 +195,10 @@ export async function runSimilarRoutesPhase (
         const seen = r.trips.get(trip.id)
         if (seen) {
           for (const d of trip.service_dates || []) {
-            seen.allDates.add(d)
+            seen.service_dates.add(d)
           }
         } else {
-          r.trips.set(trip.id, { ...trip, allDates: new Set(trip.service_dates || []) })
+          r.trips.set(trip.id, { ...trip, service_dates: new Set(trip.service_dates || []) })
         }
       }
     }
@@ -231,11 +212,12 @@ export async function runSimilarRoutesPhase (
   }
   await queue.run()
 
+  const dayStarts = new Map<string, number>()
   const routes = [...loaded.values()].map(r => ({
     id: r.id,
     onestopId: r.onestopId,
     feed: r.feed,
-    runs: routeRuns([...r.trips.values()].map(t => ({ ...t, service_dates: t.allDates })), r.timeZone, requested),
+    runs: routeRuns(r.trips.values(), r.timeZone, requested, dayStarts),
   }))
   const incomplete = new Set(routes.filter(r => failed.has(r.id)).map(r => r.onestopId))
   const similarRoutes = compareSimilarRoutes(routes.filter(r => !incomplete.has(r.onestopId)))

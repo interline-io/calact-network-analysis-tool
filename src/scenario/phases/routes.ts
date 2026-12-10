@@ -2,7 +2,7 @@
 // phase. Returns the agency ids the buffer passes roll up to, and the routes
 // the similar-routes phase compares.
 
-import { chunkArray, type GraphQLClient } from '~~/src/core'
+import { chunkArray, groupBy, type GraphQLClient } from '~~/src/core'
 import { routeQuery, type RouteGql } from '~~/src/tl'
 import { phaseQueue, type PhaseEmit, type PhaseOpts } from './common'
 
@@ -28,20 +28,10 @@ export interface RoutesPhaseResult {
 }
 
 // The routes whose route Onestop ID routes from more than one feed carry.
-export function similarRouteCandidates (routes: Pick<RouteGql, 'id' | 'onestop_id' | 'feed_version'>[]): number[] {
-  const byOnestopId = new Map<string, { feeds: Set<string>, ids: number[] }>()
-  for (const r of routes) {
-    if (!r.onestop_id) {
-      continue
-    }
-    const group = byOnestopId.get(r.onestop_id) ?? { feeds: new Set<string>(), ids: [] }
-    group.feeds.add(r.feed_version?.feed?.onestop_id ?? '')
-    group.ids.push(r.id)
-    byOnestopId.set(r.onestop_id, group)
-  }
-  return [...byOnestopId.values()]
-    .filter(g => g.feeds.size > 1)
-    .flatMap(g => g.ids)
+function similarRouteCandidates (routes: Pick<RouteGql, 'id' | 'onestop_id' | 'feed_version'>[]): number[] {
+  return [...groupBy(routes.filter(r => r.onestop_id), r => r.onestop_id).values()]
+    .filter(group => new Set(group.map(r => r.feed_version?.feed?.onestop_id)).size > 1)
+    .flatMap(group => group.map(r => r.id))
     .sort((a, b) => a - b)
 }
 

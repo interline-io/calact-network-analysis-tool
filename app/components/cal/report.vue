@@ -113,14 +113,14 @@
         <template v-if="row.hidden_copy">
           <span class="tag mr-1">Hidden duplicate</span>{{ value }}
           <span class="is-block is-size-7">
-            from <code>{{ row.hidden_copy.route.feedOnestopId }}</code>, {{ copyTripsLabel(row.hidden_copy) }} the route above
+            from <code>{{ feedOf(row.hidden_copy.route) }}</code>, {{ copyTripsLabel(row.hidden_copy) }} the route above
           </span>
         </template>
         <template v-else>
           {{ value }}
           <template v-if="routeCopyCount(row) > 0">
             <span v-if="revealedCopies.has(row.id)" class="is-block is-size-7">
-              from <code>{{ routeLookup.get(row.id)?.feed_version?.feed?.onestop_id }}</code>
+              from <code>{{ feedOf(routeLookup.get(row.id)!) }}</code>
             </span>
             <span v-else class="is-block is-size-7 has-text-grey">
               {{ routeCopyCount(row) }} hidden {{ routeCopyCount(row) === 1 ? 'duplicate' : 'duplicates' }}
@@ -133,9 +133,10 @@
         :key="col.id"
         #[`column-${col.id}`]="{ value, row }"
       >
-        <span v-if="row.hidden_copy && value != null">{{ col.format(value) }}</span>
+        <!-- Only a route in the current results drills in, as handleRouteDrill
+             requires; a hidden duplicate shows its value alone. -->
         <button
-          v-else-if="value != null && row.id != null"
+          v-if="value != null && routeLookup.has(row.id)"
           type="button"
           class="cal-report-cell-button"
           :title="col.title"
@@ -144,6 +145,7 @@
           {{ col.format(value) }}
           <cat-icon icon="arrow-expand" size="small" class="cal-report-drill-icon" />
         </button>
+        <span v-else-if="value != null">{{ col.format(value) }}</span>
         <cat-tooltip
           v-if="col.caveat && (row.frequency_irregular || row.frequency_directions_differ)"
           :text="frequencyCaveatText(row)"
@@ -224,7 +226,7 @@
 import type { TripDetailsTab } from './trip-details.vue'
 import type { DatagridRowAction, DatagridView } from './datagrid.vue'
 import { stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
-import { copyTripsLabel, stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
+import { copyTripsLabel, feedOf, stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
 import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, SCENARIO_DEFAULTS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
@@ -610,14 +612,13 @@ const routeCopyRowsByRoute = computed(() => {
     return byRoute
   }
   const shown = new Set(routesReportData.value.data.map(row => row.id))
-  for (const summary of result.collapsedRoutes) {
-    const copy = result.collapsedRouteFeatures.get(summary.route.id)
-    const keptId = summary.kept.map(k => k.id).find(id => shown.has(id))
-    if (!copy || keptId == null) {
+  for (const hidden of result.collapsedRoutes) {
+    const keptId = hidden.keptRouteIds.find(id => shown.has(id))
+    if (keptId == null) {
       continue
     }
     const rows = byRoute.get(keptId) ?? []
-    rows.push({ ...routeToRouteCsv(copy, result.routeBufferGeographies?.get(copy.id)), hidden_copy: summary })
+    rows.push({ ...routeToRouteCsv(hidden.route, result.routeBufferGeographies?.get(hidden.route.id)), hidden_copy: hidden })
     byRoute.set(keptId, rows)
   }
   return byRoute
@@ -635,7 +636,7 @@ function routeCopyRows (row: Record<string, any>): Record<string, any>[] | undef
   return revealedCopies.value.has(row.id) ? routeCopyRowsByRoute.value.get(row.id) : undefined
 }
 function routeCopyCount (row: Record<string, any>): number {
-  return row.hidden_copy ? 0 : (routeCopyRowsByRoute.value.get(row.id)?.length ?? 0)
+  return routeCopyRowsByRoute.value.get(row.id)?.length ?? 0
 }
 
 const stopsReportData = computed((): TableReport => {

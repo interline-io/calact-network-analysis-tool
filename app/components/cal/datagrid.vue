@@ -248,9 +248,11 @@
               class="cal-datagrid-sub-row"
               :class="rowClass?.(sub)"
             >
+              <!-- The menu column keeps the menu button's space, so values line
+                   up with the row's. -->
               <td v-for="column in tableReport.columns" :key="column.key" :class="[column.class, columnClass(column)]">
-                <span v-if="isMenuColumn(column)" class="cal-datagrid-row-menu-cell">
-                  <span class="cal-datagrid-row-menu-spacer" />
+                <span :class="{ 'cal-datagrid-row-menu-cell': isMenuColumn(column) }">
+                  <span v-if="isMenuColumn(column)" class="cal-datagrid-row-menu-spacer" />
                   <slot
                     :name="`column-${column.key}`"
                     :row="sub"
@@ -260,15 +262,6 @@
                     {{ renderCell(column, sub[column.key]) }}
                   </slot>
                 </span>
-                <slot
-                  v-else
-                  :name="`column-${column.key}`"
-                  :row="sub"
-                  :column="column"
-                  :value="sub[column.key]"
-                >
-                  {{ renderCell(column, sub[column.key]) }}
-                </slot>
               </td>
             </tr>
             <!-- The note under a heading that has no other rows. -->
@@ -883,12 +876,12 @@ onMounted(() => {
 // Grouped grids keep their first cell for the group's button.
 const hasRowMenus = computed(() => !!props.rowActions && !props.groupKey)
 
-// The column whose cells lead with a row's menu button.
 // A row's sub-rows, if any.
 function subRowsOf (row: Record<string, any>): Record<string, any>[] {
   return (!props.groupKey && props.subRows?.(row)) || []
 }
 
+// The column whose cells lead with a row's menu button.
 function isMenuColumn (column: TableColumn): boolean {
   return hasRowMenus.value && column === tableReport.value?.columns[0]
 }

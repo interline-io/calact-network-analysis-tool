@@ -17,21 +17,6 @@ import {
   SIMILAR_ROUTE_START_TOLERANCE_SECONDS,
 } from '~~/src/core'
 
-export interface RouteMatchOptions {
-  // Two runs can match only when they start within this many seconds...
-  startToleranceSeconds: number
-  // ...and their first stops are within this many meters.
-  firstStopMaxMeters: number
-  // A route's trips run in another's when at least this share are matched.
-  runInFraction: number
-}
-
-export const DEFAULT_ROUTE_MATCH_OPTIONS: RouteMatchOptions = {
-  startToleranceSeconds: SIMILAR_ROUTE_START_TOLERANCE_SECONDS,
-  firstStopMaxMeters: SIMILAR_ROUTE_FIRST_STOP_MAX_METERS,
-  runInFraction: SIMILAR_ROUTE_RUN_IN_FRACTION,
-}
-
 export interface TripRun {
   // When the run leaves its first stop, in Unix seconds: its service day's
   // start in its agency's timezone plus the stop time (serviceDayStart), so a
@@ -52,7 +37,7 @@ export interface RouteRuns {
 }
 
 // How a route's trips compare with another route's, from the first route's
-// side. Open to new values.
+// side.
 export type RouteTripRelationship
   = | 'SAME_TRIPS' // each runs the other's trips
     | 'SUBSET' // its trips run in the other's, which runs more
@@ -82,11 +67,11 @@ function byStart (runs: TripRun[]): TripRun[] {
  * of one width this pairs as many runs as any matching could, so swapping a and
  * b gives the same count.
  */
-export function matchTrips (a: TripRun[], b: TripRun[], opts: RouteMatchOptions = DEFAULT_ROUTE_MATCH_OPTIONS): number {
+export function matchTrips (a: TripRun[], b: TripRun[]): number {
   const as = byStart(a)
   const bs = byStart(b)
   const used = new Array<boolean>(bs.length).fill(false)
-  const tol = opts.startToleranceSeconds
+  const tol = SIMILAR_ROUTE_START_TOLERANCE_SECONDS
   let pairs = 0
   let lo = 0
   for (const ta of as) {
@@ -94,7 +79,7 @@ export function matchTrips (a: TripRun[], b: TripRun[], opts: RouteMatchOptions 
       lo++
     }
     for (let k = lo; k < bs.length && bs[k]!.start <= ta.start + tol; k++) {
-      if (used[k] || haversineMeters(ta.firstStop, bs[k]!.firstStop) > opts.firstStopMaxMeters) {
+      if (used[k] || haversineMeters(ta.firstStop, bs[k]!.firstStop) > SIMILAR_ROUTE_FIRST_STOP_MAX_METERS) {
         continue
       }
       used[k] = true
@@ -112,7 +97,7 @@ export function matchTrips (a: TripRun[], b: TripRun[], opts: RouteMatchOptions 
  * differ when one side's trips also match runs on the days around the
  * compared dates.
  */
-export function relate (trips: number, otherTrips: number, matched: number, otherMatched: number, opts: RouteMatchOptions = DEFAULT_ROUTE_MATCH_OPTIONS): RouteTripRelationship {
+export function relate (trips: number, otherTrips: number, matched: number, otherMatched: number): RouteTripRelationship {
   if (trips === 0) {
     return 'NO_TRIPS'
   }
@@ -122,8 +107,8 @@ export function relate (trips: number, otherTrips: number, matched: number, othe
   if (matched === 0 && otherMatched === 0) {
     return 'DISJOINT'
   }
-  const runsIn = matched / trips >= opts.runInFraction
-  const otherRunsIn = otherMatched / otherTrips >= opts.runInFraction
+  const runsIn = matched / trips >= SIMILAR_ROUTE_RUN_IN_FRACTION
+  const otherRunsIn = otherMatched / otherTrips >= SIMILAR_ROUTE_RUN_IN_FRACTION
   if (runsIn && otherRunsIn) {
     return 'SAME_TRIPS'
   }
@@ -140,14 +125,14 @@ export function relate (trips: number, otherTrips: number, matched: number, othe
  * Match each side's trips in the other's runs, counting only the runs on the
  * compared dates, and say how the two relate.
  */
-export function compareRoutes (a: RouteRuns, b: RouteRuns, opts: RouteMatchOptions = DEFAULT_ROUTE_MATCH_OPTIONS): RouteComparison {
-  const matchedTrips = matchTrips(a.counted, [...b.counted, ...b.around], opts)
-  const otherMatched = matchTrips(b.counted, [...a.counted, ...a.around], opts)
+export function compareRoutes (a: RouteRuns, b: RouteRuns): RouteComparison {
+  const matchedTrips = matchTrips(a.counted, [...b.counted, ...b.around])
+  const otherMatched = matchTrips(b.counted, [...a.counted, ...a.around])
   return {
     trips: a.counted.length,
     otherTrips: b.counted.length,
     matchedTrips,
-    relationship: relate(a.counted.length, b.counted.length, matchedTrips, otherMatched, opts),
+    relationship: relate(a.counted.length, b.counted.length, matchedTrips, otherMatched),
   }
 }
 
