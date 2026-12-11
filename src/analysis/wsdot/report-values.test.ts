@@ -1,4 +1,4 @@
-import { assert, describe, it, expect, vi, type Mock } from 'vitest'
+import { describe, it, expect, vi, type Mock } from 'vitest'
 import { runAnalysis, type WSDOTReportConfig, type WSDOTStopResult } from './index'
 import {
   parseDate,
@@ -6,7 +6,7 @@ import {
   type Bbox,
   type GraphQLClient,
 } from '~~/src/core'
-import { isRunRefusal, StopDepartureTuple, type ScenarioProgress } from '~~/src/scenario'
+import { StopDepartureTuple, type ScenarioProgress } from '~~/src/scenario'
 import { stopCensusQuery } from '~~/src/tl'
 
 // The values the report actually puts in front of a user: which service level
@@ -267,9 +267,7 @@ const EXPECTED: Record<string, LevelFlags> = {
 describe('WSDOT report values (hermetic)', () => {
   it('classifies each stop at the levels its service earns', async () => {
     const { controller } = capture()
-    const result = await runAnalysis(controller, hermeticConfig, fixtureClient())
-    assert(!isRunRefusal(result), 'the run refused')
-    const { wsdotResult } = result
+    const { wsdotResult } = await runAnalysis(controller, hermeticConfig, fixtureClient())
 
     const byStopId = new Map(wsdotResult.stops.map(s => [s.stopId, s]))
     expect([...byStopId.keys()].sort()).toEqual(['stop_1', 'stop_2', 'stop_3', 'stop_4'])
@@ -312,9 +310,7 @@ describe('WSDOT report values (hermetic)', () => {
     // successful and empty. A stop with no service has to arrive as a stop
     // with no service, not as a missing row.
     const { controller } = capture()
-    const result = await runAnalysis(controller, hermeticConfig, fixtureClient())
-    assert(!isRunRefusal(result), 'the run refused')
-    const { wsdotResult } = result
+    const { wsdotResult } = await runAnalysis(controller, hermeticConfig, fixtureClient())
 
     const unserved = wsdotResult.stops.find(s => s.stopId === 'stop_3')
     expect(unserved).toBeDefined()

@@ -140,15 +140,16 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     if (controller.signal.aborted) {
       return false
     }
-    const query = ((performance.now() - queryStart) / 1000).toFixed(2)
+    // A server-reported failure is already in `error`; only a stream that
+    // stopped without saying anything gets the generic cause.
+    if (!success && !error.value) {
+      error.value = new Error('Stream ended unexpectedly. The server may have run out of memory. Try a smaller region.')
+    }
+    const queryEnd = performance.now()
+    const query = ((queryEnd - queryStart) / 1000).toFixed(2)
     // A run that didn't finish loads nothing: what arrived before it stopped
     // is part of a run, and would read as the whole of one.
     if (!success) {
-      // A server-reported failure or refusal is already in `error`; only a
-      // stream that stopped without saying anything gets the generic cause.
-      if (!error.value) {
-        error.value = new Error('Stream ended unexpectedly. The server may have run out of memory. Try a smaller region.')
-      }
       console.log(`[${endpoint}] ${mode} run failed: query ${query}s`)
       return false
     }
@@ -164,7 +165,9 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     receiver.onComplete()
     // Waits for the watchers and renders that the new data triggers
     await nextTick()
-    const processing = ((performance.now() - processingStart) / 1000).toFixed(2)
+    const processingEnd = performance.now()
+
+    const processing = ((processingEnd - processingStart) / 1000).toFixed(2)
     console.log(`[${endpoint}] ${mode} run ${failed.value ? 'failed' : 'finished'}: query ${query}s, processing ${processing}s`)
     return true
   }

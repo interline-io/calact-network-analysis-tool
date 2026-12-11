@@ -115,7 +115,7 @@ async function resolveFeedVersionsForScenario (
 }
 
 // The versions an exact run uses: the listed ones, each looked up by id, or
-// why the run can't use them (applyExactFeedVersions, tested separately)
+// why the run can't use them
 async function fetchExactFeedVersions (
   listed: Record<string, number>,
   client: GraphQLClient,
@@ -134,9 +134,7 @@ async function fetchExactFeedVersions (
   }
 }
 
-// The feed versions a run uses: the listed ones alone for an exact run,
-// otherwise the active versions in the specified area, with the picker's
-// overrides and exclusions applied
+// Fetch active feed versions in the specified area, or exactly the listed ones
 export async function runFeedVersionsPhase (
   config: FeedVersionsPhaseConfig,
   client: GraphQLClient,
@@ -168,8 +166,7 @@ export async function runFeedVersionsPhase (
   return { feedVersions }
 }
 
-// The active feed versions in the specified area, with the picker's overrides
-// and exclusions applied
+// Fetch active feed versions in the specified area
 async function searchFeedVersions (
   config: FeedVersionsPhaseConfig,
   client: GraphQLClient,

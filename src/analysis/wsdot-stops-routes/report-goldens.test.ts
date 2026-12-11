@@ -1,7 +1,6 @@
-import { assert, describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll } from 'vitest'
 import { runAnalysis, type WSDOTStopsRoutesReport } from './index'
 import type { WSDOTReportConfig } from '~~/src/analysis/wsdot'
-import { isRunRefusal } from '~~/src/scenario'
 import {
   apiFetch,
   BasicGraphQLClient,
@@ -58,9 +57,8 @@ beforeAll(async () => {
     (process.env.TRANSITLAND_API_BASE || 'http://localhost:28080') + '/query',
     apiFetch(''),
   )
-  const result = await runAnalysis(noopController(), config, client)
-  assert(!isRunRefusal(result), 'the run refused')
-  report = result.stopsRoutesReport
+  const { stopsRoutesReport } = await runAnalysis(noopController(), config, client)
+  report = stopsRoutesReport
 }, 300000)
 
 // The level columns are counts here rather than booleans, so they are summed.

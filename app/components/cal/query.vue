@@ -521,7 +521,6 @@ const fvOverrideCount = computed(() => {
   return parsed.picks.size + parsed.excluded.size
 })
 
-// Only the user's confirmation here unfreezes a saved query's feed versions
 const showUnfreeze = ref(false)
 function unfreeze () {
   fvidsOnly.value = false

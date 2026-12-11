@@ -24,7 +24,7 @@ import type {
   FareCategory,
 } from '~~/src/tl'
 import { StopDepartureCache, FlexDepartureCache } from '~~/src/tl'
-import { runProgressStream, type ProgressEmit, type RunRefusal } from './progress-stream'
+import { runProgressStream, type ProgressEmit } from './progress-stream'
 import { phaseDone, type PhaseOpts } from './phases/common'
 import {
   runFeedVersionsPhase,
@@ -84,8 +84,8 @@ export interface ScenarioConfig extends QueryArea {
   feedVersionOverrides?: Record<string, number>
   // Picker-excluded onestop_ids. Dropped before any stop/route fetch.
   excludedFeeds?: string[]
-  // Run the versions in feedVersionOverrides and no others: a saved query's
-  // frozen set. The run stops if any of them isn't available.
+  // Run the versions in feedVersionOverrides and no others, stopping if any
+  // isn't available
   exactFeedVersions?: boolean
   // 0 disables the per-entity buffer passes (C/D/E/F).
   stopBufferRadius?: number
@@ -251,36 +251,42 @@ export interface ScenarioProgress {
 }
 
 // Stream scenario NDJSON to a controller without accumulating — the
-// memory-constrained server/BFF path. Resolves to the run's refusal, if it
-// refused.
-export async function streamScenario (controller: ReadableStreamDefaultController, config: ScenarioConfig, client: GraphQLClient): Promise<RunRefusal | undefined> {
+// memory-constrained server/BFF path.
+export async function streamScenario (controller: ReadableStreamDefaultController, config: ScenarioConfig, client: GraphQLClient): Promise<void> {
   // One derived plan flows to both the announcement and the fetcher's
   // execution gate, so the two cannot drift.
   const plan = scenarioPhasePlan(config)
-  return runProgressStream(requestStream(controller), client, {
+  await runProgressStream(requestStream(controller), client, {
     startMessage: 'Starting scenario fetcher',
     config,
     phasePlan: plan,
-  }, (emit, onError) => new ScenarioFetcher(config, client, emit, { onError, plan }).fetch())
+  }, async (emit, onError) => {
+    const fetcher = new ScenarioFetcher(config, client, emit, { onError, plan })
+    return fetcher.fetch()
+  })
 }
 
 // Run the scenario fetcher, both streaming to the controller and returning
-// the accumulated data, or the run's refusal — the CLI path.
-export async function runScenarioFetcher (controller: ReadableStreamDefaultController, config: ScenarioConfig, client: GraphQLClient): Promise<ScenarioData | RunRefusal> {
+// the accumulated data — the CLI path. A refused run returns no data, and its
+// stream ends with the reason.
+export async function runScenarioFetcher (controller: ReadableStreamDefaultController, config: ScenarioConfig, client: GraphQLClient): Promise<ScenarioData> {
   const { inputStream, outputStream } = multiplexStream(requestStream(controller))
   const receiver = new ScenarioDataReceiver({})
   const scenarioClientProgress = new ScenarioStreamReceiver().processStream(outputStream, receiver)
 
   const plan = scenarioPhasePlan(config)
-  const refusal = await runProgressStream(inputStream, client, {
+  await runProgressStream(inputStream, client, {
     startMessage: 'Starting scenario fetcher',
     config,
     phasePlan: plan,
-  }, (emit, onError) => new ScenarioFetcher(config, client, emit, { onError, plan }).fetch())
+  }, async (emit, onError) => {
+    const fetcher = new ScenarioFetcher(config, client, emit, { onError, plan })
+    return fetcher.fetch()
+  })
 
   // Ensure all scenario client progress has been processed
   const { data } = await scenarioClientProgress
-  return refusal ?? data
+  return data
 }
 
 // ============================================================================

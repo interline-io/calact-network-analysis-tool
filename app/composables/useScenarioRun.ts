@@ -121,8 +121,6 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
     } finally {
       runInFlight.value = Math.max(0, runInFlight.value - 1)
     }
-    // Save freezes the feed versions a run used, so only a run that loaded
-    // with no failed requests records its inputs.
     if (loaded && !stream.failed.value) {
       runInputs.value = pinned
     }

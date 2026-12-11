@@ -47,8 +47,8 @@ export const DEPRIORITIZED_FEED_ONESTOP_IDS: ReadonlySet<string> = new Set([
 // version ids the user picked so the scenario fetcher knows their sha1s.
 // Also carries display fields (fetched_at, calendar range, names) so the
 // Query panel's override summary can describe each pick without a second
-// query, and the import status an exact run checks. A lookup by ids still
-// takes the API's default limit of 100, so it asks for the maximum.
+// query; the scenario-side consumer just ignores the extras. A lookup by ids
+// still takes the API's default limit of 100, so it asks for the maximum.
 export const feedVersionsByIdsQuery = gql`
 query FeedVersionsByIds($ids: [Int!]) {
   feed_versions(limit: 1000, ids: $ids) {
@@ -113,7 +113,7 @@ export interface FeedVersionGtfsImportRow {
   updated_at: string | null
 }
 
-// The fields of an import row that say whether the import has finished and succeeded
+// The fields of an import row that say whether it finished and succeeded
 export type FeedVersionImportState = Pick<FeedVersionGtfsImportRow, 'in_progress' | 'success'>
 
 export interface FeedVersionServiceWindow {
@@ -418,7 +418,7 @@ export function applyFeedVersionOverrides (
 
 // A listed feed version a run can't use, and why. 'not-found': its feed has no
 // version with that id that the caller can read. 'not-imported': its import
-// hasn't succeeded, so a run would find none of its stops or routes.
+// hasn't succeeded.
 export interface UnavailableFeedVersion {
   onestop_id: string
   fv_id: number

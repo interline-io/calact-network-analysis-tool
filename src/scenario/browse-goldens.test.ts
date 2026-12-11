@@ -1,6 +1,5 @@
-import { assert, describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll } from 'vitest'
 import {
-  isRunRefusal,
   runScenarioFetcher,
   applyScenarioResultFilter,
   getSelectedDateRange,
@@ -63,7 +62,6 @@ beforeAll(async () => {
     apiFetch(''),
   )
   const data = await runScenarioFetcher(noopController(), config, client)
-  assert(!isRunRefusal(data), 'the run refused')
   filtered = applyScenarioResultFilter(data, config, {})
   dates = getSelectedDateRange(config)
 }, 300000)

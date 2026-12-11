@@ -1,7 +1,6 @@
-import { assert, describe, it, expect, vi, type Mock } from 'vitest'
+import { describe, it, expect, vi, type Mock } from 'vitest'
 import { runAnalysis, WSDOT_PHASE_PLAN, type WSDOTProgress, type WSDOTReportConfig } from './index'
 import { parseDate, SCENARIO_DEFAULTS, type Bbox, type GraphQLClient } from '~~/src/core'
-import { isRunRefusal } from '~~/src/scenario'
 import { stopCensusQuery } from '~~/src/tl'
 
 class MockGraphQLClient implements GraphQLClient {
@@ -104,9 +103,7 @@ function servingClient () {
 
 async function run (opts?: { retainScenarioEntities?: boolean }) {
   const controller = { enqueue: vi.fn(), close: vi.fn(), error: vi.fn() } as unknown as ReadableStreamDefaultController
-  const result = await runAnalysis(controller, config, client(), opts)
-  assert(!isRunRefusal(result), 'the run refused')
-  return result
+  return runAnalysis(controller, config, client(), opts)
 }
 
 // Captures the NDJSON events a client would see.

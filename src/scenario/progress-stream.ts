@@ -1,9 +1,7 @@
-// The stream envelope every scenario-shaped run shares.
-//
-// It sends the opening 'ready' event, reports failures, ends the stream with
-// 'complete' or with an error saying why the run failed or refused, and closes
-// the stream once. Only the envelope knows when the whole run has finished, so
-// completion belongs here.
+// The stream envelope every scenario-shaped run shares: the opening 'ready'
+// event, a whole-run failure reporter, error reporting on the stream, exactly
+// one 'complete', and exactly one close. Only the envelope knows when the
+// whole run is finished, so completion belongs here.
 
 import { GenericStreamSender } from '~~/src/core'
 import type { GraphQLClient } from '~~/src/core'

@@ -1,9 +1,9 @@
 import { requestStream, type GraphQLClient } from '~~/src/core'
 import {
+  isRunRefusal,
   runProgressStream,
   ScenarioFetcher,
   ScenarioDataReceiver,
-  type RunRefusal,
   type ScenarioData,
 } from '~~/src/scenario'
 import { WSDOTFrequencyAggregator } from './frequency'
@@ -39,11 +39,11 @@ export async function runAnalysis (
   config: WSDOTReportConfig,
   client: GraphQLClient,
   opts: WSDOTAnalysisOptions = {},
-): Promise<{ scenarioData: ScenarioData, wsdotResult: WSDOTReport } | RunRefusal> {
+): Promise<{ scenarioData: ScenarioData, wsdotResult: WSDOTReport }> {
   // The envelope owns the stream lifecycle. 'complete' fires only after the
   // report phases finish, so a mid-analysis failure can never arrive as a
   // successful empty report — which would read as a statewide service desert.
-  return runProgressStream(requestStream(controller), client, {
+  const result = await runProgressStream(requestStream(controller), client, {
     startMessage: 'Starting WSDOT fetcher',
     config,
     phasePlan: WSDOT_PHASE_PLAN,
@@ -92,8 +92,6 @@ export async function runAnalysis (
       onError,
       plan: WSDOT_PHASE_PLAN,
     })
-    // A run that can't go on returns why rather than an empty report, which
-    // would read as a statewide service desert
     const refusal = await fetcher.fetch()
     if (refusal) {
       return refusal
@@ -123,6 +121,10 @@ export async function runAnalysis (
       },
     }
   })
+  // A refused run returns an empty report; its stream ends with the reason
+  return isRunRefusal(result)
+    ? { scenarioData: new ScenarioDataReceiver({}).getCurrentData(), wsdotResult: { stops: [], levelStops: {}, levelLayers: {}, levelGeometry: {}, bboxIntersection: [] } }
+    : result
 }
 
 // Receiver for browser consumers, which reassemble the report from the

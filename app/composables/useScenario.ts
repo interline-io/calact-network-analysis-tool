@@ -179,8 +179,7 @@ export function useScenario (deps: UseScenarioDeps) {
     // The census panel splits every geography inside and outside the stop
     // buffers, so the run always asks for the outside clip.
     includeOutsideClip: true,
-    // Feed version picks from the Query-tab picker modal, or a saved query's
-    // frozen set.
+    // Feed version picks from the Query-tab picker modal.
     feedVersionOverrides: fvidsForConfig.value.feedVersionOverrides,
     excludedFeeds: fvidsForConfig.value.excludedFeeds,
     exactFeedVersions: fvidsOnly.value,
@@ -342,8 +341,8 @@ export function useScenario (deps: UseScenarioDeps) {
     pinScenarioInputs,
   })
 
-  // Whether the loaded data came from a run that loaded with no failures and
-  // the query's current inputs, so it describes the scenario the query names
+  // Whether the loaded data came from a run of the query's current inputs that
+  // had no failures
   const inputsMatchRun = computed(() => !!run.runInputs.value && sameInputValues(run.runInputs.value, inputValues.value))
 
   // The state each refetch shares with the run.

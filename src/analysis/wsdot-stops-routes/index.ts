@@ -1,6 +1,6 @@
 import type { WSDOTReport, WSDOTReportConfig } from '~~/src/analysis/wsdot'
 import type { GraphQLClient } from '~~/src/core'
-import { isRunRefusal, type RunRefusal, type ScenarioData } from '~~/src/scenario'
+import type { ScenarioData } from '~~/src/scenario'
 
 import { routesById } from '~~/src/tl'
 import { runAnalysis as runWsdotAnalysis } from '~~/src/analysis/wsdot'
@@ -78,15 +78,11 @@ export interface WSDOTAgencyResult {
 
 export type WSDOTStopsRoutesReportConfig = WSDOTReportConfig
 
-export async function runAnalysis (controller: ReadableStreamDefaultController, config: WSDOTReportConfig, client: GraphQLClient): Promise<{ scenarioData: ScenarioData, wsdotReport: WSDOTReport, stopsRoutesReport: WSDOTStopsRoutesReport } | RunRefusal> {
+export async function runAnalysis (controller: ReadableStreamDefaultController, config: WSDOTReportConfig, client: GraphQLClient): Promise<{ scenarioData: ScenarioData, wsdotReport: WSDOTReport, stopsRoutesReport: WSDOTStopsRoutesReport }> {
   // This report is built from the returned ScenarioData rather than from the
   // stream, and exports whole stops and route shapes, so it is the one caller
   // that needs the entities kept rather than only relayed.
-  const result = await runWsdotAnalysis(controller, config, client, { retainScenarioEntities: true })
-  if (isRunRefusal(result)) {
-    return result
-  }
-  const { scenarioData, wsdotResult } = result
+  const { scenarioData, wsdotResult } = await runWsdotAnalysis(controller, config, client, { retainScenarioEntities: true })
   const stopsRoutesReport = processWsdotStopsRoutesReport(scenarioData, wsdotResult)
   return { scenarioData, wsdotReport: wsdotResult, stopsRoutesReport }
 }

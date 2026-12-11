@@ -80,7 +80,7 @@ const props = withDefaults(defineProps<{
   modelValue?: string
   // Modal context: rows render a draggable analysis window.
   rangeEditable?: boolean
-  // The picks are the whole set the query runs: a feed without one is left out
+  // Whether the picks are the whole set, so a feed without one shows as excluded
   frozen?: boolean
 }>(), {
   selectable: false,

@@ -1354,12 +1354,8 @@ function closeLoadingModal () {
 
 const showSaveQueryModal = ref(false)
 
-// Why Save query can't save the query, or empty if it can.
-//
-// A custom area must be saved boundaries: the URL can't hold a file being
-// uploaded. A saved query keeps the feed versions its run used, so the loaded
-// data has to come from a run that loaded with no failures and the query's
-// current inputs.
+// Why Save query can't save the query, or empty if it can. A custom area must
+// be saved boundaries: the URL can't hold a file being uploaded.
 const saveQueryBlocker = computed((): string => {
   if (geomSource.value === 'custom' && sessionUpload.value?.result) {
     return 'save its uploaded boundary first'

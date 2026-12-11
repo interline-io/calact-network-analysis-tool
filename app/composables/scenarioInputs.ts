@@ -28,8 +28,8 @@ export function fetchModeBackend (mode: FetchMode): 'default' | 'hybrid' {
   return mode === 'hybrid' ? 'hybrid' : 'default'
 }
 
-// The URL keys a scenario's inputs keep in a query. The debug menu's fetch mode
-// is an input too, but belongs to the session rather than the query.
+// The URL keys a scenario's inputs keep in a query, all but the session's
+// fetchMode
 export const SCENARIO_INPUT_KEYS = [
   'example',
   'bbox',
@@ -67,8 +67,7 @@ export interface ScenarioInputs {
   tableDatasetName: ComputedRef<string>
   // fvids CSV — see parseFvids/serializeFvids for the encoding.
   fvids: WritableComputedRef<string>
-  // Whether fvids lists every feed version a run uses: a saved query's frozen
-  // set, which only an explicit unfreeze clears
+  // Whether fvids lists every feed version a run uses
   fvidsOnly: WritableComputedRef<boolean>
   // Debug only, and never saved. Kept with the inputs because the hybrid
   // backend can answer with different data.
@@ -170,7 +169,7 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     return values
   })
 
-  // Records the inputs a run uses in the query (see scenarioInputsToPin)
+  // Records the inputs a run uses in the query (see scenarioInputsToPin).
   function pinScenarioInputs (): ScenarioInputValues {
     const pin = scenarioInputsToPin({
       geomSource: geomSource.value,

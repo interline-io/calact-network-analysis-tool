@@ -117,8 +117,7 @@ const props = withDefaults(defineProps<{
   endDate: Date
   fvids?: string
   bbox: Bbox
-  // Whether fvids is a saved query's frozen set, which only an unfreeze on
-  // the Query tab changes
+  // Whether fvids is a saved query's frozen set
   frozen?: boolean
 }>(), {
   fvids: '',
@@ -265,7 +264,6 @@ const overrideCount = computed(() => {
   return parsed.picks.size + parsed.excluded.size
 })
 
-// The footer's count: the staged overrides, or the frozen set
 const countLabel = computed(() => {
   const n = overrideCount.value
   return props.frozen
