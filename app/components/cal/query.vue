@@ -471,12 +471,8 @@ const {
   endDate,
   geographyIds,
   geomSource,
-  geomLayer,
   savedGeographies,
   geoDatasetName,
-  includeFixedRoute,
-  includeFlexAreas,
-  includeCensus,
   fvids,
   fetchMode,
   applyDatesAndFvids,
@@ -495,7 +491,8 @@ const fvOverrideCount = computed(() => {
   const parsed = parseFvids(fvids.value)
   return parsed.picks.size + parsed.excluded.size
 })
-const { aggregateLayer } = props.scenarioParams.display
+const { includeFixedRoute, includeFlexAreas, includeCensus, aggregateLayer } = props.scenarioParams.fetchSettings
+const { geomLayer } = props.scenarioParams.display
 const debugMenu = useDebugMenu()
 const geomSearch = ref('')
 // Single-day mode is an explicit opt-in: derived from the committed dates on

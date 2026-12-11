@@ -37,7 +37,7 @@ const emit = defineEmits<{
   exit: []
 }>()
 
-const { showAggAreas } = props.scenarioParams.display
+const { showAggAreas } = props.scenarioParams.fetchSettings
 
 // The maps take the height the drawer leaves them
 const rootEl = ref<HTMLElement | null>(null)

@@ -242,10 +242,10 @@ const {
   startDate,
   endDate,
   geomSource,
-  fixedRouteEnabled,
 } = props.scenarioParams.inputs
 const {
   selectedRouteTypes,
+  fixedRouteEnabled,
   flexServicesEnabled,
 } = props.scenarioParams.filters
 

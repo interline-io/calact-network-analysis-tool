@@ -217,8 +217,10 @@ const props = defineProps<{
   revealKey?: number
 }>()
 
-const { aggregateLayer, onlyWithStops, dataDisplayMode, isAllDayMode } = props.scenarioParams.display
-const { startDate, endDate, fixedRouteEnabled, stopBufferRadius, stopBufferLayer, geoDatasetName } = props.scenarioParams.inputs
+const { onlyWithStops, dataDisplayMode, isAllDayMode } = props.scenarioParams.display
+const { startDate, endDate, geoDatasetName } = props.scenarioParams.inputs
+const { aggregateLayer, stopBufferRadius, stopBufferLayer } = props.scenarioParams.fetchSettings
+const { fixedRouteEnabled } = props.scenarioParams.filters
 
 const emit = defineEmits<{
   openBufferDetails: [payload: BufferDetailsPayload]

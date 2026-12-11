@@ -133,10 +133,10 @@ const props = defineProps<{
   agencyFilterItems?: AgencyFilterItem[]
 }>()
 
-const { fixedRouteEnabled } = props.scenarioParams.inputs
 const {
   selectedRouteTypes,
   selectedAgencies,
+  fixedRouteEnabled,
   flexServicesEnabled,
 } = props.scenarioParams.filters
 

@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import { computed, isReadonly } from 'vue'
 import type { LocationQuery } from 'vue-router'
-import { createScenarioDisplay, SCENARIO_DISPLAY_KEYS } from '../../app/composables/scenarioDisplay'
+import { COMPARISON_SHARED_KEYS, createScenarioParams } from '../../app/composables/scenarioParams'
 
 describe('createScenarioDisplay', () => {
-  it('reads its settings only from SCENARIO_DISPLAY_KEYS', () => {
-    // A comparison shares exactly these keys with the URL, so a setting read
-    // from any other key would differ between the two maps.
+  it('reads its settings only from keys a comparison shares', () => {
+    // A comparison shares these keys with the URL, so a setting read from any
+    // other key would differ between the two maps. The boundary search's
+    // layer is the exception: it belongs to the Query tab, which only the
+    // page's own query has.
     const read = new Set<string>()
     const query = computed(() => new Proxy({} as LocationQuery, {
       get: (_, key) => {
@@ -16,7 +18,7 @@ describe('createScenarioDisplay', () => {
         return undefined
       },
     }))
-    const display = createScenarioDisplay({
+    const { display } = createScenarioParams({
       query,
       setQuery: async () => {},
       getArrayParam: () => undefined,
@@ -31,7 +33,7 @@ describe('createScenarioDisplay', () => {
       }
     }
     expect(read.size).toBeGreaterThan(0)
-    const shared: readonly string[] = SCENARIO_DISPLAY_KEYS
+    const shared: readonly string[] = [...COMPARISON_SHARED_KEYS, 'geomLayer']
     expect([...read].filter(key => !shared.includes(key))).toEqual([])
   })
 })

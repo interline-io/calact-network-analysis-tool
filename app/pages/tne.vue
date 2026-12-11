@@ -405,9 +405,8 @@ import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type T
 import { useUrlQuery } from '~/composables/useUrlQuery'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
-import { createScenarioParams } from '~/composables/scenarioParams'
+import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scenarioParams'
 import { fetchModeBackend } from '~/composables/scenarioInputs'
-import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { geographyBboxQuery } from '~~/src/tl'
@@ -453,12 +452,11 @@ const scenarioParams = createScenarioParams(urlQuery)
 // The file being uploaded on the Query tab, which the URL can't hold
 const { upload: sessionUpload } = useUploadedGeography()
 const {
-  showAggAreas,
-  aggClipMode,
   choroplethElement,
   showBbox,
   unitSystem,
   dataDisplayMode,
+  geomLayer,
 } = scenarioParams.display
 const {
   bbox,
@@ -467,19 +465,22 @@ const {
   endDate,
   geographyIds,
   geomSource,
-  geomLayer,
   geoDatasetName,
   savedGeographies,
+  pinScenarioInputs,
+} = scenarioParams.inputs
+const {
+  showAggAreas,
+  aggClipMode,
   stopBufferRadius,
   clusterDistance,
-  pinScenarioInputs,
-  fixedRouteEnabled,
-} = scenarioParams.inputs
+} = scenarioParams.fetchSettings
 const {
   startTime,
   endTime,
   selectedWeekdays,
   selectedWeekdayMode,
+  fixedRouteEnabled,
   flexServicesEnabled,
 } = scenarioParams.filters
 
@@ -536,11 +537,9 @@ const {
 // in memory, and it shares the URL's display settings, so both maps display
 // alike. Its scenario sits idle until a comparison loads.
 const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
-const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, SCENARIO_DISPLAY_KEYS))
-const {
-  stopBufferRadius: comparisonStopBufferRadius,
-  fixedRouteEnabled: comparisonFixedRouteEnabled,
-} = comparisonParams.inputs
+const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, COMPARISON_SHARED_KEYS))
+const { stopBufferRadius: comparisonStopBufferRadius } = comparisonParams.fetchSettings
+const { fixedRouteEnabled: comparisonFixedRouteEnabled } = comparisonParams.filters
 const comparison = reactive(useScenario({ scenarioParams: comparisonParams, fetchMode }))
 
 definePageMeta({
@@ -1442,8 +1441,8 @@ async function resetFilters () {
     flexColorBy: undefined,
     stopBufferRadius: undefined,
     stopBufferLayer: undefined,
-    // Map Display panel — every key createScenarioDisplay owns, so a cleared
-    // scenario doesn't inherit an overlay configured for the last one.
+    // The Map Display panel, so a cleared scenario doesn't inherit an overlay
+    // configured for the last one.
     showAggAreas: undefined,
     aggClip: undefined,
     aggregateLayer: undefined,
