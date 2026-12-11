@@ -82,7 +82,7 @@
       :open="false"
       class="mb-4"
     >
-      <div class="content is-small">
+      <div class="content">
         <p>{{ collapsedStopsNote.stopsSummary }}</p>
         <ul v-if="collapsedStopsNote.removed.length > 0">
           <li v-for="s of collapsedStopsNote.removed" :key="s.id">
@@ -99,9 +99,7 @@
       :open="false"
       class="mb-4"
     >
-      <p class="is-size-7">
-        {{ collapsedStopsNote.areasSummary }}
-      </p>
+      <p>{{ collapsedStopsNote.areasSummary }}</p>
     </cat-msg>
 
     <!-- Transfers at one stop or cluster, given by the page. -->
