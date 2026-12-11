@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll } from 'vitest'
+import { assert, describe, it, expect, beforeAll } from 'vitest'
 import { runAnalysis, type WSDOTStopsRoutesReport } from './index'
 import type { WSDOTReportConfig } from '~~/src/analysis/wsdot'
+import { isRunRefusal } from '~~/src/scenario'
 import {
   apiFetch,
   BasicGraphQLClient,
@@ -60,8 +61,9 @@ beforeAll(async () => {
     (process.env.TRANSITLAND_API_BASE || 'http://localhost:28080') + '/query',
     apiFetch(''),
   )
-  const { stopsRoutesReport } = await runAnalysis(noopController(), config, client)
-  report = stopsRoutesReport
+  const result = await runAnalysis(noopController(), config, client)
+  assert(!isRunRefusal(result), 'the run refused')
+  report = result.stopsRoutesReport
 }, 300000)
 
 function rowFor (feedOnestopId: string) {

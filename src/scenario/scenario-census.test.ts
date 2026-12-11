@@ -1,4 +1,4 @@
-import { beforeAll, describe, it, expect, vi, type Mock } from 'vitest'
+import { assert, beforeAll, describe, it, expect, vi, type Mock } from 'vitest'
 import {
   type GraphQLClient,
   type Bbox,
@@ -10,6 +10,7 @@ import {
   BasicGraphQLClient,
 } from '~~/src/core'
 import {
+  isRunRefusal,
   runCensusValuesPhase,
   runScenarioFetcher,
   applyScenarioResultFilter,
@@ -131,6 +132,7 @@ describe('scenario census pipeline (hermetic)', () => {
 
       const config = censusConfig(c.layer)
       const data = await runScenarioFetcher(noopController(), config, client)
+      assert(!isRunRefusal(data), 'the run refused')
 
       // Exactly two GraphQL calls: feed-versions then census-values.
       expect(client.mockQuery).toHaveBeenCalledTimes(2)
@@ -182,6 +184,7 @@ describe('scenario census pipeline (integration)', () => {
   for (const c of CASES) {
     it(`fetches real ${c.layer} census values from the server`, async () => {
       const data = await runScenarioFetcher(noopController(), censusConfig(c.layer), client)
+      assert(!isRunRefusal(data), 'the run refused')
 
       // The census-values query returned geographies for the requested layer.
       expect(data.censusGeographies!.size).toBeGreaterThan(0)
@@ -234,6 +237,7 @@ describe('admin-boundary query area (integration)', () => {
     }
     const config: ScenarioConfig = { ...censusConfig('tract'), bbox: undefined, geographyIds }
     const data = await runScenarioFetcher(noopController(), config, client)
+    assert(!isRunRefusal(data), 'the run refused')
     const tracts = [...data.censusGeographies!.entries()]
 
     // Every tract in each county is fully inside the query area.
@@ -275,7 +279,9 @@ describe('stop-buffer clips (integration)', () => {
 
   let data: ScenarioData
   beforeAll(async () => {
-    data = await runScenarioFetcher(noopController(), clipConfig, client)
+    const result = await runScenarioFetcher(noopController(), clipConfig, client)
+    assert(!isRunRefusal(result), 'the run refused')
+    data = result
   }, 300000)
 
   it('splits each tract between the inside and outside clips', () => {
@@ -373,9 +379,12 @@ describe('polygon query area (integration)', () => {
   let byBbox: ScenarioData
   let byPolygon: ScenarioData
   beforeAll(async () => {
-    byBbox = await runScenarioFetcher(noopController(), bboxConfig, client)
+    const bboxResult = await runScenarioFetcher(noopController(), bboxConfig, client)
     // The run's bbox is still sent, as the app does; the polygon outranks it.
-    byPolygon = await runScenarioFetcher(noopController(), { ...bboxConfig, polygon: POLYGON }, client)
+    const polygonResult = await runScenarioFetcher(noopController(), { ...bboxConfig, polygon: POLYGON }, client)
+    assert(!isRunRefusal(bboxResult) && !isRunRefusal(polygonResult), 'a run refused')
+    byBbox = bboxResult
+    byPolygon = polygonResult
   }, 300000)
 
   it('finds the same stops', () => {
@@ -419,6 +428,7 @@ describe('per-stop census pipeline (integration)', () => {
 
   it('carries the aggregation layer from the phase through to the aggregation table', async () => {
     const data = await runScenarioFetcher(noopController(), stopCensusConfig, client)
+    assert(!isRunRefusal(data), 'the run refused')
     expect(data.stops.length).toBeGreaterThan(0)
 
     // 1) The phase answered for every stop the run discovered, at one layer.

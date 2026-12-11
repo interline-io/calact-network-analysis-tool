@@ -3,6 +3,7 @@ import {
   runProgressStream,
   ScenarioFetcher,
   ScenarioDataReceiver,
+  type RunRefusal,
   type ScenarioData,
 } from '~~/src/scenario'
 import { WSDOTFrequencyAggregator } from './frequency'
@@ -38,7 +39,7 @@ export async function runAnalysis (
   config: WSDOTReportConfig,
   client: GraphQLClient,
   opts: WSDOTAnalysisOptions = {},
-): Promise<{ scenarioData: ScenarioData, wsdotResult: WSDOTReport }> {
+): Promise<{ scenarioData: ScenarioData, wsdotResult: WSDOTReport } | RunRefusal> {
   // The envelope owns the stream lifecycle. 'complete' fires only after the
   // report phases finish, so a mid-analysis failure can never arrive as a
   // successful empty report — which would read as a statewide service desert.
@@ -46,7 +47,7 @@ export async function runAnalysis (
     startMessage: 'Starting WSDOT fetcher',
     config,
     phasePlan: WSDOT_PHASE_PLAN,
-  }, async (emit, onError, refuse) => {
+  }, async (emit, onError) => {
     // Phase gating comes from the declared plan, never from browse flags; the
     // copy pins only parameters. departureDates defaults to the report's own
     // days so departure cost doesn't follow the scenario range.
@@ -91,14 +92,13 @@ export async function runAnalysis (
       onError,
       plan: WSDOT_PHASE_PLAN,
     })
+    // A run that can't go on returns why rather than an empty report, which
+    // would read as a statewide service desert
     const refusal = await fetcher.fetch()
-    const scenarioData = receiver.getCurrentData()
-    // A run that can't go on ends the stream with its reason instead of a
-    // report: an empty report would read as a statewide service desert
     if (refusal) {
-      refuse(refusal)
-      return { scenarioData, wsdotResult: { stops: [], levelStops: {}, levelLayers: {}, levelGeometry: {}, bboxIntersection: [] } }
+      return refusal
     }
+    const scenarioData = receiver.getCurrentData()
 
     const levels = await runWsdotLevelsPhase(configCopy, {
       frequency,

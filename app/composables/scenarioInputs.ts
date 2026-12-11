@@ -63,8 +63,8 @@ export interface ScenarioInputs {
   // one area; none means an uploaded file
   savedGeographies: WritableComputedRef<string[]>
   geoDatasetName: WritableComputedRef<string>
-  // The ACS dataset the census values come from
-  tableDatasetName: WritableComputedRef<string>
+  // The ACS dataset that holds the census values
+  tableDatasetName: ComputedRef<string>
   // fvids CSV — see parseFvids/serializeFvids for the encoding.
   fvids: WritableComputedRef<string>
   // Whether fvids lists every feed version a run uses: a saved query's frozen
@@ -80,7 +80,7 @@ export interface ScenarioInputs {
   // The inputs' values in the query
   inputValues: ComputedRef<ScenarioInputValues>
   // Writes the inputs a run uses to the query, defaults included, and returns
-  // their values as written.
+  // the query's input values.
   pinScenarioInputs: () => ScenarioInputValues
 }
 
@@ -134,11 +134,7 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     set: (v) => { setQuery({ geoDatasetName: v }) }
   })
 
-  const tableDatasetName = computed<string>({
-    get: () => query.value.tableDatasetName?.toString() || SCENARIO_DEFAULTS.tableDatasetName,
-    // Written even when it's the default, as a run records it (see scenarioInputsToPin).
-    set: (v) => { setQuery({ tableDatasetName: v }) }
-  })
+  const tableDatasetName = computed(() => query.value.tableDatasetName?.toString() || SCENARIO_DEFAULTS.tableDatasetName)
 
   const fvids = computed<string>({
     get: () => query.value.fvids?.toString() || '',
@@ -174,9 +170,7 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     return values
   })
 
-  // Records the inputs a run uses in the query (see scenarioInputsToPin). The
-  // write lands with the next navigation, so the values it returns are the
-  // query's with the pin applied.
+  // Records the inputs a run uses in the query (see scenarioInputsToPin)
   function pinScenarioInputs (): ScenarioInputValues {
     const pin = scenarioInputsToPin({
       geomSource: geomSource.value,
@@ -188,7 +182,7 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
       tableDatasetName: tableDatasetName.value,
     })
     setQuery(pin)
-    return { ...inputValues.value, ...pin }
+    return inputValues.value
   }
 
   return {

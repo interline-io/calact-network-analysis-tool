@@ -1340,6 +1340,11 @@ function closeLoadingModal () {
   }
   if (comparison.failed) {
     comparison.showLoadingModal = false
+    // A comparison whose run loaded nothing closes with its failure report,
+    // rather than stay open on an empty map
+    if (!comparison.scenarioData && comparison.runInFlight === 0) {
+      exitComparison()
+    }
   }
 }
 
@@ -1349,10 +1354,12 @@ function closeLoadingModal () {
 
 const showSaveQueryModal = ref(false)
 
-// Why Save query can't save the query, or empty if it can. A custom area must
-// be saved boundaries: the URL can't hold a file being uploaded. A saved query
-// keeps the feed versions its run used, so the loaded data has to come from a
-// run with the query's current inputs.
+// Why Save query can't save the query, or empty if it can.
+//
+// A custom area must be saved boundaries: the URL can't hold a file being
+// uploaded. A saved query keeps the feed versions its run used, so the loaded
+// data has to come from a run that loaded with no failures and the query's
+// current inputs.
 const saveQueryBlocker = computed((): string => {
   if (geomSource.value === 'custom' && sessionUpload.value?.result) {
     return 'save its uploaded boundary first'
@@ -1360,7 +1367,7 @@ const saveQueryBlocker = computed((): string => {
   if (geomSource.value === 'custom' && savedGeographies.value.length === 0) {
     return 'choose its area first'
   }
-  return inputsMatchRun.value ? '' : 'run the query first'
+  return inputsMatchRun.value ? '' : 'run the query again'
 })
 
 // What Save query saves: the page's URL query, listed with its area and dates.

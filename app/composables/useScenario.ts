@@ -342,8 +342,8 @@ export function useScenario (deps: UseScenarioDeps) {
     pinScenarioInputs,
   })
 
-  // Whether the loaded data came from a run with the query's current inputs,
-  // so it describes the scenario the query names
+  // Whether the loaded data came from a run that loaded with no failures and
+  // the query's current inputs, so it describes the scenario the query names
   const inputsMatchRun = computed(() => !!run.runInputs.value && sameInputValues(run.runInputs.value, inputValues.value))
 
   // The state each refetch shares with the run.

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest'
+import { assert, describe, it, expect, beforeAll } from 'vitest'
 import { runAnalysis, type WSDOTReport, type WSDOTReportConfig, type WSDOTStopResult } from './index'
 import {
   apiFetch,
@@ -7,6 +7,7 @@ import {
   parseDate,
   SCENARIO_DEFAULTS,
 } from '~~/src/core'
+import { isRunRefusal } from '~~/src/scenario'
 
 // What the WSDOT report puts in front of a user — which service level each stop
 // qualifies for — pinned against the fixture tlserver.
@@ -72,8 +73,9 @@ beforeAll(async () => {
     (process.env.TRANSITLAND_API_BASE || 'http://localhost:28080') + '/query',
     apiFetch(''),
   )
-  const { wsdotResult } = await runAnalysis(noopController(), config, client)
-  report = wsdotResult
+  const result = await runAnalysis(noopController(), config, client)
+  assert(!isRunRefusal(result), 'the run refused')
+  report = result.wsdotResult
 }, 300000)
 
 function levelCounts (stops: WSDOTStopResult[]): Record<LevelKey, number> {

@@ -4,13 +4,17 @@
 
 import { convertBbox, mergePolygons, polygonBbox, type Bbox, type GraphQLClient, type QueryArea } from '~~/src/core'
 import {
+  applyExactFeedVersions,
   applyFeedVersionOverrides,
   feedVersionQuery,
   feedVersionsByIdsQuery,
   type FeedGql,
   type FeedVersion,
+  type FeedVersionSummaryRow,
+  type UnavailableFeedVersion,
 } from '~~/src/tl'
 import { geographyLayerQuery } from '~~/src/tl/census'
+import type { RunRefusal } from '../progress-stream'
 import { phaseDone, type PhaseEmit } from './common'
 
 const FEED_VERSION_PAGE_SIZE = 100
@@ -26,8 +30,13 @@ export interface FeedVersionsPhaseConfig extends QueryArea {
   exactFeedVersions?: boolean
 }
 
+// Why a run can't use the feed versions it lists
+export interface FeedVersionsRefusal extends RunRefusal {
+  unavailable: UnavailableFeedVersion[]
+}
+
 // The feed versions a run uses, or why the run can't go on
-export type FeedVersionsPhaseResult = { feedVersions: FeedVersion[] } | { problem: string }
+export type FeedVersionsPhaseResult = { feedVersions: FeedVersion[] } | FeedVersionsRefusal
 
 // The bbox to search for feeds: one around the query polygon, or around the
 // selected admin boundaries when they resolve to geometry, or the user's.
@@ -59,6 +68,21 @@ async function resolveSearchBbox (
   return polygonBbox(mergePolygons(geometries))
 }
 
+// The feed versions with these ids, by id. An empty list sends no request,
+// since the query would then return arbitrary versions.
+async function feedVersionsById (ids: number[], client: GraphQLClient): Promise<Map<number, FeedVersionSummaryRow>> {
+  const byId = new Map<number, FeedVersionSummaryRow>()
+  if (ids.length === 0) {
+    return byId
+  }
+  const resp = await client.query<{ feed_versions: FeedVersionSummaryRow[] }>(feedVersionsByIdsQuery, { ids })
+  for (const fv of resp.data?.feed_versions || []) {
+    // fv.id arrives as a string from GraphQL
+    byId.set(Number(fv.id), fv)
+  }
+  return byId
+}
+
 // GraphQL lookup + warning surfacing wrapped around applyFeedVersionOverrides
 // (pure projection, tested separately). Returns warnings for the caller to
 // attach to its progress emission.
@@ -72,26 +96,13 @@ async function resolveFeedVersionsForScenario (
   )
   const excluded = new Set<string>(config.excludedFeeds || [])
 
-  const overrideById = new Map<number, FeedVersion>()
-  if (overrides.size > 0) {
-    const needed: number[] = []
-    for (const f of allFeeds) {
-      if (excluded.has(f.onestop_id)) { continue }
-      const id = overrides.get(f.onestop_id)
-      if (id != null) { needed.push(id) }
-    }
-    if (needed.length > 0) {
-      const resp = await client.query<{ feed_versions: FeedVersion[] }>(
-        feedVersionsByIdsQuery,
-        { ids: needed }
-      )
-      for (const fv of resp.data?.feed_versions || []) {
-        // fv.id arrives as a string from GraphQL — coerce for Map key parity.
-        const idNum = typeof fv.id === 'string' ? parseInt(fv.id, 10) : fv.id
-        if (Number.isFinite(idNum)) { overrideById.set(idNum, fv) }
-      }
-    }
+  const needed: number[] = []
+  for (const f of allFeeds) {
+    if (excluded.has(f.onestop_id)) { continue }
+    const id = overrides.get(f.onestop_id)
+    if (id != null) { needed.push(id) }
   }
+  const overrideById = await feedVersionsById(needed, client)
 
   const { feedVersions, missing } = applyFeedVersionOverrides(allFeeds, overrides, excluded, overrideById)
   const warnings: string[] = []
@@ -103,39 +114,24 @@ async function resolveFeedVersionsForScenario (
   return { feedVersions, warnings }
 }
 
-// The versions an exact run uses: the listed ones, each looked up by id. Every
-// one has to exist, be readable, and belong to the feed that lists it, or the
-// run wouldn't be the one the list describes.
+// The versions an exact run uses: the listed ones, each looked up by id, or
+// why the run can't use them (applyExactFeedVersions, tested separately)
 async function fetchExactFeedVersions (
   listed: Record<string, number>,
   client: GraphQLClient,
 ): Promise<FeedVersionsPhaseResult> {
-  const entries = Object.entries(listed).sort(([a], [b]) => a.localeCompare(b))
-  const byId = new Map<number, FeedVersion>()
-  if (entries.length > 0) {
-    const resp = await client.query<{ feed_versions: FeedVersion[] }>(
-      feedVersionsByIdsQuery,
-      { ids: entries.map(([, id]) => id) }
-    )
-    for (const fv of resp.data?.feed_versions || []) {
-      byId.set(Number(fv.id), fv)
-    }
+  const picks = new Map(Object.entries(listed))
+  const byId = await feedVersionsById([...picks.values()], client)
+  const { feedVersions, unavailable } = applyExactFeedVersions(picks, byId)
+  if (unavailable.length === 0) {
+    return { feedVersions }
   }
-  const feedVersions: FeedVersion[] = []
-  const unavailable: string[] = []
-  for (const [onestopId, id] of entries) {
-    const fv = byId.get(id)
-    if (fv?.feed.onestop_id === onestopId) {
-      feedVersions.push(fv)
-    } else {
-      unavailable.push(`${onestopId}:${id}`)
-    }
+  const verb = unavailable.length === 1 ? 'isn\'t' : 'aren\'t'
+  const list = unavailable.map(u => `${u.onestop_id}:${u.fv_id} (${u.reason === 'not-imported' ? 'not imported' : 'not found'})`)
+  return {
+    refusal: `This query runs only the feed versions it lists, and ${unavailable.length} of them ${verb} available: ${list.join(', ')}`,
+    unavailable,
   }
-  if (unavailable.length > 0) {
-    const verb = unavailable.length === 1 ? 'isn\'t' : 'aren\'t'
-    return { problem: `This query runs only the feed versions it lists, and ${unavailable.length} of them ${verb} available: ${unavailable.join(', ')}` }
-  }
-  return { feedVersions }
 }
 
 // The feed versions a run uses: the listed ones alone for an exact run,
@@ -150,7 +146,7 @@ export async function runFeedVersionsPhase (
   let warnings: string[] = []
   if (config.exactFeedVersions) {
     const exact = await fetchExactFeedVersions(config.feedVersionOverrides ?? {}, client)
-    if ('problem' in exact) {
+    if ('refusal' in exact) {
       return exact
     }
     feedVersions = exact.feedVersions

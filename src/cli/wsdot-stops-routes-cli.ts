@@ -11,6 +11,7 @@ import type { WSDOTReportOptions } from './wsdot-cli'
 import { runAnalysis } from '~~/src/analysis/wsdot-stops-routes'
 import type { WSDOTReportConfig } from '~~/src/analysis/wsdot'
 import { apiFetch, BasicGraphQLClient, parseBbox, parseDate, SCENARIO_DEFAULTS } from '~~/src/core'
+import { isRunRefusal } from '~~/src/scenario'
 
 export interface WSDOTStopsRoutesReportOptions extends WSDOTReportOptions {
   saveReport?: string
@@ -48,7 +49,12 @@ export function configureWsdotStopsRoutesReportCli (program: Command) {
 
       // Create a controller that optionally saves to file
       const controller = createStreamController(opts.saveScenarioData)
-      const { stopsRoutesReport } = await runAnalysis(controller, config, client)
+      const result = await runAnalysis(controller, config, client)
+      if (isRunRefusal(result)) {
+        console.error(`❌ Error: ${result.refusal}`)
+        process.exit(1)
+      }
+      const { stopsRoutesReport } = result
 
       // // Save stops GeoJSON if requested
       if (opts.saveStopsGeojson) {

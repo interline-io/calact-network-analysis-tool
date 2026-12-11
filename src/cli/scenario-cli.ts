@@ -2,7 +2,7 @@ import type { Command } from 'commander'
 import { format, nextMonday, nextSunday } from 'date-fns'
 import { cannedBboxes, parseBbox, parseDate, BasicGraphQLClient, apiFetch, SCENARIO_DEFAULTS, STOP_BUFFER_DEFAULT_LAYER } from '~~/src/core'
 import type { ScenarioData, ScenarioConfig } from '~~/src/scenario'
-import { runScenarioFetcher } from '~~/src/scenario'
+import { isRunRefusal, runScenarioFetcher } from '~~/src/scenario'
 
 export function scenarioOptionsAdd (program: Command): Command {
   return program
@@ -52,6 +52,10 @@ export function configureScenarioCli (program: Command) {
       // Create a controller that optionally saves to file
       const controller = createStreamController(opts.saveScenarioData)
       const result = await runScenarioFetcher(controller, config, client)
+      if (isRunRefusal(result)) {
+        console.error(`❌ Error: ${result.refusal}`)
+        process.exit(1)
+      }
 
       // Output results based on format
       switch (opts.output) {

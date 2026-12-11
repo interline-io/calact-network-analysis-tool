@@ -28,7 +28,7 @@ interface UseScenarioRunDeps {
   scenarioFilter: Ref<ScenarioFilter>
   fetchMode: MaybeRefOrGetter<FetchMode>
   // Writes the inputs a run uses to their query, defaults included, and
-  // returns their values as written.
+  // returns the query's input values.
   pinScenarioInputs: () => ScenarioInputValues
 }
 
@@ -42,8 +42,8 @@ export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
   scenarioReceiver: ShallowRef<ScenarioDataReceiver | undefined>
   // The config the receiver's run used
   runConfig: ShallowRef<ScenarioConfig | undefined>
-  // The input values the loaded data came from: the query's when its run
-  // started. Unset until a run has loaded.
+  // The input values that produced the loaded data: the query's when its run
+  // started. Set only once a run loads with no failures.
   runInputs: ShallowRef<ScenarioInputValues | undefined>
   // The run's data as it streams in, for the loading modal's counts. The page
   // reads scenarioData, which the run sets once it has loaded.
@@ -75,8 +75,8 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
     }
     // Every run records its inputs in the URL, so a link to its results reruns it.
     const pinned = deps.pinScenarioInputs()
-    // The previous run's data stays until this one loads, and isn't from
-    // these inputs; a run that fails or stops leaves the inputs unset.
+    // The previous run's data stays until this one loads, and didn't come
+    // from these inputs.
     runInputs.value = undefined
     // The modal's counts start from zero, not from the previous run's.
     loadingData.value = undefined
@@ -105,7 +105,6 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
         const data = markRaw(receiver.getCurrentData())
         loadingData.value = data
         deps.scenarioData.value = data
-        runInputs.value = pinned
       },
       onError: (err: any) => {
         stream.error.value = err
@@ -116,10 +115,16 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
     scenarioReceiver.value = receiver
 
     runInFlight.value++
+    let loaded: boolean
     try {
-      await stream.run(receiver, 'scenario', config)
+      loaded = await stream.run(receiver, 'scenario', config)
     } finally {
       runInFlight.value = Math.max(0, runInFlight.value - 1)
+    }
+    // Save freezes the feed versions a run used, so only a run that loaded
+    // with no failed requests records its inputs.
+    if (loaded && !stream.failed.value) {
+      runInputs.value = pinned
     }
     return true
   }

@@ -1,8 +1,9 @@
-// The stream envelope every scenario-shaped run shares: the opening 'ready'
-// event, a whole-run failure reporter, error reporting on the stream, exactly
-// one 'complete' unless the run fails or refuses, and exactly one close. Only
-// the envelope knows when the whole run is finished, so completion belongs
-// here.
+// The stream envelope every scenario-shaped run shares.
+//
+// It sends the opening 'ready' event, reports failures, ends the stream with
+// 'complete' or with an error saying why the run failed or refused, and closes
+// the stream once. Only the envelope knows when the whole run has finished, so
+// completion belongs here.
 
 import { GenericStreamSender } from '~~/src/core'
 import type { GraphQLClient } from '~~/src/core'
@@ -23,20 +24,27 @@ export interface ProgressStreamOptions {
   phasePlan: ScenarioPhaseName[]
 }
 
-// Ends a run that can't go on for an expected reason, such as an input that no
-// longer exists. The run's body calls it and returns.
-export type RefuseRun = (reason: string) => void
+// Why a run can't go on for an expected reason, such as an input that no
+// longer exists. A run's body returns one in place of its result.
+export interface RunRefusal {
+  refusal: string
+}
 
-// Run a producer inside the shared stream envelope, returning its result.
-// Errors are reported on the stream, then rethrown for in-process callers; a
-// refusal ends the stream with an error event giving its reason. The stream is
-// settled exactly once whatever happens.
+// Whether a run's result is its refusal
+export function isRunRefusal (result: unknown): result is RunRefusal {
+  return typeof result === 'object' && result !== null && 'refusal' in result
+}
+
+// Run a producer inside the shared stream envelope, returning its result or
+// its refusal. Errors are reported on the stream, then rethrown for in-process
+// callers; a refusal ends the stream with an error event giving its reason.
+// The stream is settled exactly once whatever happens.
 export async function runProgressStream<T> (
   stream: WritableStream,
   client: GraphQLClient,
   opts: ProgressStreamOptions,
-  run: (emit: ProgressEmit, onError: (error: any) => void, refuse: RefuseRun) => Promise<T>,
-): Promise<T> {
+  run: (emit: ProgressEmit, onError: (error: any) => void) => Promise<T | RunRefusal>,
+): Promise<T | RunRefusal> {
   const writer = stream.getWriter()
   const sender = new GenericStreamSender<ScenarioProgress>(writer)
 
@@ -58,13 +66,12 @@ export async function runProgressStream<T> (
   // Reports requests that failed after exhausting retries, whichever stage
   // issued them, so a run that finishes with holes in it says so.
   const failures = createFailureReporter(client, emit, () => lastStage)
-  let refusal: string | undefined
   try {
-    const result = await run(emit, failures.onError, (reason) => { refusal = reason })
-    if (refusal === undefined) {
-      await emit({ currentStage: 'complete' })
+    const result = await run(emit, failures.onError)
+    if (isRunRefusal(result)) {
+      await sender.onError({ message: result.refusal })
     } else {
-      await sender.onError({ message: refusal })
+      await emit({ currentStage: 'complete' })
     }
     return result
   } catch (err) {

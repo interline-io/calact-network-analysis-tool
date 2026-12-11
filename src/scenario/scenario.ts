@@ -24,7 +24,7 @@ import type {
   FareCategory,
 } from '~~/src/tl'
 import { StopDepartureCache, FlexDepartureCache } from '~~/src/tl'
-import { runProgressStream, type ProgressEmit } from './progress-stream'
+import { runProgressStream, type ProgressEmit, type RunRefusal } from './progress-stream'
 import { phaseDone, type PhaseOpts } from './phases/common'
 import {
   runFeedVersionsPhase,
@@ -42,6 +42,7 @@ import {
   FlexDepartureTuple,
   SCENARIO_PHASE_ORDER,
   type FeedVersionRef,
+  type FeedVersionsRefusal,
   type FlexPhaseResult,
   type StopsPhaseResult,
   type ScenarioPhaseName,
@@ -250,47 +251,36 @@ export interface ScenarioProgress {
 }
 
 // Stream scenario NDJSON to a controller without accumulating — the
-// memory-constrained server/BFF path.
-export async function streamScenario (controller: ReadableStreamDefaultController, config: ScenarioConfig, client: GraphQLClient): Promise<void> {
+// memory-constrained server/BFF path. Resolves to the run's refusal, if it
+// refused.
+export async function streamScenario (controller: ReadableStreamDefaultController, config: ScenarioConfig, client: GraphQLClient): Promise<RunRefusal | undefined> {
   // One derived plan flows to both the announcement and the fetcher's
   // execution gate, so the two cannot drift.
   const plan = scenarioPhasePlan(config)
-  await runProgressStream(requestStream(controller), client, {
+  return runProgressStream(requestStream(controller), client, {
     startMessage: 'Starting scenario fetcher',
     config,
     phasePlan: plan,
-  }, async (emit, onError, refuse) => {
-    const fetcher = new ScenarioFetcher(config, client, emit, { onError, plan })
-    const refusal = await fetcher.fetch()
-    if (refusal) {
-      refuse(refusal)
-    }
-  })
+  }, (emit, onError) => new ScenarioFetcher(config, client, emit, { onError, plan }).fetch())
 }
 
 // Run the scenario fetcher, both streaming to the controller and returning
-// the accumulated data — the CLI path.
-export async function runScenarioFetcher (controller: ReadableStreamDefaultController, config: ScenarioConfig, client: GraphQLClient): Promise<ScenarioData> {
+// the accumulated data, or the run's refusal — the CLI path.
+export async function runScenarioFetcher (controller: ReadableStreamDefaultController, config: ScenarioConfig, client: GraphQLClient): Promise<ScenarioData | RunRefusal> {
   const { inputStream, outputStream } = multiplexStream(requestStream(controller))
   const receiver = new ScenarioDataReceiver({})
   const scenarioClientProgress = new ScenarioStreamReceiver().processStream(outputStream, receiver)
 
   const plan = scenarioPhasePlan(config)
-  await runProgressStream(inputStream, client, {
+  const refusal = await runProgressStream(inputStream, client, {
     startMessage: 'Starting scenario fetcher',
     config,
     phasePlan: plan,
-  }, async (emit, onError, refuse) => {
-    const fetcher = new ScenarioFetcher(config, client, emit, { onError, plan })
-    const refusal = await fetcher.fetch()
-    if (refusal) {
-      refuse(refusal)
-    }
-  })
+  }, (emit, onError) => new ScenarioFetcher(config, client, emit, { onError, plan }).fetch())
 
   // Ensure all scenario client progress has been processed
   const { data } = await scenarioClientProgress
-  return data
+  return refusal ?? data
 }
 
 // ============================================================================
@@ -336,8 +326,8 @@ export class ScenarioFetcher {
     this.plan = opts.plan ?? scenarioPhasePlan(config)
   }
 
-  // Resolves to why the run couldn't go on, when it stops before its phases
-  async fetch (): Promise<string | undefined> {
+  // Resolves to why the run can't go on, when it stops before its phases
+  async fetch (): Promise<FeedVersionsRefusal | undefined> {
     logMemory('fetchMain-start')
     const emit = this.emit
     const onError = this.onError
@@ -356,8 +346,8 @@ export class ScenarioFetcher {
       excludedFeeds: this.config.excludedFeeds,
       exactFeedVersions: this.config.exactFeedVersions,
     }, this.client, emit)
-    if ('problem' in resolved) {
-      return resolved.problem
+    if ('refusal' in resolved) {
+      return resolved
     }
     const { feedVersions } = resolved
     logMemory('after-feed-versions')

@@ -47,10 +47,11 @@ export const DEPRIORITIZED_FEED_ONESTOP_IDS: ReadonlySet<string> = new Set([
 // version ids the user picked so the scenario fetcher knows their sha1s.
 // Also carries display fields (fetched_at, calendar range, names) so the
 // Query panel's override summary can describe each pick without a second
-// query; the scenario-side consumer just ignores the extras.
+// query, and the import status an exact run checks. A lookup by ids still
+// takes the API's default limit of 100, so it asks for the maximum.
 export const feedVersionsByIdsQuery = gql`
 query FeedVersionsByIds($ids: [Int!]) {
-  feed_versions(ids: $ids) {
+  feed_versions(limit: 1000, ids: $ids) {
     id
     sha1
     fetched_at
@@ -61,6 +62,10 @@ query FeedVersionsByIds($ids: [Int!]) {
       id
       onestop_id
       name
+    }
+    feed_version_gtfs_import {
+      in_progress
+      success
     }
   }
 }`
@@ -78,6 +83,8 @@ export interface FeedVersionSummaryRow extends FeedVersion {
     onestop_id: string
     name: string | null
   }
+  // Null when the version has never been imported
+  feed_version_gtfs_import: FeedVersionImportState | null
 }
 
 // --- Feed version browser (used by the picker on the Query tab) ---
@@ -105,6 +112,9 @@ export interface FeedVersionGtfsImportRow {
   created_at: string | null
   updated_at: string | null
 }
+
+// The fields of an import row that say whether the import has finished and succeeded
+export type FeedVersionImportState = Pick<FeedVersionGtfsImportRow, 'in_progress' | 'success'>
 
 export interface FeedVersionServiceWindow {
   feed_start_date: string | null
@@ -151,10 +161,11 @@ export interface FeedVersionDetailWithFeed extends FeedVersionDetail {
 // can always show the user's current selection even when it falls outside the
 // browsed date window (where feedsForImportQuery's `covers` filter would
 // otherwise drop it). service_levels use the same window/swap as the browse
-// query so the timeline renders consistently.
+// query so the timeline renders consistently. A lookup by ids still takes the
+// API's default limit of 100, so it asks for the maximum.
 export const pinnedFeedVersionsQuery = gql`
 query PinnedFeedVersions($ids: [Int!], $serviceLevelStart: Date, $serviceLevelEnd: Date) {
-  feed_versions(ids: $ids) {
+  feed_versions(limit: 1000, ids: $ids) {
     id
     sha1
     fetched_at
@@ -405,6 +416,37 @@ export function applyFeedVersionOverrides (
   return { feedVersions, missing }
 }
 
+// A listed feed version a run can't use, and why. 'not-found': its feed has no
+// version with that id that the caller can read. 'not-imported': its import
+// hasn't succeeded, so a run would find none of its stops or routes.
+export interface UnavailableFeedVersion {
+  onestop_id: string
+  fv_id: number
+  reason: 'not-found' | 'not-imported'
+}
+
+// Pure projection from a frozen list of picks → the listed versions, and the
+// ones a run can't use. A usable version belongs to its listed feed and has
+// been imported.
+export function applyExactFeedVersions (
+  listed: Map<string, number>,
+  byId: Map<number, FeedVersionSummaryRow>,
+): { feedVersions: FeedVersion[], unavailable: UnavailableFeedVersion[] } {
+  const feedVersions: FeedVersion[] = []
+  const unavailable: UnavailableFeedVersion[] = []
+  for (const [onestopId, id] of listed) {
+    const fv = byId.get(id)
+    if (fv?.feed.onestop_id !== onestopId) {
+      unavailable.push({ onestop_id: onestopId, fv_id: id, reason: 'not-found' })
+    } else if (feedVersionImportStatus(fv.feed_version_gtfs_import, false) !== 'imported') {
+      unavailable.push({ onestop_id: onestopId, fv_id: id, reason: 'not-imported' })
+    } else {
+      feedVersions.push(fv)
+    }
+  }
+  return { feedVersions, unavailable }
+}
+
 // The fvids value that picks exactly these versions, one per feed
 export function fvidsForVersions (versions: FeedVersion[]): string {
   const picks = new Map(versions.map(fv => [fv.feed.onestop_id, Number(fv.id)]))
@@ -455,7 +497,7 @@ export interface FeedVersionPendingJob {
 // Reduce the gtfs_import row plus any in-flight job into a single badge state.
 // `scheduleRemoved` is intentionally not surfaced — legacy state per project lead.
 export function feedVersionImportStatus (
-  gtfs: FeedVersionGtfsImportRow | null | undefined,
+  gtfs: FeedVersionImportState | null | undefined,
   hasActiveJob: boolean
 ): FeedVersionImportStatus {
   if (hasActiveJob) { return 'in_progress' }

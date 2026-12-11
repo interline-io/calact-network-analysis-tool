@@ -17,10 +17,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'geoDatasetName is required' })
   }
 
-  return streamPhaseResponse(event, 'feed-versions', 'Starting feed-versions phase', async (client, emit, _onError, refuse) => {
-    const resolved = await runFeedVersionsPhase(config, client, emit)
-    if ('problem' in resolved) {
-      refuse(resolved.problem)
-    }
-  })
+  return streamPhaseResponse(event, 'feed-versions', 'Starting feed-versions phase', (client, emit) =>
+    runFeedVersionsPhase(config, client, emit))
 })

@@ -1,6 +1,6 @@
 import { beforeAll, describe, it, expect } from 'vitest'
 import { apiFetch, BasicGraphQLClient, convertBbox, parseBbox, SCENARIO_DEFAULTS } from '~~/src/core'
-import { feedVersionQuery, type FeedGql } from '~~/src/tl'
+import { feedVersionQuery, type FeedGql, type UnavailableFeedVersion } from '~~/src/tl'
 import type { ScenarioProgress } from '../scenario'
 import { runFeedVersionsPhase, type FeedVersionsPhaseConfig, type FeedVersionsPhaseResult } from './feed-versions'
 
@@ -27,10 +27,10 @@ function exactConfig (listed: Record<string, number>): FeedVersionsPhaseConfig {
   }
 }
 
-// The versions a result holds as `onestop_id:id`, or its problem
-function describeResult (result: FeedVersionsPhaseResult): string[] | string {
-  return 'problem' in result
-    ? result.problem
+// The versions a result holds as `onestop_id:id`, or the ones it refused
+function describeResult (result: FeedVersionsPhaseResult): string[] | UnavailableFeedVersion[] {
+  return 'refusal' in result
+    ? result.unavailable
     : result.feedVersions.map(fv => `${fv.feed.onestop_id}:${Number(fv.id)}`)
 }
 
@@ -63,13 +63,13 @@ describe('exact feed versions (integration)', () => {
   it('refuses a listed version that does not exist, and emits nothing', async () => {
     const sent: ScenarioProgress[] = []
     const result = await runFeedVersionsPhase(exactConfig({ [TRIMET]: active.get(TRIMET)!, [CTRAN]: MISSING_ID }), client, (p) => { sent.push(p) })
-    expect(describeResult(result)).toEqual(expect.stringContaining(`${CTRAN}:${MISSING_ID}`))
+    expect(describeResult(result)).toEqual([{ onestop_id: CTRAN, fv_id: MISSING_ID, reason: 'not-found' }])
     expect(sent).toEqual([])
   })
 
   it('refuses a listed version that belongs to another feed', async () => {
     const ctran = active.get(CTRAN)!
     const result = await runFeedVersionsPhase(exactConfig({ [TRIMET]: ctran }), client, () => {})
-    expect(describeResult(result)).toEqual(expect.stringContaining(`${TRIMET}:${ctran}`))
+    expect(describeResult(result)).toEqual([{ onestop_id: TRIMET, fv_id: ctran, reason: 'not-found' }])
   })
 })

@@ -38,14 +38,14 @@
           <strong>{{ windowLabel }}</strong>
           <span v-if="overrideCount > 0"> · {{ overrideCount }} {{ props.frozen ? 'frozen feed version' : 'feed version override' }}{{ overrideCount === 1 ? '' : 's' }}</span>
         </p>
-        <p v-if="props.frozen" class="help">
+        <p v-if="props.frozen" class="mt-1">
           This query is frozen to its saved feed versions, so the versions
           below can't be changed here. Unfreeze them on the Query tab to choose
           others. Drag the highlighted window on a timeline to
           retarget the analysis dates. Changes take effect when you click
           <em>Apply</em>.
         </p>
-        <p v-else class="help">
+        <p v-else class="mt-1">
           The Feed Archive holds every fetched version of each feed. Pin a
           version per feed, exclude feeds, or import an older version to
           analyze historical dates. Drag the highlighted window on a timeline

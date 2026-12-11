@@ -27,7 +27,6 @@ import {
   type FeedVersionsPhaseConfig,
   type FlexPhaseConfig,
   type ProgressEmit,
-  type RefuseRun,
   type RoutesPhaseConfig,
   type ScenarioConfig,
   type ScenarioPhaseName,
@@ -62,11 +61,11 @@ function reported<B> (
 function phase<B> (
   name: ScenarioPhaseName,
   startMessage: string,
-  run: (body: B, client: GraphQLClient, emit: ProgressEmit, onError: (error: any) => void, refuse: RefuseRun) => Promise<unknown>,
+  run: (body: B, client: GraphQLClient, emit: ProgressEmit, onError: (error: any) => void) => Promise<unknown>,
 ): StreamRun {
   return reported(`Phase run (${name})`, (body: B, client, controller) =>
     runProgressStream(requestStream(controller), client, { startMessage, phasePlan: [name] },
-      (emit, onError, refuse) => run(body, client, emit, onError, refuse)))
+      (emit, onError) => run(body, client, emit, onError)))
 }
 
 // Each endpoint's run, by the endpoint's path under /api.
@@ -99,12 +98,8 @@ export const streamRuns = {
       feedVersionRouteIds: config.feedVersionRouteIds || {},
       routeStopIds: config.routeStopIds || {},
     }, client, emit, { onError })),
-  'scenario/feed-versions': phase('feed-versions', 'Starting feed-versions phase', async (config: FeedVersionsPhaseConfig, client, emit, _onError, refuse) => {
-    const resolved = await runFeedVersionsPhase(config, client, emit)
-    if ('problem' in resolved) {
-      refuse(resolved.problem)
-    }
-  }),
+  'scenario/feed-versions': phase('feed-versions', 'Starting feed-versions phase', (config: FeedVersionsPhaseConfig, client, emit) =>
+    runFeedVersionsPhase(config, client, emit)),
   'scenario/flex': phase('flex-areas', 'Starting flex phase', (config: FlexPhaseConfig, client, emit, onError) =>
     runFlexPhase(config, client, emit, { onError })),
   'scenario/routes': phase('routes', 'Starting routes phase', (config: RoutesPhaseConfig, client, emit, onError) =>

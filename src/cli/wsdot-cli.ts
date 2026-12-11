@@ -12,6 +12,7 @@ import {
 } from './scenario-cli'
 import { runAnalysis, type WSDOTReportConfig } from '~~/src/analysis/wsdot'
 import { apiFetch, BasicGraphQLClient, parseBbox, parseDate, SCENARIO_DEFAULTS } from '~~/src/core'
+import { isRunRefusal } from '~~/src/scenario'
 
 export interface WSDOTReportOptions extends ScenarioCliOptions {
   weekdayDate: string
@@ -78,6 +79,10 @@ export function configureWsdotReportCli (program: Command) {
 
       // Create a controller that optionally saves to file
       const controller = createStreamController(opts.saveScenarioData)
-      await runAnalysis(controller, config, client)
+      const result = await runAnalysis(controller, config, client)
+      if (isRunRefusal(result)) {
+        console.error(`❌ Error: ${result.refusal}`)
+        process.exit(1)
+      }
     })
 }

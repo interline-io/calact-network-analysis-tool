@@ -81,7 +81,7 @@ To use local copies of dependencies: run `pnpm link ../catenary` or `pnpm link .
 - **GTFS-Flex**: Demand-responsive transit support with pickup/dropoff area types and advance notice categories
 - **Canned bounding boxes**: Predefined geographic areas (Portland, Seattle, Bend, Eugene, Salem, WA, OR) in `src/core/constants.ts`
 - **Census geography integration**: Tract/blockgroup overlays for demographic analysis
-- **Frozen feed versions**: Saving a query writes the feed versions its run used into `fvids` and sets `fvidsOnly=true`, so the saved query runs exactly those versions, and its run stops rather than drop one that's gone. Users rely on a frozen set staying as saved: only the Query tab's Unfreeze, which the user confirms, clears `fvidsOnly`. No input edit or other code path may drop it.
+- **Frozen feed versions**: Saving a query writes the feed versions its run used into `fvids` and sets `fvidsOnly=true`, so the saved query runs exactly those versions, and its run stops rather than drop one that's gone or isn't imported. Users rely on a frozen set staying as saved: only the Query tab's Unfreeze, which the user confirms, clears `fvidsOnly`. No input edit or other code path may clear the flag.
 
 ## Verifying Changes
 
