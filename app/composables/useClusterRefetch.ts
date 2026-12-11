@@ -13,7 +13,7 @@ export type UseClusterRefetchDeps = StreamingRefetchDeps
 
 export function useClusterRefetch (deps: UseClusterRefetchDeps): void {
   useStreamingRefetch(deps, {
-    inputs: ['stopClusterDistance'],
+    settings: ['stopClusterDistance'],
     endpoint: 'stop-clusters',
     loadingMessage: 'Recomputing stop clusters...',
     // A failed recompute would otherwise strand hubs computed at the old distance.

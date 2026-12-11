@@ -26,6 +26,8 @@ export interface ScenarioFilters {
   // dollar thresholds on every standard fare; undefined = filter off
   fareMax: WritableComputedRef<number | undefined>
   fareMin: WritableComputedRef<number | undefined>
+  // Whether the map and reports show fixed-route features
+  fixedRouteEnabled: WritableComputedRef<boolean | undefined>
   flexServicesEnabled: WritableComputedRef<boolean | undefined>
   flexAdvanceNotice: WritableComputedRef<string[] | undefined>
   flexAreaTypesSelected: WritableComputedRef<string[] | undefined>
@@ -118,6 +120,12 @@ export function createScenarioFilters (source: QuerySource): ScenarioFilters {
     set: (v) => { setArrayParam('fareCategories', v) }
   })
 
+  // On by default; only the off state is persisted to the URL.
+  const fixedRouteEnabled = computed<boolean | undefined>({
+    get: () => query.value.fixedRouteEnabled?.toString() !== 'false',
+    set: (v) => { setQuery({ fixedRouteEnabled: v ? undefined : 'false' }) }
+  })
+
   // Off by default. Independent of includeFixedRoute — both fetch toggles
   // can be off, leaving the map empty until the user enables one.
   const flexServicesEnabled = computed<boolean | undefined>({
@@ -179,6 +187,7 @@ export function createScenarioFilters (source: QuerySource): ScenarioFilters {
     selectedFareCategories,
     fareMax,
     fareMin,
+    fixedRouteEnabled,
     flexServicesEnabled,
     flexAdvanceNotice,
     flexAreaTypesSelected,

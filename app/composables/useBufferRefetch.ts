@@ -16,7 +16,7 @@ export type UseBufferRefetchDeps = StreamingRefetchDeps
 
 export function useBufferRefetch (deps: UseBufferRefetchDeps): void {
   useStreamingRefetch(deps, {
-    inputs: ['stopBufferRadius', 'stopBufferLayer'],
+    settings: ['stopBufferRadius', 'stopBufferLayer'],
     endpoint: 'buffer-geographies',
     loadingMessage: 'Recomputing buffer demographics...',
     clearBeforeFetch: true,

@@ -55,9 +55,6 @@ interface UseScenarioDeps {
 // A scenario: its query area, its run, and its results.
 export function useScenario (deps: UseScenarioDeps) {
   const {
-    showAggAreas,
-    aggClipMode,
-    aggregateLayer,
     choroplethElement,
     shadeByDensity,
     onlyWithStops,
@@ -73,15 +70,20 @@ export function useScenario (deps: UseScenarioDeps) {
     geomSource,
     savedGeographies,
     geoDatasetName,
+    fvids,
+    pinScenarioInputs,
+  } = deps.scenarioParams.inputs
+  const {
     includeFixedRoute,
     includeFlexAreas,
     includeCensus,
-    fvids,
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
-    pinScenarioInputs,
-  } = deps.scenarioParams.inputs
+    aggregateLayer,
+    showAggAreas,
+    aggClipMode,
+  } = deps.scenarioParams.fetchSettings
   const {
     startTime,
     endTime,
@@ -499,7 +501,7 @@ export function useScenario (deps: UseScenarioDeps) {
     rememberSavedGeography,
     censusGeographyLayerOptions,
     censusGeographiesSelected,
-    // Map and report inputs
+    // What the map and reports draw
     flexDisplayFeatures,
     flexFeaturesForReport,
     aggregateGeoCount,
