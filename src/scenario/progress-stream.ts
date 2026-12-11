@@ -1,7 +1,8 @@
 // The stream envelope every scenario-shaped run shares: the opening 'ready'
 // event, a whole-run failure reporter, error reporting on the stream, exactly
-// one 'complete', and exactly one close. Only the envelope knows when the
-// whole run is finished, so completion belongs here.
+// one 'complete' unless the run fails or refuses, and exactly one close. Only
+// the envelope knows when the whole run is finished, so completion belongs
+// here.
 
 import { GenericStreamSender } from '~~/src/core'
 import type { GraphQLClient } from '~~/src/core'
@@ -22,14 +23,19 @@ export interface ProgressStreamOptions {
   phasePlan: ScenarioPhaseName[]
 }
 
+// Ends a run that can't go on for an expected reason, such as an input that no
+// longer exists. The run's body calls it and returns.
+export type RefuseRun = (reason: string) => void
+
 // Run a producer inside the shared stream envelope, returning its result.
-// Errors are reported on the stream, then rethrown for in-process callers;
-// the stream is settled exactly once whatever happens.
+// Errors are reported on the stream, then rethrown for in-process callers; a
+// refusal ends the stream with an error event giving its reason. The stream is
+// settled exactly once whatever happens.
 export async function runProgressStream<T> (
   stream: WritableStream,
   client: GraphQLClient,
   opts: ProgressStreamOptions,
-  run: (emit: ProgressEmit, onError: (error: any) => void) => Promise<T>,
+  run: (emit: ProgressEmit, onError: (error: any) => void, refuse: RefuseRun) => Promise<T>,
 ): Promise<T> {
   const writer = stream.getWriter()
   const sender = new GenericStreamSender<ScenarioProgress>(writer)
@@ -52,9 +58,14 @@ export async function runProgressStream<T> (
   // Reports requests that failed after exhausting retries, whichever stage
   // issued them, so a run that finishes with holes in it says so.
   const failures = createFailureReporter(client, emit, () => lastStage)
+  let refusal: string | undefined
   try {
-    const result = await run(emit, failures.onError)
-    await emit({ currentStage: 'complete' })
+    const result = await run(emit, failures.onError, (reason) => { refusal = reason })
+    if (refusal === undefined) {
+      await emit({ currentStage: 'complete' })
+    } else {
+      await sender.onError({ message: refusal })
+    }
     return result
   } catch (err) {
     // Awaited before the close: writes queue behind one another, so closing

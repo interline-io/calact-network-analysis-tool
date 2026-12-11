@@ -6,7 +6,7 @@ import { computed, shallowRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { until } from '@vueuse/core'
 import { useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
-import type { FetchMode } from './scenarioInputs'
+import { sameInputValues, type FetchMode } from './scenarioInputs'
 import type { UploadedGeography } from './useUploadedGeography'
 import { useQueryGeography } from './useQueryGeography'
 import { useCensusGeographyLayers } from './useCensusGeographyLayers'
@@ -31,7 +31,6 @@ import {
   routeTypeNames,
   fmtDate,
   fmtTime,
-  SCENARIO_DEFAULTS,
   censusLayerLabels,
   censusApportionGeometry,
   censusApportionRatio,
@@ -70,7 +69,10 @@ export function useScenario (deps: UseScenarioDeps) {
     geomSource,
     savedGeographies,
     geoDatasetName,
+    tableDatasetName,
     fvids,
+    fvidsOnly,
+    inputValues,
     pinScenarioInputs,
   } = deps.scenarioParams.inputs
   const {
@@ -160,7 +162,7 @@ export function useScenario (deps: UseScenarioDeps) {
 
   const scenarioConfig = computed((): ScenarioConfig => ({
     geoDatasetName: geoDatasetName.value,
-    tableDatasetName: SCENARIO_DEFAULTS.tableDatasetName,
+    tableDatasetName: tableDatasetName.value,
     aggregateLayer: aggregateLayer.value,
     reportName: 'Transit Network Explorer',
     bbox: bbox.value,
@@ -177,9 +179,11 @@ export function useScenario (deps: UseScenarioDeps) {
     // The census panel splits every geography inside and outside the stop
     // buffers, so the run always asks for the outside clip.
     includeOutsideClip: true,
-    // Feed version picks from the Query-tab picker modal.
+    // Feed version picks from the Query-tab picker modal, or a saved query's
+    // frozen set.
     feedVersionOverrides: fvidsForConfig.value.feedVersionOverrides,
     excludedFeeds: fvidsForConfig.value.excludedFeeds,
+    exactFeedVersions: fvidsOnly.value,
     stopBufferRadius: stopBufferRadius.value,
     stopBufferLayer: stopBufferLayer.value,
     stopClusterDistance: clusterDistance.value,
@@ -338,6 +342,10 @@ export function useScenario (deps: UseScenarioDeps) {
     pinScenarioInputs,
   })
 
+  // Whether the loaded data came from a run with the query's current inputs,
+  // so it describes the scenario the query names
+  const inputsMatchRun = computed(() => !!run.runInputs.value && sameInputValues(run.runInputs.value, inputValues.value))
+
   // The state each refetch shares with the run.
   const refetchDeps = {
     scenarioReceiver: run.scenarioReceiver,
@@ -486,6 +494,7 @@ export function useScenario (deps: UseScenarioDeps) {
     scenarioData,
     scenarioFilterResult,
     scenarioConfig,
+    inputsMatchRun,
     selectedDateRange,
     // Query area
     savedGeographyAccess,

@@ -76,7 +76,15 @@
               <span v-if="fvOverrideCount > 0" class="cal-query-fv-badge">{{ fvOverrideCount }}</span>
             </cat-button>
             <cat-button
-              v-if="fvOverrideCount > 0"
+              v-if="fvidsOnly"
+              variant="ghost"
+              class="cal-query-archive-link"
+              @click="showUnfreeze = true"
+            >
+              Unfreeze…
+            </cat-button>
+            <cat-button
+              v-else-if="fvOverrideCount > 0"
               variant="ghost"
               class="cal-query-archive-link"
               @click="fvids = ''"
@@ -85,8 +93,9 @@
             </cat-button>
           </div>
           <cal-feed-version-override-summary
-            v-if="fvOverrideCount > 0"
+            v-if="fvidsOnly || fvOverrideCount > 0"
             :fvids="fvids"
+            :frozen="fvidsOnly"
             class="mt-2"
           />
         </div>
@@ -372,9 +381,28 @@
       :start-date="startDate"
       :end-date="endDate"
       :fvids="fvids"
+      :frozen="fvidsOnly"
       :bbox="pickerBbox"
       @apply="onModalApply"
     />
+
+    <cat-modal v-model="showUnfreeze" title="Unfreeze feed versions">
+      <p>
+        This query runs only its saved feed versions. If you unfreeze them,
+        each listed feed keeps its version as a pick, and every other feed in
+        the area runs its active version.
+      </p>
+      <template #footer>
+        <div class="buttons">
+          <cat-button variant="primary" @click="unfreeze">
+            Unfreeze
+          </cat-button>
+          <cat-button @click="showUnfreeze = false">
+            Cancel
+          </cat-button>
+        </div>
+      </template>
+    </cat-modal>
 
     <cal-user-asset-save-modal
       v-model:open="showSaveModal"
@@ -474,6 +502,7 @@ const {
   savedGeographies,
   geoDatasetName,
   fvids,
+  fvidsOnly,
   fetchMode,
   applyDatesAndFvids,
 } = props.scenarioParams.inputs
@@ -491,6 +520,14 @@ const fvOverrideCount = computed(() => {
   const parsed = parseFvids(fvids.value)
   return parsed.picks.size + parsed.excluded.size
 })
+
+// Only the user's confirmation here unfreezes a saved query's feed versions
+const showUnfreeze = ref(false)
+function unfreeze () {
+  fvidsOnly.value = false
+  showUnfreeze.value = false
+}
+
 const { includeFixedRoute, includeFlexAreas, includeCensus, aggregateLayer } = props.scenarioParams.fetchSettings
 const { geomLayer } = props.scenarioParams.display
 const debugMenu = useDebugMenu()

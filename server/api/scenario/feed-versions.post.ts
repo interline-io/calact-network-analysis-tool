@@ -1,5 +1,5 @@
-// Standalone feed-versions phase: the active feed versions in the query area.
-// Output feeds the stops and flex phases.
+// Standalone feed-versions phase: the feed versions a run uses. Output feeds
+// the stops and flex phases.
 
 import { createError } from 'h3'
 import type { FeedVersionsPhaseConfig } from '~~/src/scenario'
@@ -17,6 +17,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'geoDatasetName is required' })
   }
 
-  return streamPhaseResponse(event, 'feed-versions', 'Starting feed-versions phase', (client, emit) =>
-    runFeedVersionsPhase(config, client, emit))
+  return streamPhaseResponse(event, 'feed-versions', 'Starting feed-versions phase', async (client, emit, _onError, refuse) => {
+    const resolved = await runFeedVersionsPhase(config, client, emit)
+    if ('problem' in resolved) {
+      refuse(resolved.problem)
+    }
+  })
 })

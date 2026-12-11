@@ -1,5 +1,6 @@
-// Phase 1: the active feed versions in the query area. Everything downstream
-// takes feed version sha1s (stops, flex) as input.
+// Phase 1: the feed versions a run uses, the active ones in the query area or
+// exactly those a query lists. Everything downstream takes feed version sha1s
+// (stops, flex) as input.
 
 import { convertBbox, mergePolygons, polygonBbox, type Bbox, type GraphQLClient, type QueryArea } from '~~/src/core'
 import {
@@ -20,7 +21,13 @@ export interface FeedVersionsPhaseConfig extends QueryArea {
   feedVersionOverrides?: Record<string, number>
   // Picker-excluded onestop_ids. Dropped before any stop/route fetch.
   excludedFeeds?: string[]
+  // Run the versions in feedVersionOverrides and no others, without
+  // searching the area for feeds.
+  exactFeedVersions?: boolean
 }
+
+// The feed versions a run uses, or why the run can't go on
+export type FeedVersionsPhaseResult = { feedVersions: FeedVersion[] } | { problem: string }
 
 // The bbox to search for feeds: one around the query polygon, or around the
 // selected admin boundaries when they resolve to geometry, or the user's.
@@ -96,12 +103,81 @@ async function resolveFeedVersionsForScenario (
   return { feedVersions, warnings }
 }
 
-// Fetch active feed versions in the specified area
+// The versions an exact run uses: the listed ones, each looked up by id. Every
+// one has to exist, be readable, and belong to the feed that lists it, or the
+// run wouldn't be the one the list describes.
+async function fetchExactFeedVersions (
+  listed: Record<string, number>,
+  client: GraphQLClient,
+): Promise<FeedVersionsPhaseResult> {
+  const entries = Object.entries(listed).sort(([a], [b]) => a.localeCompare(b))
+  const byId = new Map<number, FeedVersion>()
+  if (entries.length > 0) {
+    const resp = await client.query<{ feed_versions: FeedVersion[] }>(
+      feedVersionsByIdsQuery,
+      { ids: entries.map(([, id]) => id) }
+    )
+    for (const fv of resp.data?.feed_versions || []) {
+      byId.set(Number(fv.id), fv)
+    }
+  }
+  const feedVersions: FeedVersion[] = []
+  const unavailable: string[] = []
+  for (const [onestopId, id] of entries) {
+    const fv = byId.get(id)
+    if (fv?.feed.onestop_id === onestopId) {
+      feedVersions.push(fv)
+    } else {
+      unavailable.push(`${onestopId}:${id}`)
+    }
+  }
+  if (unavailable.length > 0) {
+    const verb = unavailable.length === 1 ? 'isn\'t' : 'aren\'t'
+    return { problem: `This query runs only the feed versions it lists, and ${unavailable.length} of them ${verb} available: ${unavailable.join(', ')}` }
+  }
+  return { feedVersions }
+}
+
+// The feed versions a run uses: the listed ones alone for an exact run,
+// otherwise the active versions in the specified area, with the picker's
+// overrides and exclusions applied
 export async function runFeedVersionsPhase (
   config: FeedVersionsPhaseConfig,
   client: GraphQLClient,
   emit: PhaseEmit,
-): Promise<FeedVersion[]> {
+): Promise<FeedVersionsPhaseResult> {
+  let feedVersions: FeedVersion[]
+  let warnings: string[] = []
+  if (config.exactFeedVersions) {
+    const exact = await fetchExactFeedVersions(config.feedVersionOverrides ?? {}, client)
+    if ('problem' in exact) {
+      return exact
+    }
+    feedVersions = exact.feedVersions
+  } else {
+    ({ feedVersions, warnings } = await searchFeedVersions(config, client))
+  }
+  console.log(`Found ${feedVersions.length} feed versions`)
+  for (const fv of feedVersions) {
+    console.log(`    ${fv.feed?.onestop_id} ${fv.sha1}`)
+  }
+
+  await emit({
+    currentStage: 'feed-versions',
+    partialData: { feedVersions },
+    warnings: warnings.length > 0 ? warnings : undefined,
+    phaseProgress: phaseDone('feed-versions'),
+  })
+
+  return { feedVersions }
+}
+
+// The active feed versions in the specified area, with the picker's overrides
+// and exclusions applied
+async function searchFeedVersions (
+  config: FeedVersionsPhaseConfig,
+  client: GraphQLClient,
+): Promise<{ feedVersions: FeedVersion[], warnings: string[] }> {
   const searchBbox = await resolveSearchBbox(config, client)
 
   // Fail fast rather than paginate the world: with no bbox the feeds query
@@ -131,18 +207,5 @@ export async function runFeedVersionsPhase (
     after = nextAfter
   }
 
-  const { feedVersions, warnings } = await resolveFeedVersionsForScenario(config, allFeeds, client)
-  console.log(`Found ${feedVersions.length} feed versions`)
-  for (const fv of feedVersions) {
-    console.log(`    ${fv.feed?.onestop_id} ${fv.sha1}`)
-  }
-
-  await emit({
-    currentStage: 'feed-versions',
-    partialData: { feedVersions },
-    warnings: warnings.length > 0 ? warnings : undefined,
-    phaseProgress: phaseDone('feed-versions'),
-  })
-
-  return feedVersions
+  return resolveFeedVersionsForScenario(config, allFeeds, client)
 }

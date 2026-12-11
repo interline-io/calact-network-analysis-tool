@@ -58,10 +58,13 @@ export interface SavedQueryUpdate {
   metadata?: SavedQueryMetadata
 }
 
-// The content that saves a URL query
-export function savedQueryDocument (query: SavedQueryParams): SavedQueryDocument {
-  const saved = Object.fromEntries(Object.entries(query).filter(([key]) => !SESSION_KEYS.includes(key)))
-  return { type: SAVED_QUERY_DOCUMENT_TYPE, version: SAVED_QUERY_DOCUMENT_VERSION, query: saved }
+// The content that saves a URL query, frozen to the feed versions its run
+// used: `fvids` lists them, in place of the query's own picks, and `fvidsOnly`
+// marks the list as the whole set
+export function savedQueryDocument (query: SavedQueryParams, runFvids: string): SavedQueryDocument {
+  const saved = Object.fromEntries(Object.entries(query).filter(([key]) => !SESSION_KEYS.includes(key) && key !== 'fvids'))
+  const frozen: SavedQueryParams = runFvids ? { fvids: runFvids, fvidsOnly: 'true' } : { fvidsOnly: 'true' }
+  return { type: SAVED_QUERY_DOCUMENT_TYPE, version: SAVED_QUERY_DOCUMENT_VERSION, query: { ...saved, ...frozen } }
 }
 
 function isQueryValue (v: unknown): boolean {

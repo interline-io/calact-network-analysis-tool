@@ -4,7 +4,7 @@
 import type { H3Event } from 'h3'
 import { setHeader, sendStream } from 'h3'
 import { requestStream, type GraphQLClient } from '~~/src/core'
-import { runProgressStream, type ScenarioPhaseName, type ScenarioProgress } from '~~/src/scenario'
+import { runProgressStream, type RefuseRun, type ScenarioPhaseName, type ScenarioProgress } from '~~/src/scenario'
 import { buildServerGraphQLClient } from './graphql-client'
 
 // NDJSON stream headers, typed application/json: the edge only compresses
@@ -61,9 +61,9 @@ export async function streamPhaseResponse (
   event: H3Event,
   phase: ScenarioPhaseName,
   startMessage: string,
-  run: (client: GraphQLClient, emit: (progress: ScenarioProgress) => void | Promise<void>, onError: (error: any) => void) => Promise<unknown>,
+  run: (client: GraphQLClient, emit: (progress: ScenarioProgress) => void | Promise<void>, onError: (error: any) => void, refuse: RefuseRun) => Promise<unknown>,
 ) {
   return streamEnvelopeResponse(event, `Phase run (${phase})`, (client, controller) =>
     runProgressStream(requestStream(controller), client, { startMessage, phasePlan: [phase] },
-      (emit, onError) => run(client, emit, onError)))
+      (emit, onError, refuse) => run(client, emit, onError, refuse)))
 }

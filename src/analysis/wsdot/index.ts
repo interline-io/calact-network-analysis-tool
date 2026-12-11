@@ -46,7 +46,7 @@ export async function runAnalysis (
     startMessage: 'Starting WSDOT fetcher',
     config,
     phasePlan: WSDOT_PHASE_PLAN,
-  }, async (emit, onError) => {
+  }, async (emit, onError, refuse) => {
     // Phase gating comes from the declared plan, never from browse flags; the
     // copy pins only parameters. departureDates defaults to the report's own
     // days so departure cost doesn't follow the scenario range.
@@ -91,8 +91,14 @@ export async function runAnalysis (
       onError,
       plan: WSDOT_PHASE_PLAN,
     })
-    await fetcher.fetch()
+    const refusal = await fetcher.fetch()
     const scenarioData = receiver.getCurrentData()
+    // A run that can't go on ends the stream with its reason instead of a
+    // report: an empty report would read as a statewide service desert
+    if (refusal) {
+      refuse(refusal)
+      return { scenarioData, wsdotResult: { stops: [], levelStops: {}, levelLayers: {}, levelGeometry: {}, bboxIntersection: [] } }
+    }
 
     const levels = await runWsdotLevelsPhase(configCopy, {
       frequency,

@@ -6,7 +6,7 @@
 
 import { shallowRef, ref, watch, markRaw, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 import { useScenarioStream, type UseScenarioStreamReturn } from './useScenarioStream'
-import type { FetchMode } from './scenarioInputs'
+import type { FetchMode, ScenarioInputValues } from './scenarioInputs'
 import { hasSearchArea } from '~~/src/core'
 import {
   ScenarioDataReceiver,
@@ -27,8 +27,9 @@ interface UseScenarioRunDeps {
   scenarioConfig: Ref<ScenarioConfig>
   scenarioFilter: Ref<ScenarioFilter>
   fetchMode: MaybeRefOrGetter<FetchMode>
-  // Writes the inputs a run uses to their query, defaults included.
-  pinScenarioInputs: () => void
+  // Writes the inputs a run uses to their query, defaults included, and
+  // returns their values as written.
+  pinScenarioInputs: () => ScenarioInputValues
 }
 
 // The stream state passes through under its own names; renames happen at the
@@ -41,6 +42,9 @@ export interface UseScenarioRunReturn extends Pick<UseScenarioStreamReturn,
   scenarioReceiver: ShallowRef<ScenarioDataReceiver | undefined>
   // The config the receiver's run used
   runConfig: ShallowRef<ScenarioConfig | undefined>
+  // The input values the loaded data came from: the query's when its run
+  // started. Unset until a run has loaded.
+  runInputs: ShallowRef<ScenarioInputValues | undefined>
   // The run's data as it streams in, for the loading modal's counts. The page
   // reads scenarioData, which the run sets once it has loaded.
   loadingData: ShallowRef<ScenarioData | undefined>
@@ -61,6 +65,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
   const runInFlight = ref(0)
   const scenarioReceiver = shallowRef<ScenarioDataReceiver>()
   const runConfig = shallowRef<ScenarioConfig>()
+  const runInputs = shallowRef<ScenarioInputValues>()
   const loadingData = shallowRef<ScenarioData>()
 
   const fetchScenario = async (): Promise<boolean> => {
@@ -69,7 +74,10 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
       return false
     }
     // Every run records its inputs in the URL, so a link to its results reruns it.
-    deps.pinScenarioInputs()
+    const pinned = deps.pinScenarioInputs()
+    // The previous run's data stays until this one loads, and isn't from
+    // these inputs; a run that fails or stops leaves the inputs unset.
+    runInputs.value = undefined
     // The modal's counts start from zero, not from the previous run's.
     loadingData.value = undefined
 
@@ -97,6 +105,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
         const data = markRaw(receiver.getCurrentData())
         loadingData.value = data
         deps.scenarioData.value = data
+        runInputs.value = pinned
       },
       onError: (err: any) => {
         stream.error.value = err
@@ -131,6 +140,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
   return {
     scenarioReceiver,
     runConfig,
+    runInputs,
     loadingData,
     loadingProgress: stream.loadingProgress,
     showLoadingModal: stream.showLoadingModal,
@@ -146,6 +156,7 @@ export function useScenarioRun (deps: UseScenarioRunDeps): UseScenarioRunReturn 
     cancel: () => {
       stream.cancel()
       runConfig.value = undefined
+      runInputs.value = undefined
       scenarioReceiver.value = undefined
       loadingData.value = undefined
     },

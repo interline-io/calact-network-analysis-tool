@@ -1,4 +1,4 @@
-import { computed, type WritableComputedRef } from 'vue'
+import { computed, type ComputedRef, type WritableComputedRef } from 'vue'
 import {
   asDateString,
   bboxString,
@@ -28,6 +28,30 @@ export function fetchModeBackend (mode: FetchMode): 'default' | 'hybrid' {
   return mode === 'hybrid' ? 'hybrid' : 'default'
 }
 
+// The URL keys a scenario's inputs keep in a query. The debug menu's fetch mode
+// is an input too, but belongs to the session rather than the query.
+export const SCENARIO_INPUT_KEYS = [
+  'example',
+  'bbox',
+  'geomSource',
+  'geographyIds',
+  'savedGeographies',
+  'startDate',
+  'endDate',
+  'geoDatasetName',
+  'tableDatasetName',
+  'fvids',
+  'fvidsOnly',
+] as const
+
+// The inputs' values in a query, by URL key
+export type ScenarioInputValues = Partial<Record<typeof SCENARIO_INPUT_KEYS[number], string>>
+
+// Whether two queries hold the same input values
+export function sameInputValues (a: ScenarioInputValues, b: ScenarioInputValues): boolean {
+  return SCENARIO_INPUT_KEYS.every(key => a[key] === b[key])
+}
+
 export interface ScenarioInputs {
   bbox: WritableComputedRef<Bbox>
   cannedBbox: WritableComputedRef<string>
@@ -39,8 +63,13 @@ export interface ScenarioInputs {
   // one area; none means an uploaded file
   savedGeographies: WritableComputedRef<string[]>
   geoDatasetName: WritableComputedRef<string>
+  // The ACS dataset the census values come from
+  tableDatasetName: WritableComputedRef<string>
   // fvids CSV — see parseFvids/serializeFvids for the encoding.
   fvids: WritableComputedRef<string>
+  // Whether fvids lists every feed version a run uses: a saved query's frozen
+  // set, which only an explicit unfreeze clears
+  fvidsOnly: WritableComputedRef<boolean>
   // Debug only, and never saved. Kept with the inputs because the hybrid
   // backend can answer with different data.
   fetchMode: WritableComputedRef<FetchMode>
@@ -48,11 +77,14 @@ export interface ScenarioInputs {
   // setQuery is only race-safe within a single call, so the three params
   // must land in one navigation.
   applyDatesAndFvids: (v: { startDate: Date, endDate: Date, fvids: string }) => void
-  // Writes the area and dates a run uses to the query, defaults included.
-  pinScenarioInputs: () => void
+  // The inputs' values in the query
+  inputValues: ComputedRef<ScenarioInputValues>
+  // Writes the inputs a run uses to the query, defaults included, and returns
+  // their values as written.
+  pinScenarioInputs: () => ScenarioInputValues
 }
 
-// What data a scenario uses, kept in a query: its area, dates, census dataset
+// What data a scenario uses, kept in a query: its area, dates, census datasets
 // and feed versions. A change makes a different scenario.
 export function createScenarioInputs (source: QuerySource): ScenarioInputs {
   const { query, setQuery, getArrayParam } = source
@@ -102,9 +134,20 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     set: (v) => { setQuery({ geoDatasetName: v }) }
   })
 
+  const tableDatasetName = computed<string>({
+    get: () => query.value.tableDatasetName?.toString() || SCENARIO_DEFAULTS.tableDatasetName,
+    // Written even when it's the default, as a run records it (see scenarioInputsToPin).
+    set: (v) => { setQuery({ tableDatasetName: v }) }
+  })
+
   const fvids = computed<string>({
     get: () => query.value.fvids?.toString() || '',
     set: (v) => { setQuery({ fvids: v || undefined }) }
+  })
+
+  const fvidsOnly = computed<boolean>({
+    get: () => query.value.fvidsOnly?.toString() === 'true',
+    set: (v) => { setQuery({ fvidsOnly: v ? 'true' : undefined }) }
   })
 
   const fetchMode = computed<FetchMode>({
@@ -120,16 +163,32 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     })
   }
 
-  // Records the inputs a run uses in the query (see scenarioInputsToPin).
-  function pinScenarioInputs () {
-    setQuery(scenarioInputsToPin({
+  const inputValues = computed((): ScenarioInputValues => {
+    const values: ScenarioInputValues = {}
+    for (const key of SCENARIO_INPUT_KEYS) {
+      const v = query.value[key]?.toString()
+      if (v !== undefined) {
+        values[key] = v
+      }
+    }
+    return values
+  })
+
+  // Records the inputs a run uses in the query (see scenarioInputsToPin). The
+  // write lands with the next navigation, so the values it returns are the
+  // query's with the pin applied.
+  function pinScenarioInputs (): ScenarioInputValues {
+    const pin = scenarioInputsToPin({
       geomSource: geomSource.value,
       bboxParam: query.value.bbox?.toString(),
       cannedBbox: cannedBbox.value,
       startDate: startDate.value,
       endDate: endDate.value,
       geoDatasetName: geoDatasetName.value,
-    }))
+      tableDatasetName: tableDatasetName.value,
+    })
+    setQuery(pin)
+    return { ...inputValues.value, ...pin }
   }
 
   return {
@@ -141,9 +200,12 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     geomSource,
     savedGeographies,
     geoDatasetName,
+    tableDatasetName,
     fvids,
+    fvidsOnly,
     fetchMode,
     applyDatesAndFvids,
+    inputValues,
     pinScenarioInputs,
   }
 }

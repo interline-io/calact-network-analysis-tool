@@ -409,7 +409,7 @@ import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scen
 import { fetchModeBackend } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
-import { geographyBboxQuery } from '~~/src/tl'
+import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
   CensusGeography,
@@ -422,7 +422,6 @@ import {
   type AgencyFilterItem,
   type MapCamera,
   convertBbox,
-  SCENARIO_DEFAULTS,
   formatAcsDatasetLabel,
   censusPanelAnalysisArea,
   censusPanelGeography,
@@ -466,6 +465,7 @@ const {
   geographyIds,
   geomSource,
   geoDatasetName,
+  tableDatasetName,
   savedGeographies,
   pinScenarioInputs,
 } = scenarioParams.inputs
@@ -494,6 +494,7 @@ const {
   scenarioData,
   scenarioFilterResult,
   scenarioConfig,
+  inputsMatchRun,
   selectedDateRange,
   savedGeographyAccess,
   savedGeographyLoading,
@@ -663,7 +664,7 @@ const agencyFilterItems = computed((): AgencyFilterItem[] => {
 // Census panel
 /////////////////
 
-const acsDatasetLabel = computed(() => formatAcsDatasetLabel(SCENARIO_DEFAULTS.tableDatasetName))
+const acsDatasetLabel = computed(() => formatAcsDatasetLabel(tableDatasetName.value))
 
 // The aggregation area selected on the map, which the census panel describes.
 const selectedAggregationGeoid = ref<string | null>(null)
@@ -1349,15 +1350,17 @@ function closeLoadingModal () {
 const showSaveQueryModal = ref(false)
 
 // Why Save query can't save the query, or empty if it can. A custom area must
-// be saved boundaries: the URL can't hold a file being uploaded.
+// be saved boundaries: the URL can't hold a file being uploaded. A saved query
+// keeps the feed versions its run used, so the loaded data has to come from a
+// run with the query's current inputs.
 const saveQueryBlocker = computed((): string => {
-  if (geomSource.value !== 'custom') {
-    return ''
-  }
-  if (sessionUpload.value?.result) {
+  if (geomSource.value === 'custom' && sessionUpload.value?.result) {
     return 'save its uploaded boundary first'
   }
-  return savedGeographies.value.length === 0 ? 'choose its area first' : ''
+  if (geomSource.value === 'custom' && savedGeographies.value.length === 0) {
+    return 'choose its area first'
+  }
+  return inputsMatchRun.value ? '' : 'run the query first'
 })
 
 // What Save query saves: the page's URL query, listed with its area and dates.
@@ -1383,11 +1386,13 @@ const saveQueryRequest = computed((): SaveAssetRequest<SavedQueryMetadata, Saved
   // and its first filter
   const namedArea = geomSource.value === 'custom' || geomSource.value === 'adminBoundary' ? areaLabel : ''
   const firstFilter = [...filters.values()][0]?.join(', ') ?? ''
+  const runVersions = scenarioData.value?.feedVersions ?? []
   return {
     defaultName: [namedArea, firstFilter, dates].filter(Boolean).join(', '),
     summary: [
       `Area: ${areaLabel}`,
       `Dates: ${dates}`,
+      `Feed versions: frozen to the ${runVersions.length} this run used`,
       ...[...filters].map(([label, values]) => `${label}: ${values.join(', ')}`),
     ],
     metadata: {
@@ -1395,7 +1400,7 @@ const saveQueryRequest = computed((): SaveAssetRequest<SavedQueryMetadata, Saved
       end_date: fmtDate(endDate.value) || undefined,
       area_label: areaLabel,
     },
-    content: savedQueryDocument(query.value),
+    content: savedQueryDocument(query.value, fvidsForVersions(runVersions)),
   }
 })
 

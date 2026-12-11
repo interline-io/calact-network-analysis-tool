@@ -405,6 +405,12 @@ export function applyFeedVersionOverrides (
   return { feedVersions, missing }
 }
 
+// The fvids value that picks exactly these versions, one per feed
+export function fvidsForVersions (versions: FeedVersion[]): string {
+  const picks = new Map(versions.map(fv => [fv.feed.onestop_id, Number(fv.id)]))
+  return serializeFvids({ picks, excluded: new Set() })
+}
+
 export function serializeFvids (parsed: ParsedFvids): string {
   const tokens: string[] = []
   // Sorted output keeps URL stable across pick shuffles.

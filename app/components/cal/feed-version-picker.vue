@@ -26,7 +26,7 @@
       :analysis-end="analysisEnd"
       :selectable="selectable"
       :selected-fv-id="explicitPicks.get(feed.onestop_id) ?? null"
-      :excluded="excludedFeeds.has(feed.onestop_id)"
+      :excluded="excludedFeeds.has(feed.onestop_id) || (frozen && !explicitPicks.has(feed.onestop_id))"
       :pending-jobs="pendingJobs"
       :range-editable="rangeEditable"
       @import="onImport"
@@ -80,10 +80,13 @@ const props = withDefaults(defineProps<{
   modelValue?: string
   // Modal context: rows render a draggable analysis window.
   rangeEditable?: boolean
+  // The picks are the whole set the query runs: a feed without one is left out
+  frozen?: boolean
 }>(), {
   selectable: false,
   modelValue: '',
   rangeEditable: false,
+  frozen: false,
 })
 
 const emit = defineEmits<{

@@ -83,6 +83,9 @@ export interface ScenarioConfig extends QueryArea {
   feedVersionOverrides?: Record<string, number>
   // Picker-excluded onestop_ids. Dropped before any stop/route fetch.
   excludedFeeds?: string[]
+  // Run the versions in feedVersionOverrides and no others: a saved query's
+  // frozen set. The run stops if any of them isn't available.
+  exactFeedVersions?: boolean
   // 0 disables the per-entity buffer passes (C/D/E/F).
   stopBufferRadius?: number
   // Aggregation-table rollup only fires when this is in `HIERARCHICAL_TIGER_LAYERS`.
@@ -256,9 +259,12 @@ export async function streamScenario (controller: ReadableStreamDefaultControlle
     startMessage: 'Starting scenario fetcher',
     config,
     phasePlan: plan,
-  }, async (emit, onError) => {
+  }, async (emit, onError, refuse) => {
     const fetcher = new ScenarioFetcher(config, client, emit, { onError, plan })
-    await fetcher.fetch()
+    const refusal = await fetcher.fetch()
+    if (refusal) {
+      refuse(refusal)
+    }
   })
 }
 
@@ -274,9 +280,12 @@ export async function runScenarioFetcher (controller: ReadableStreamDefaultContr
     startMessage: 'Starting scenario fetcher',
     config,
     phasePlan: plan,
-  }, async (emit, onError) => {
+  }, async (emit, onError, refuse) => {
     const fetcher = new ScenarioFetcher(config, client, emit, { onError, plan })
-    await fetcher.fetch()
+    const refusal = await fetcher.fetch()
+    if (refusal) {
+      refuse(refusal)
+    }
   })
 
   // Ensure all scenario client progress has been processed
@@ -327,7 +336,8 @@ export class ScenarioFetcher {
     this.plan = opts.plan ?? scenarioPhasePlan(config)
   }
 
-  async fetch () {
+  // Resolves to why the run couldn't go on, when it stops before its phases
+  async fetch (): Promise<string | undefined> {
     logMemory('fetchMain-start')
     const emit = this.emit
     const onError = this.onError
@@ -338,13 +348,18 @@ export class ScenarioFetcher {
     const enabled = new Set(this.plan)
     console.log(`[Scenario] phase plan: ${this.plan.join(', ')}`)
 
-    // FIRST STAGE: the active feed versions in the query area
-    const feedVersions = await runFeedVersionsPhase({
+    // FIRST STAGE: the feed versions the run uses
+    const resolved = await runFeedVersionsPhase({
       ...queryArea(this.config),
       geoDatasetName: this.config.geoDatasetName,
       feedVersionOverrides: this.config.feedVersionOverrides,
       excludedFeeds: this.config.excludedFeeds,
+      exactFeedVersions: this.config.exactFeedVersions,
     }, this.client, emit)
+    if ('problem' in resolved) {
+      return resolved.problem
+    }
+    const { feedVersions } = resolved
     logMemory('after-feed-versions')
     const fvRefs: FeedVersionRef[] = feedVersions.map(fv => ({
       feedOnestopId: fv.feed.onestop_id,
@@ -403,6 +418,7 @@ export class ScenarioFetcher {
     // the whole run — including any report phases after this — has finished.
     logMemory('fetchMain-complete')
     console.log(`🎉 Scenario fetch complete`)
+    return undefined
   }
 
   // The phases that consume the stops phase's ids: departures, the per-stop
