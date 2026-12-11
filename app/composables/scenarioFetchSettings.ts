@@ -30,8 +30,9 @@ export interface ScenarioFetchSettings {
   aggClipMode: WritableComputedRef<AggClipMode>
 }
 
-// What a run fetches from a scenario's inputs, kept in a query. A change
-// refetches over the same input data.
+// What a run fetches from a scenario's inputs, kept in a query. A change can
+// call for new data but never makes a different scenario. The Query tab's
+// include toggles take effect at the next run.
 export function createScenarioFetchSettings (source: QuerySource): ScenarioFetchSettings {
   const { query, setQuery } = source
 

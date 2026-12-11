@@ -501,7 +501,7 @@ export function useScenario (deps: UseScenarioDeps) {
     rememberSavedGeography,
     censusGeographyLayerOptions,
     censusGeographiesSelected,
-    // Map and report inputs
+    // What the map and reports draw
     flexDisplayFeatures,
     flexFeaturesForReport,
     aggregateGeoCount,

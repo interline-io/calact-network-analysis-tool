@@ -73,8 +73,8 @@ export interface ScenarioConfig extends QueryArea {
   // the stop-buffer passes). Default true.
   includeCensus?: boolean
   // Also fetch the clipped outlines of each census geography. Set from the
-  // display so a run started in a clipped mode arrives ready to draw, rather
-  // than needing a follow-up recompute.
+  // census overlay's settings, so a run started with a clipped overlay arrives
+  // ready to draw, rather than needing a follow-up recompute.
   includeIntersectionGeometry?: boolean
   // Also clip each census geography to the query area outside the stop
   // buffers. Opt-in, since the clip costs a server pass of its own.

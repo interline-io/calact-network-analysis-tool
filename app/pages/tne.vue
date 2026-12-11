@@ -534,8 +534,8 @@ const {
 } = useScenario({ scenarioParams, fetchMode, upload: sessionUpload })
 
 // Another query, loaded beside the URL's to compare. Its parameters are held
-// in memory, and it shares the URL's display settings, so both maps display
-// alike. Its scenario sits idle until a comparison loads.
+// in memory, and it takes the settings in COMPARISON_SHARED_KEYS from the URL,
+// so both maps display alike. Its scenario sits idle until a comparison loads.
 const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
 const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, COMPARISON_SHARED_KEYS))
 const { stopBufferRadius: comparisonStopBufferRadius } = comparisonParams.fetchSettings

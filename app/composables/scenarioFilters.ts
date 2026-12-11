@@ -120,14 +120,14 @@ export function createScenarioFilters (source: QuerySource): ScenarioFilters {
     set: (v) => { setArrayParam('fareCategories', v) }
   })
 
-  // Off by default. Independent of includeFixedRoute — both fetch toggles
-  // can be off, leaving the map empty until the user enables one.
   // On by default; only the off state is persisted to the URL.
   const fixedRouteEnabled = computed<boolean | undefined>({
     get: () => query.value.fixedRouteEnabled?.toString() !== 'false',
     set: (v) => { setQuery({ fixedRouteEnabled: v ? undefined : 'false' }) }
   })
 
+  // Off by default. Independent of includeFixedRoute — both fetch toggles
+  // can be off, leaving the map empty until the user enables one.
   const flexServicesEnabled = computed<boolean | undefined>({
     get: () => query.value.flexServicesEnabled?.toString() === 'true',
     set: (v) => { setQuery({ flexServicesEnabled: v ? 'true' : undefined }) }

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { computed, isReadonly } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { memoryQuery, querySource, sharedKeysSource } from '../../app/composables/pendingQuery'
 import { COMPARISON_SHARED_KEYS, createScenarioParams } from '../../app/composables/scenarioParams'
@@ -13,6 +14,26 @@ function memorySource (initial: LocationQuery = {}) {
 function setup (initial: LocationQuery = {}) {
   const { store, source } = memorySource(initial)
   return { store, params: createScenarioParams(source) }
+}
+
+// A parameter set over an empty query that records each key its settings read
+function recordingSetup () {
+  const read = new Set<string>()
+  const query = computed(() => new Proxy({} as LocationQuery, {
+    get: (_, key) => {
+      if (typeof key === 'string') {
+        read.add(key)
+      }
+      return undefined
+    },
+  }))
+  const params = createScenarioParams({
+    query,
+    setQuery: async () => {},
+    getArrayParam: () => undefined,
+    setArrayParam: () => {},
+  })
+  return { params, read }
 }
 
 // Lets pending writes reach their store.
@@ -64,5 +85,35 @@ describe('createScenarioParams', () => {
     await settle()
     expect(url.store.value).toEqual({ aggregateLayer: 'county', showAggAreas: 'true' })
     expect(own.store.value).toEqual({ startTime: '07:00:00', stopBufferRadius: '400' })
+  })
+
+  // A comparison shares only COMPARISON_SHARED_KEYS with the URL, so a shared
+  // setting read from any other key would differ between the two maps.
+  it('reads display settings only from keys a comparison shares', () => {
+    const { params, read } = recordingSetup()
+    // Each setting falls back to a default, and reading it records its keys.
+    // The read-only isAllDayMode derives from the time filters, which each
+    // query keeps for itself.
+    for (const setting of Object.values(params.display)) {
+      if (!isReadonly(setting)) {
+        expect(setting.value).toBeDefined()
+      }
+    }
+    expect(read.size).toBeGreaterThan(0)
+    // The boundary search's layer belongs to the Query tab, which only the
+    // page's own query has.
+    const shared: readonly string[] = [...COMPARISON_SHARED_KEYS, 'geomLayer']
+    expect([...read].filter(key => !shared.includes(key))).toEqual([])
+  })
+
+  it('reads the census overlay settings only from keys a comparison shares', () => {
+    const { params, read } = recordingSetup()
+    const { showAggAreas, aggClipMode, aggregateLayer } = params.fetchSettings
+    for (const setting of [showAggAreas, aggClipMode, aggregateLayer]) {
+      expect(setting.value).toBeDefined()
+    }
+    expect(read.size).toBeGreaterThan(0)
+    const shared: readonly string[] = COMPARISON_SHARED_KEYS
+    expect([...read].filter(key => !shared.includes(key))).toEqual([])
   })
 })
