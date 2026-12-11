@@ -36,9 +36,16 @@
         <p>
           Analysis window:
           <strong>{{ windowLabel }}</strong>
-          <span v-if="overrideCount > 0"> · {{ overrideCount }} feed version override{{ overrideCount === 1 ? '' : 's' }}</span>
+          <span v-if="overrideCount > 0"> · {{ overrideCount }} {{ props.frozen ? 'frozen feed version' : 'feed version override' }}{{ overrideCount === 1 ? '' : 's' }}</span>
         </p>
-        <p class="help">
+        <p v-if="props.frozen" class="mt-1">
+          This query is frozen to its saved feed versions, so the versions
+          below can't be changed here. Unfreeze them on the Query tab to choose
+          others. Drag the highlighted window on a timeline to
+          retarget the analysis dates. Changes take effect when you click
+          <em>Apply</em>.
+        </p>
+        <p v-else class="mt-1">
           The Feed Archive holds every fetched version of each feed. Pin a
           version per feed, exclude feeds, or import an older version to
           analyze historical dates. Drag the highlighted window on a timeline
@@ -53,7 +60,8 @@
       :bbox="bbox"
       :analysis-start="stagedStart"
       :analysis-end="stagedEndEffective"
-      selectable
+      :selectable="!props.frozen"
+      :frozen="props.frozen"
       range-editable
       @update:feed-onestop-ids="onFeedList"
       @update:analysis-range="onAnalysisRange"
@@ -62,15 +70,15 @@
     <template #footer>
       <div class="cal-fv-modal-actions">
         <span class="cal-fv-modal-count" :class="{ 'is-empty': overrideCount === 0 }">
-          {{ overrideCount }} override{{ overrideCount === 1 ? '' : 's' }} staged
+          {{ countLabel }}
         </span>
         <cat-button variant="light" @click="onCancel">
           Cancel
         </cat-button>
-        <cat-button variant="light" @click="onReset">
+        <cat-button variant="light" :disabled="props.frozen" @click="onReset">
           Reset to defaults
         </cat-button>
-        <cat-button variant="light" :disabled="feedOnestopIds.length === 0" @click="onExcludeAll">
+        <cat-button variant="light" :disabled="props.frozen || feedOnestopIds.length === 0" @click="onExcludeAll">
           Exclude all
         </cat-button>
         <cat-button variant="primary" :disabled="!stagedEndValid || !stagedDatesInRange" @click="onApply">
@@ -109,8 +117,11 @@ const props = withDefaults(defineProps<{
   endDate: Date
   fvids?: string
   bbox: Bbox
+  // Whether fvids is a saved query's frozen set
+  frozen?: boolean
 }>(), {
   fvids: '',
+  frozen: false,
 })
 
 interface FeedVersionModalApplyPayload {
@@ -251,6 +262,13 @@ function onExcludeAll () {
 const overrideCount = computed(() => {
   const parsed = parseFvids(stagedFvids.value)
   return parsed.picks.size + parsed.excluded.size
+})
+
+const countLabel = computed(() => {
+  const n = overrideCount.value
+  return props.frozen
+    ? `${n} frozen feed version${n === 1 ? '' : 's'}`
+    : `${n} override${n === 1 ? '' : 's'} staged`
 })
 
 function onApply () {

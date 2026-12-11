@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { computed, isReadonly } from 'vue'
+import { computed, isReadonly, isRef } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { memoryQuery, querySource, sharedKeysSource } from '../../app/composables/pendingQuery'
+import { SCENARIO_INPUT_KEYS } from '../../app/composables/scenarioInputs'
 import { COMPARISON_SHARED_KEYS, createScenarioParams } from '../../app/composables/scenarioParams'
 
 // A query held in memory rather than in the URL, as a source
@@ -30,7 +31,10 @@ function recordingSetup () {
   const params = createScenarioParams({
     query,
     setQuery: async () => {},
-    getArrayParam: () => undefined,
+    getArrayParam: (key) => {
+      read.add(key)
+      return undefined
+    },
     setArrayParam: () => {},
   })
   return { params, read }
@@ -104,6 +108,20 @@ describe('createScenarioParams', () => {
     // page's own query has.
     const shared: readonly string[] = [...COMPARISON_SHARED_KEYS, 'geomLayer']
     expect([...read].filter(key => !shared.includes(key))).toEqual([])
+  })
+
+  // Save compares these keys with the loaded run's inputs, so an input read
+  // from any other key could change without blocking the save.
+  it('reads the inputs only from SCENARIO_INPUT_KEYS and the session\'s fetch mode', () => {
+    const { params, read } = recordingSetup()
+    for (const input of Object.values(params.inputs)) {
+      if (isRef(input)) {
+        expect(input.value).toBeDefined()
+      }
+    }
+    expect(read.size).toBeGreaterThan(0)
+    const known: readonly string[] = [...SCENARIO_INPUT_KEYS, 'fetchMode']
+    expect([...read].filter(key => !known.includes(key))).toEqual([])
   })
 
   it('reads the census overlay settings only from keys a comparison shares', () => {

@@ -22,15 +22,27 @@ export interface ProgressStreamOptions {
   phasePlan: ScenarioPhaseName[]
 }
 
-// Run a producer inside the shared stream envelope, returning its result.
-// Errors are reported on the stream, then rethrown for in-process callers;
-// the stream is settled exactly once whatever happens.
+// Why a run can't go on for an expected reason, such as an input that no
+// longer exists. A run's body returns one in place of its result.
+export interface RunRefusal {
+  refusal: string
+}
+
+// Whether a run's result is its refusal
+export function isRunRefusal (result: unknown): result is RunRefusal {
+  return typeof result === 'object' && result !== null && 'refusal' in result
+}
+
+// Run a producer inside the shared stream envelope, returning its result or
+// its refusal. Errors are reported on the stream, then rethrown for in-process
+// callers; a refusal ends the stream with an error event giving its reason.
+// The stream is settled exactly once whatever happens.
 export async function runProgressStream<T> (
   stream: WritableStream,
   client: GraphQLClient,
   opts: ProgressStreamOptions,
-  run: (emit: ProgressEmit, onError: (error: any) => void) => Promise<T>,
-): Promise<T> {
+  run: (emit: ProgressEmit, onError: (error: any) => void) => Promise<T | RunRefusal>,
+): Promise<T | RunRefusal> {
   const writer = stream.getWriter()
   const sender = new GenericStreamSender<ScenarioProgress>(writer)
 
@@ -54,7 +66,11 @@ export async function runProgressStream<T> (
   const failures = createFailureReporter(client, emit, () => lastStage)
   try {
     const result = await run(emit, failures.onError)
-    await emit({ currentStage: 'complete' })
+    if (isRunRefusal(result)) {
+      await sender.onError({ message: result.refusal })
+    } else {
+      await emit({ currentStage: 'complete' })
+    }
     return result
   } catch (err) {
     // Awaited before the close: writes queue behind one another, so closing
