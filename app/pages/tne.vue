@@ -319,6 +319,35 @@
         @load="compareQuery"
       />
 
+      <!-- Why the page's query can't run as it is, or a heads-up about an edit -->
+      <cat-modal
+        :model-value="!!queryNotice"
+        :title="queryNotice?.title ?? ''"
+        @update:model-value="!$event && (queryNotice = null)"
+      >
+        <template v-if="queryNotice">
+          <p>{{ queryNotice.message }}</p>
+          <ul v-if="queryNotice.problems.length > 0">
+            <li v-for="problem of queryNotice.problems" :key="problem">
+              {{ problem }}
+            </li>
+          </ul>
+          <p v-if="queryNotice.detail" class="mt-2">
+            {{ queryNotice.detail }}
+          </p>
+        </template>
+        <template #footer>
+          <div class="buttons">
+            <cat-button v-if="queryNotice?.action" variant="primary" @click="runNoticeAction">
+              {{ queryNotice.action.label }}
+            </cat-button>
+            <cat-button @click="queryNotice = null">
+              Close
+            </cat-button>
+          </div>
+        </template>
+      </cat-modal>
+
       <cal-user-asset-save-modal
         v-model:open="showSaveQueryModal"
         route="queries"
@@ -406,7 +435,7 @@ import { useUrlQuery } from '~/composables/useUrlQuery'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
 import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scenarioParams'
-import { fetchModeBackend } from '~/composables/scenarioInputs'
+import { fetchModeBackend, sameInputValues } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
@@ -467,6 +496,7 @@ const {
   geoDatasetName,
   tableDatasetName,
   savedGeographies,
+  inputValues,
   pinScenarioInputs,
 } = scenarioParams.inputs
 const {
@@ -530,6 +560,7 @@ const {
   stopDepartureCount,
   refetchInFlight,
   runInFlight,
+  checkQuery: checkScenarioQuery,
   runQuery: runScenarioQuery,
   clear: clearScenarioData,
 } = useScenario({ scenarioParams, fetchMode, upload: sessionUpload })
@@ -620,16 +651,74 @@ const querySubmitted = ref(false)
 watch(cannedBbox, () => { querySubmitted.value = false })
 
 // Runs on explore event from query (when user clicks "Run Query"). The
-// modal/toast lifecycle is the shared one in useScenarioStream.
+// modal/toast lifecycle is the shared one in useScenarioStream. A query that
+// can't run stays on the Query tab, with a notice that says why.
 const runQuery = async () => {
-  querySubmitted.value = true
-  resetCrossref()
-  activeTab.value = { tab: 'map', sub: '' }
-  const problem = await runScenarioQuery('Browsing query data loaded successfully!')
-  if (problem) {
-    showToast(`Couldn't run the query. ${problem}`, 'danger')
+  const check = await runScenarioQuery('Browsing query data loaded successfully!', () => {
+    querySubmitted.value = true
+    resetCrossref()
+    activeTab.value = { tab: 'map', sub: '' }
+  })
+  if ('error' in check) {
+    showToast(check.error, 'danger')
+  } else if (check.problems.length > 0) {
+    queryNotice.value = cantRunNotice(check.problems)
   }
 }
+
+// A notice about the page's query: why it can't run, or a heads-up about an
+// edit. Its action is a button beside Close.
+interface QueryNotice {
+  title: string
+  message: string
+  problems: string[]
+  detail?: string
+  action?: { label: string, run: () => void }
+}
+const queryNotice = shallowRef<QueryNotice | null>(null)
+
+function cantRunNotice (problems: string[]): QueryNotice {
+  return { title: 'This query can\'t run as it is', message: 'Change these on the Query tab before you run the query:', problems }
+}
+
+function runNoticeAction () {
+  const action = queryNotice.value?.action
+  queryNotice.value = null
+  action?.run()
+}
+
+// The page checks its query as it opens, from a saved query or a link, so the
+// notice comes before a run. Dropped if the inputs change first.
+onMounted(async () => {
+  const opened = inputValues.value
+  const check = await checkScenarioQuery()
+  if (!sameInputValues(opened, inputValues.value)) {
+    return
+  }
+  if ('error' in check) {
+    console.error(`[tne] ${check.error}`)
+  } else if (check.problems.length > 0) {
+    queryNotice.value = cantRunNotice(check.problems)
+  }
+})
+
+// A frozen query's feed versions match its area and dates as saved, so the
+// first edit to those or another input gets a heads-up. A change to the
+// versions themselves, as when another query opens, isn't such an edit.
+let headsUpShownFor: string | null = null
+watch(inputValues, (now, before) => {
+  const frozenSet = now.fvids ?? ''
+  if (now.fvidsOnly !== 'true' || before.fvidsOnly !== 'true' || now.fvids !== before.fvids
+    || frozenSet === headsUpShownFor || sameInputValues(now, before)) {
+    return
+  }
+  headsUpShownFor = frozenSet
+  queryNotice.value = {
+    title: 'Feed versions stay frozen',
+    message: 'This query runs only the feed versions frozen when it was saved, which match the area and dates it had then. After this change, the query may need other versions. To choose them, use Unfreeze… on the Query tab, then the Feed Archive.',
+    problems: [],
+  }
+})
 
 // Agency filter items with metadata about service types
 // Uses raw scenarioData (not filtered scenarioFilterResult) so ALL agencies appear
@@ -1304,7 +1393,9 @@ const showComparisonPicker = ref(false)
 // until then, so the comparison's map opens on the current view.
 const linkedCamera = shallowRef<MapCamera>()
 
-// Loads a query beside the URL's, and runs the comparison
+// Loads a query beside the URL's, and runs the comparison. When the query
+// can't run, the page offers to open it in place of its own, so the user can
+// change it on the Query tab.
 async function compareQuery (name: string, query: LocationQuery) {
   showComparisonPicker.value = false
   // The previous comparison goes, rather than stay on the map while this
@@ -1313,11 +1404,26 @@ async function compareQuery (name: string, query: LocationQuery) {
   comparisonStore.value = query
   comparisonName.value = name
   activeTab.value = { tab: 'map', sub: '' }
-  const problem = await comparison.runQuery(`Loaded "${name}" to compare`)
-  if (problem) {
-    showToast(`Couldn't compare "${name}". ${problem}`, 'danger')
+  const check = await comparison.runQuery(`Loaded "${name}" to compare`)
+  if ('error' in check) {
+    showToast(`Couldn't compare "${name}". ${check.error}`, 'danger')
     exitComparison()
+  } else if (check.problems.length > 0) {
+    exitComparison()
+    queryNotice.value = {
+      title: `"${name}" can't run as it is`,
+      message: `These keep "${name}" from running:`,
+      problems: check.problems,
+      detail: 'To change them, open it on the page. It takes the place of your query and its results.',
+      action: { label: 'Open it on the page', run: () => openQuery(query) },
+    }
   }
+}
+
+// Opens a query in place of the URL's, keeping the session's fetch mode. The
+// page loads afresh, as it reads parts of its URL only when it loads.
+function openQuery (opened: LocationQuery) {
+  window.location.assign(router.resolve({ path: '/tne', query: { ...opened, fetchMode: query.value.fetchMode } }).href)
 }
 
 function exitComparison () {

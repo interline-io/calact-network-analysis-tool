@@ -447,6 +447,13 @@ export function applyExactFeedVersions (
   return { feedVersions, unavailable }
 }
 
+// Why a run can't use the feed versions a query lists, naming each one
+export function unavailableFeedVersionsProblem (unavailable: UnavailableFeedVersion[]): string {
+  const verb = unavailable.length === 1 ? 'isn\'t' : 'aren\'t'
+  const list = unavailable.map(u => `${u.onestop_id}:${u.fv_id} (${u.reason === 'not-imported' ? 'not imported' : 'not found'})`)
+  return `${unavailable.length} of the feed versions this query lists ${verb} available: ${list.join(', ')}.`
+}
+
 // The fvids value that picks exactly these versions, one per feed
 export function fvidsForVersions (versions: FeedVersion[]): string {
   const picks = new Map(versions.map(fv => [fv.feed.onestop_id, Number(fv.id)]))

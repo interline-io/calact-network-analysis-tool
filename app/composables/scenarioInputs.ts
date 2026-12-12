@@ -76,7 +76,7 @@ export interface ScenarioInputs {
   // setQuery is only race-safe within a single call, so the three params
   // must land in one navigation.
   applyDatesAndFvids: (v: { startDate: Date, endDate: Date, fvids: string }) => void
-  // The inputs' values in the query
+  // The inputs' values in the query, including the defaults a run records
   inputValues: ComputedRef<ScenarioInputValues>
   // Writes the inputs a run uses to the query, defaults included, and returns
   // the query's input values.
@@ -158,10 +158,24 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     })
   }
 
+  // The values a run records for the inputs it reads (see scenarioInputsToPin)
+  function pinnedValues (): Record<string, string | undefined> {
+    return scenarioInputsToPin({
+      geomSource: geomSource.value,
+      bboxParam: query.value.bbox?.toString(),
+      cannedBbox: cannedBbox.value,
+      startDate: startDate.value,
+      endDate: endDate.value,
+      geoDatasetName: geoDatasetName.value,
+      tableDatasetName: tableDatasetName.value,
+    })
+  }
+
   const inputValues = computed((): ScenarioInputValues => {
+    const pinned = pinnedValues()
     const values: ScenarioInputValues = {}
     for (const key of SCENARIO_INPUT_KEYS) {
-      const v = query.value[key]?.toString()
+      const v = pinned[key] ?? query.value[key]?.toString()
       if (v !== undefined) {
         values[key] = v
       }
@@ -171,16 +185,7 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
 
   // Records the inputs a run uses in the query (see scenarioInputsToPin).
   function pinScenarioInputs (): ScenarioInputValues {
-    const pin = scenarioInputsToPin({
-      geomSource: geomSource.value,
-      bboxParam: query.value.bbox?.toString(),
-      cannedBbox: cannedBbox.value,
-      startDate: startDate.value,
-      endDate: endDate.value,
-      geoDatasetName: geoDatasetName.value,
-      tableDatasetName: tableDatasetName.value,
-    })
-    setQuery(pin)
+    setQuery(pinnedValues())
     return inputValues.value
   }
 
