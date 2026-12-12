@@ -1394,7 +1394,7 @@ const showComparisonPicker = ref(false)
 const linkedCamera = shallowRef<MapCamera>()
 
 // Loads a query beside the URL's, and runs the comparison. When the query
-// can't run, the page offers to open it in place of its own, so the user can
+// can't run, the page offers to open it in a new tab, where the user can
 // change it on the Query tab.
 async function compareQuery (name: string, query: LocationQuery) {
   showComparisonPicker.value = false
@@ -1414,16 +1414,16 @@ async function compareQuery (name: string, query: LocationQuery) {
       title: `"${name}" can't run as it is`,
       message: `These keep "${name}" from running:`,
       problems: check.problems,
-      detail: 'To change them, open it on the page. It takes the place of your query and its results.',
-      action: { label: 'Open it on the page', run: () => openQuery(query) },
+      detail: 'To change them, open it in a new tab. Your query and its results stay on this page.',
+      action: { label: 'Open it in a new tab', run: () => openQuery(query) },
     }
   }
 }
 
-// Opens a query in place of the URL's, keeping the session's fetch mode. The
-// page loads afresh, as it reads parts of its URL only when it loads.
+// Opens a query in a new tab, which starts from a fresh state. The tab keeps
+// the session's fetch mode.
 function openQuery (opened: LocationQuery) {
-  window.location.assign(router.resolve({ path: '/tne', query: { ...opened, fetchMode: query.value.fetchMode } }).href)
+  window.open(router.resolve({ path: '/tne', query: { ...opened, fetchMode: query.value.fetchMode } }).href, '_blank', 'noopener')
 }
 
 function exitComparison () {

@@ -64,7 +64,7 @@ export interface ScenarioInputs {
   savedGeographies: WritableComputedRef<string[]>
   geoDatasetName: WritableComputedRef<string>
   // The ACS dataset that holds the census values
-  tableDatasetName: ComputedRef<string>
+  tableDatasetName: WritableComputedRef<string>
   // fvids CSV — see parseFvids/serializeFvids for the encoding.
   fvids: WritableComputedRef<string>
   // Whether fvids lists every feed version a run uses
@@ -133,7 +133,11 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     set: (v) => { setQuery({ geoDatasetName: v }) }
   })
 
-  const tableDatasetName = computed(() => query.value.tableDatasetName?.toString() || SCENARIO_DEFAULTS.tableDatasetName)
+  const tableDatasetName = computed<string>({
+    get: () => query.value.tableDatasetName?.toString() || SCENARIO_DEFAULTS.tableDatasetName,
+    // Written even when it's the default, as a run records it (see scenarioInputsToPin).
+    set: (v) => { setQuery({ tableDatasetName: v }) }
+  })
 
   const fvids = computed<string>({
     get: () => query.value.fvids?.toString() || '',

@@ -14,7 +14,7 @@ import {
   type FeedVersionSummaryRow,
   type UnavailableFeedVersion,
 } from '~~/src/tl'
-import { geographyIdsQuery, geographyLayerQuery, missingGeographiesProblem } from '~~/src/tl/census'
+import { geographyLayerQuery, missingGeographiesProblem } from '~~/src/tl/census'
 import { isRunRefusal, type RunRefusal } from '../progress-stream'
 import { phaseDone, type PhaseEmit } from './common'
 
@@ -71,48 +71,9 @@ async function resolveSearchBbox (
   return polygonBbox(mergePolygons(geographies.map(g => g.geometry).filter(Boolean)))
 }
 
-// What keeps a config from running as it reads, each as a sentence, or why
-// the check couldn't finish
-export type InputCheck = { problems: string[] } | { error: string }
-
-// Checks a config's census geographies against its dataset, and its frozen
-// feed versions. Ordinary picks are left to the run, which uses only those of
-// feeds in its area.
-export async function checkInputs (config: FeedVersionsPhaseConfig, client: GraphQLClient): Promise<InputCheck> {
-  const problems: string[] = []
-  const ids = config.geographyIds ?? []
-  if (!config.polygon?.coordinates.length && ids.length > 0) {
-    const result = await client.query<{ census_datasets: { geographies: { id: number }[] }[] }>(
-      geographyIdsQuery,
-      { geography_ids: ids, dataset_name: config.geoDatasetName },
-    ).then(resp => ({ resp }), (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }))
-    if ('error' in result) {
-      return { error: `Couldn't check the query's census geographies: ${result.error}` }
-    }
-    const found = new Set((result.resp.data?.census_datasets?.[0]?.geographies || []).map(g => Number(g.id)))
-    const problem = missingGeographiesProblem(ids, found, config.geoDatasetName)
-    if (problem) {
-      problems.push(problem)
-    }
-  }
-  if (config.exactFeedVersions) {
-    const listed = new Map(Object.entries(config.feedVersionOverrides ?? {}))
-    const result = await feedVersionsById([...listed.values()], client)
-      .then(byId => ({ byId }), (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }))
-    if ('error' in result) {
-      return { error: `Couldn't check the query's feed versions: ${result.error}` }
-    }
-    const { unavailable } = applyExactFeedVersions(listed, result.byId)
-    if (unavailable.length > 0) {
-      problems.push(unavailableFeedVersionsProblem(unavailable))
-    }
-  }
-  return { problems }
-}
-
 // The feed versions with these ids, by id. An empty list sends no request,
 // since the query would then return arbitrary versions.
-async function feedVersionsById (ids: number[], client: GraphQLClient): Promise<Map<number, FeedVersionSummaryRow>> {
+export async function feedVersionsById (ids: number[], client: GraphQLClient): Promise<Map<number, FeedVersionSummaryRow>> {
   const byId = new Map<number, FeedVersionSummaryRow>()
   if (ids.length === 0) {
     return byId

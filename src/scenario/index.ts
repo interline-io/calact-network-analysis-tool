@@ -1,4 +1,5 @@
 export * from './scenario'
+export * from './check-inputs'
 export * from './scenario-filter'
 export * from './progress-stream'
 export * from './phases'

@@ -46,7 +46,13 @@
           </td>
           <td>
             <div class="field is-grouped is-grouped-right">
-              <cat-button v-if="access?.download" :loading="busy.has(a.id)" @click="load(a)">
+              <cat-button
+                v-if="access?.download"
+                :loading="busy.has(a.id)"
+                icon-right="open-in-new"
+                v-bind="{ ariaLabel: `Load ${a.name} in a new tab` }"
+                @click="load(a)"
+              >
                 Load
               </cat-button>
               <cat-button v-if="access?.update" @click="startRename(a)">
@@ -95,7 +101,6 @@ import { nextTick, onMounted, reactive, ref, shallowRef, type ShallowRef } from 
 import type { LocationQueryRaw } from 'vue-router'
 import { fmtDate, isFavorite, USER_ASSET_NAME_MAX, type UserAssetSummary } from '~~/src/core'
 import { useInterlineAccountUrl } from '~/composables/useInterlineAccount'
-import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import { iwaErrorMessage, useUserAssets, type UserAssetRoute } from '~/composables/useUserAssets'
 
 // The user's assets of one kind, to star, rename, load into the Transit
@@ -175,15 +180,25 @@ function saveRename (a: T) {
   })
 }
 
-// Opens the asset on the Transit Network Explorer, ready to run. Any file
-// being uploaded goes, as the file would replace a custom area.
-const { clear: clearUpload } = useUploadedGeography()
-function load (a: T) {
-  void act(a, 'load', async () => {
-    const query = await props.openQuery(a)
-    clearUpload()
-    await navigateTo({ path: '/tne', query })
+// Opens the asset on the Transit Network Explorer in a new tab, which starts
+// from a fresh state. The tab opens on the click, since browsers block one
+// opened later, then goes to the asset when its query has loaded.
+const router = useRouter()
+async function load (a: T) {
+  const opened = window.open('', '_blank')
+  if (!opened) {
+    actionError.value = `Couldn't load "${a.name}": the browser blocked the new tab.`
+    return
+  }
+  let href = ''
+  await act(a, 'load', async () => {
+    href = router.resolve({ path: '/tne', query: await props.openQuery(a) }).href
   })
+  if (href) {
+    opened.location.href = href
+  } else {
+    opened.close()
+  }
 }
 
 const deleting: ShallowRef<T | null> = shallowRef(null)

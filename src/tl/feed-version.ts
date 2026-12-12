@@ -425,8 +425,8 @@ export interface UnavailableFeedVersion {
   reason: 'not-found' | 'not-imported'
 }
 
-// Pure projection from a frozen list of picks → the listed versions, and the
-// ones a run can't use. A usable version belongs to its listed feed and has
+// Pure projection from a list of picks → the listed versions, and the ones a
+// run can't use. A usable version belongs to its listed feed and has
 // been imported.
 export function applyExactFeedVersions (
   listed: Map<string, number>,

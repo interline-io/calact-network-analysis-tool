@@ -141,6 +141,14 @@ query CensusDatasetList {
   }
 }`
 
+// The census dataset with this name, if there is one
+export const censusDatasetByNameQuery = gql`
+query CensusDatasetByName($name: String!) {
+  census_datasets(where: {name: $name}) {
+    id
+  }
+}`
+
 export interface CensusDataset {
   id: number
   name: string

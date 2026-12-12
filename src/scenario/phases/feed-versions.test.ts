@@ -2,7 +2,7 @@ import { beforeAll, describe, it, expect } from 'vitest'
 import { apiFetch, BasicGraphQLClient, convertBbox, parseBbox, SCENARIO_DEFAULTS } from '~~/src/core'
 import { feedVersionQuery, geographySearchQuery, type FeedGql, type UnavailableFeedVersion } from '~~/src/tl'
 import type { ScenarioProgress } from '../scenario'
-import { checkInputs, runFeedVersionsPhase, type FeedVersionsPhaseConfig, type FeedVersionsPhaseResult } from './feed-versions'
+import { runFeedVersionsPhase, type FeedVersionsPhaseConfig, type FeedVersionsPhaseResult } from './feed-versions'
 
 // Downtown Portland, where the fixture holds several feeds
 const BBOX = parseBbox('-122.69075,45.51358,-122.66809,45.53306')
@@ -109,34 +109,5 @@ describe('census geographies (integration)', () => {
   it('refuses census geographies from another dataset rather than search the box', async () => {
     const result = await runFeedVersionsPhase(areaConfig([multnomah], 'acsdt5y2021'), client, () => {})
     expect('refusal' in result && result.refusal).toBe('The query\'s census geography isn\'t in the acsdt5y2021 dataset.')
-  })
-
-  it('finds no problems with inputs that can run', async () => {
-    const resp = await client.query<{ feeds: FeedGql[] }>(feedVersionQuery, { where: { bbox: convertBbox(BBOX) }, limit: 100, after: 0 })
-    const trimet = Number(resp.data?.feeds.find(f => f.onestop_id === TRIMET)?.feed_state?.feed_version?.id)
-    expect(trimet).toBeGreaterThan(0)
-    const check = await checkInputs({ ...areaConfig([multnomah]), feedVersionOverrides: { [TRIMET]: trimet }, exactFeedVersions: true }, client)
-    expect(check).toEqual({ problems: [] })
-  })
-
-  it('names the census geographies and frozen feed versions that keep inputs from running', async () => {
-    const check = await checkInputs({ ...areaConfig([multnomah, MISSING_ID]), feedVersionOverrides: { [CTRAN]: MISSING_ID }, exactFeedVersions: true }, client)
-    expect(check).toEqual({ problems: [
-      '1 of the query\'s 2 census geographies isn\'t in the tiger2021 dataset.',
-      `1 of the feed versions this query lists isn't available: ${CTRAN}:${MISSING_ID} (not found).`,
-    ] })
-  })
-
-  // The run uses a pick only for a feed in its area, and the area may have moved
-  it('leaves ordinary picks to the run', async () => {
-    const check = await checkInputs({ ...areaConfig([multnomah]), feedVersionOverrides: { [CTRAN]: MISSING_ID } }, client)
-    expect(check).toEqual({ problems: [] })
-  })
-
-  it('reports a request that fails as an error, not a problem with the inputs', async () => {
-    const unreachable = new BasicGraphQLClient('http://localhost:1/query', apiFetch(''), { maxRetries: 0 })
-    const check = await checkInputs(areaConfig([multnomah]), unreachable)
-    expect(check).toHaveProperty('error')
-    expect(check).not.toHaveProperty('problems')
   })
 })

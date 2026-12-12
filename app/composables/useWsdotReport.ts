@@ -3,7 +3,7 @@
 // lifecycle. Each component keeps its viewer, its own config fields, and
 // whatever it derives from the finished report.
 
-import { ref, shallowRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
+import { computed, ref, shallowRef, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 import { useScenarioStream, type UseScenarioStreamReturn } from './useScenarioStream'
 import type { FetchMode } from './scenarioInputs'
 import { useToastNotification } from './useToastNotification'
@@ -13,7 +13,7 @@ import {
   type WSDOTReport,
   type WSDOTReportConfig,
 } from '~~/src/analysis/wsdot'
-import { SCENARIO_DEFAULTS, hasSearchArea } from '~~/src/core'
+import { SCENARIO_DEFAULTS, hasSearchArea, queryAreaVariables } from '~~/src/core'
 import type { ScenarioConfig, ScenarioData, ScenarioProgress } from '~~/src/scenario'
 
 export interface UseWsdotReportDeps {
@@ -37,6 +37,8 @@ export interface UseWsdotReportReturn extends Pick<UseScenarioStreamReturn,
   | 'stopDepartureCount' | 'showLoadingModal'> {
   wsdotReport: ShallowRef<WSDOTReport | undefined>
   wsdotReportConfig: Ref<WSDOTReportConfig>
+  // Why the report's census geography dataset can't change, if it can't
+  geoDatasetLockedReason: ComputedRef<string | undefined>
   // Run the report inside the shared modal/toast lifecycle.
   runQuery: () => Promise<void>
   // Fetch the map overlay's stop buffer outlines into the current report.
@@ -58,6 +60,12 @@ export function useWsdotReport (deps: UseWsdotReportDeps): UseWsdotReportReturn 
     weekendDate: deps.scenarioConfig.value.endDate!,
     ...deps.configExtras,
   })
+
+  // An area of census geographies names them by ids, which hold only in the
+  // query's geography dataset
+  const geoDatasetLockedReason = computed(() => queryAreaVariables(wsdotReportConfig.value).geographyIds
+    ? 'Locked to the dataset that holds the query\'s census geographies.'
+    : undefined)
 
   const fetchReport = async (): Promise<boolean> => {
     const config = wsdotReportConfig.value
@@ -158,6 +166,7 @@ export function useWsdotReport (deps: UseWsdotReportDeps): UseWsdotReportReturn 
     showLoadingModal: stream.showLoadingModal,
     wsdotReport,
     wsdotReportConfig,
+    geoDatasetLockedReason,
     runQuery,
     loadLevelGeometry,
   }

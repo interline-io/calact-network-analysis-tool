@@ -71,6 +71,7 @@
             label="Census geography dataset"
             tooltip="Select which version of TIGER census boundaries to use for geographic analysis."
             name-filter="tiger"
+            :locked-reason="geoDatasetLockedReason"
           />
           <cal-census-dataset-picker
             v-model="wsdotReportConfig!.tableDatasetName"
@@ -156,6 +157,7 @@ const {
   showLoadingModal,
   wsdotReport,
   wsdotReportConfig,
+  geoDatasetLockedReason,
   runQuery,
 } = useWsdotReport({
   scenarioConfig,

@@ -471,9 +471,9 @@ export function useScenario (deps: UseScenarioDeps) {
 
   // Why the query can't run as it is, once its area has loaded.
   //
-  // Its area may be an upload or saved boundaries it can't use, its census
-  // geographies may not all be in its dataset, or its frozen feed versions
-  // may not be available.
+  // Its area may be an upload or saved boundaries it can't use, a census
+  // dataset it names may not exist, its census geographies may not all be in
+  // their dataset, or feed versions it lists may not be available.
   async function checkQuery (): Promise<InputCheck> {
     await until(savedGeographyLoading).toBe(false)
     if (geomSource.value === 'custom' && !queryPolygon.value && queryGeographyIds.value.length === 0) {
