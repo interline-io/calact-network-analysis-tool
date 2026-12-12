@@ -75,6 +75,10 @@ export interface ScenarioConfig extends QueryArea {
   // Whether to fetch census demographics (aggregation-layer ACS values and
   // the stop-buffer passes). Default true.
   includeCensus?: boolean
+  // Compare routes that share a route Onestop ID across feeds (the
+  // similar-routes phase), so the result filter can hide duplicates. Default
+  // true.
+  detectDuplicateRoutes?: boolean
   // Also fetch the clipped outlines of each census geography. Set from the
   // census overlay's settings, so a run started with a clipped overlay arrives
   // ready to draw, rather than needing a follow-up recompute.
@@ -112,7 +116,7 @@ const PHASE_ENABLED: Record<ScenarioPhaseName, (config: ScenarioConfig) => boole
   'stop-census': config => config.includeFixedRoute !== false && !!config.aggregateLayer,
   'routes': config => config.includeFixedRoute !== false,
   // Compares the routes phase's routes, so it runs wherever routes do.
-  'similar-routes': config => config.includeFixedRoute !== false,
+  'similar-routes': config => config.includeFixedRoute !== false && config.detectDuplicateRoutes !== false,
   'departures': config => config.includeFixedRoute !== false,
   'buffers': config => config.includeFixedRoute !== false
     && config.includeCensus !== false

@@ -79,6 +79,7 @@ export function useScenario (deps: UseScenarioDeps) {
     includeFixedRoute,
     includeFlexAreas,
     includeCensus,
+    detectDuplicateRoutes,
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
@@ -176,6 +177,7 @@ export function useScenario (deps: UseScenarioDeps) {
     includeFixedRoute: includeFixedRoute.value,
     includeFlexAreas: includeFlexAreas.value,
     includeCensus: includeCensus.value,
+    detectDuplicateRoutes: detectDuplicateRoutes.value,
     includeIntersectionGeometry: showAggAreas.value && aggClipMode.value !== 'unclipped',
     // The census panel splits every geography inside and outside the stop
     // buffers, so the run always asks for the outside clip.
@@ -449,8 +451,11 @@ export function useScenario (deps: UseScenarioDeps) {
     }
     tags.push(fareAmountTag(scenarioFilter.value.fareMin, scenarioFilter.value.fareMax))
 
-    // duplicate routes (hidden by default, so "Shown" is the active state)
-    if (scenarioFilter.value.hideDuplicateRoutes === false) {
+    // duplicate routes (hidden by default, so "Shown" is the active state;
+    // "Not compared" when the query skips detecting them)
+    if (scenarioConfig.value.detectDuplicateRoutes === false) {
+      tags.push({ label: 'Duplicate Routes', value: 'Not compared', active: true })
+    } else if (scenarioFilter.value.hideDuplicateRoutes === false) {
       tags.push({ label: 'Duplicate Routes', value: 'Shown', active: true })
     } else {
       tags.push({ label: 'Duplicate Routes', value: 'Hidden', active: false })

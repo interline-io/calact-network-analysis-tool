@@ -384,6 +384,11 @@ describe('ScenarioFetcher', () => {
         ['feed-versions', 'stops', 'routes', 'similar-routes', 'departures', 'buffers', 'flex-areas', 'fares'])
     })
 
+    it('drops similar-routes when detectDuplicateRoutes is false', () => {
+      expect(scenarioPhasePlan({ ...fullConfig, detectDuplicateRoutes: false })).toEqual(
+        ['feed-versions', 'stops', 'stop-census', 'routes', 'departures', 'buffers', 'flex-areas', 'fares', 'census-values'])
+    })
+
     it('drops flex when includeFlexAreas is false', () => {
       expect(scenarioPhasePlan({ ...fullConfig, includeFlexAreas: false })).toEqual(
         ['feed-versions', 'stops', 'stop-census', 'routes', 'similar-routes', 'departures', 'buffers', 'fares', 'census-values'])

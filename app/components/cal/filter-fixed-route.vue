@@ -236,9 +236,11 @@
       </cat-tooltip>
     </p>
     <cat-field>
+      <!-- Off when the query skips detecting duplicates (Query tab). -->
       <cat-checkbox
         v-model="hideDuplicateRoutes"
         label="Hide duplicate routes"
+        :disabled="!detectDuplicateRoutes"
       />
     </cat-field>
 
@@ -267,6 +269,7 @@ const {
   stopBufferRadius,
   stopBufferLayer,
   clusterDistance,
+  detectDuplicateRoutes,
 } = props.scenarioParams.fetchSettings
 const {
   frequencyUnder,

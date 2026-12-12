@@ -17,6 +17,9 @@ export interface ScenarioFetchSettings {
   includeFixedRoute: WritableComputedRef<boolean | undefined>
   includeFlexAreas: WritableComputedRef<boolean | undefined>
   includeCensus: WritableComputedRef<boolean | undefined>
+  // Compare routes that share a route Onestop ID across feeds, so the Filters
+  // can hide duplicates. On by default.
+  detectDuplicateRoutes: WritableComputedRef<boolean>
   // 0 disables the feature.
   stopBufferRadius: WritableComputedRef<number>
   stopBufferLayer: WritableComputedRef<string>
@@ -50,6 +53,12 @@ export function createScenarioFetchSettings (source: QuerySource): ScenarioFetch
   const includeCensus = computed<boolean | undefined>({
     get: () => query.value.includeCensus?.toString() !== 'false',
     set: (v) => { setQuery({ includeCensus: v ? undefined : 'false' }) }
+  })
+
+  // Duplicate route detection: the similar-routes phase.
+  const detectDuplicateRoutes = computed<boolean>({
+    get: () => query.value.detectDuplicateRoutes?.toString() !== 'false',
+    set: (v) => { setQuery({ detectDuplicateRoutes: v ? undefined : 'false' }) }
   })
 
   // Omit URL param when at default to keep shared links short.
@@ -121,6 +130,7 @@ export function createScenarioFetchSettings (source: QuerySource): ScenarioFetch
     includeFixedRoute,
     includeFlexAreas,
     includeCensus,
+    detectDuplicateRoutes,
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,

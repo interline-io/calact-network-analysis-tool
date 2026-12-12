@@ -297,6 +297,14 @@
                   <cat-icon size="small" icon="information" />
                 </cat-tooltip>
               </li>
+              <li>
+                <cat-checkbox v-model="detectDuplicateRoutes">
+                  Detect Duplicate Routes
+                </cat-checkbox>
+                <cat-tooltip text="Compare the trips of routes that more than one feed publishes, so the Filters can hide duplicates. Uncheck to skip the comparison; every feed's routes will show.">
+                  <cat-icon size="small" icon="information" />
+                </cat-tooltip>
+              </li>
             </ul>
           </cat-field>
 
@@ -527,7 +535,7 @@ function unfreeze () {
   showUnfreeze.value = false
 }
 
-const { includeFixedRoute, includeFlexAreas, includeCensus, aggregateLayer } = props.scenarioParams.fetchSettings
+const { includeFixedRoute, includeFlexAreas, includeCensus, detectDuplicateRoutes, aggregateLayer } = props.scenarioParams.fetchSettings
 const { geomLayer } = props.scenarioParams.display
 const debugMenu = useDebugMenu()
 const geomSearch = ref('')
