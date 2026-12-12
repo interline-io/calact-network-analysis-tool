@@ -77,7 +77,8 @@ export interface StopCluster {
    * The stop the cluster ball is centered on (the map circle centers here); a
    * member when the cluster is built. The max-transfer-time prune keeps it, and
    * the name, as members drop: the hub keeps its circle and its name. It moves
-   * only when the duplicate route collapse removes its stop from the results.
+   * only when removing routes takes its stop out of the results
+   * (restrictClustersToStops).
    */
   anchorStopId: number
   /** Member stop ids (one representative stop per agency; >= 2). */
@@ -405,11 +406,12 @@ function withMembers (cluster: StopCluster, memberStopIds: number[], stopMeta: M
   }
 }
 
-// Restrict the proximity clusters to the given stops, after the duplicate route
-// collapse has removed stops served only by hidden duplicates and dropped those
-// duplicates from the rest of the stops' route_stops. Agencies and routes are
+// Restrict the proximity clusters to the given stops, after routes have been
+// removed from the results (route-removal.ts): the stops only they served are
+// gone, and the rest's route_stops no longer list them. Agencies and routes are
 // recounted from what remains, so a hub that only looked cross-agency because
-// one route was published in two feeds goes.
+// one route was published in two feeds goes when the duplicate route collapse
+// hides one of them.
 //
 // This filters the server's members rather than rebuilding the clusters, which
 // would need the neighbor lists the cluster phase does not keep. The server
@@ -435,8 +437,8 @@ export function restrictClustersToStops (clusters: StopCluster[] | undefined, st
     if (!kept) {
       return []
     }
-    // The anchor's stop can leave with a hidden duplicate; the circle then moves to
-    // the lowest member that stays.
+    // The anchor's stop can leave with a removed route; the circle then moves
+    // to the lowest member that stays.
     return [stopById.has(kept.anchorStopId) ? kept : { ...kept, anchorStopId: kept.memberStopIds[0]! }]
   })
 }

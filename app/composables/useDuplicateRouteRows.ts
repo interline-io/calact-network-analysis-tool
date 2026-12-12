@@ -4,8 +4,8 @@
 // above the stops tables.
 
 import { computed, ref, type ComputedRef, type Ref } from 'vue'
-import { routeToRouteCsv } from '~~/src/tl'
-import { feedOf, type ScenarioFilterResult } from '~~/src/scenario'
+import { getFeedOnestopId, routeToRouteCsv } from '~~/src/tl'
+import type { ScenarioFilterResult } from '~~/src/scenario'
 
 interface UseDuplicateRouteRowsDeps {
   scenarioFilterResult: Ref<ScenarioFilterResult | undefined>
@@ -125,8 +125,8 @@ export function useDuplicateRouteRows (deps: UseDuplicateRouteRowsDeps): UseDupl
         id: s.stop.id,
         name: s.stop.stop_name || s.stop.stop_id,
         stopId: s.stop.stop_id,
-        feed: feedOf(s.stop),
-        routes: [...new Set(s.hiddenRouteIds.map(routeName))].join(', '),
+        feed: getFeedOnestopId(s.stop),
+        routes: [...new Set(s.routeIds.map(routeName))].join(', '),
       })),
     }
   })

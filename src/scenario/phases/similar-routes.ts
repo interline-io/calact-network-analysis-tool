@@ -9,7 +9,7 @@
 // the query also returns for the day before can still match one.
 
 import { chunkArray, groupBy, parseHMS, serviceDayStart, type GraphQLClient } from '~~/src/core'
-import { isoToOrdinal, ordinalToIso, routeTripStartsQuery, type RouteTripStartsRoute, type RouteTripStartsTrip } from '~~/src/tl'
+import { getFeedOnestopId, isoToOrdinal, ordinalToIso, routeTripStartsQuery, type RouteTripStartsRoute, type RouteTripStartsTrip } from '~~/src/tl'
 import { compareRoutes, type RouteComparison, type RouteRuns, type TripRun } from '../route-match'
 import { frequencyDepartures } from './departures'
 import { phaseQueue, requestedDates, type PhaseEmit, type PhaseOpts } from './common'
@@ -164,7 +164,7 @@ export async function runSimilarRoutesPhase (
         r = {
           id: route.id,
           onestopId: route.onestop_id || '',
-          feed: route.feed_version?.feed?.onestop_id || '',
+          feed: getFeedOnestopId(route),
           timeZone: route.agency?.agency_timezone || 'UTC',
           trips: new Map(),
         }

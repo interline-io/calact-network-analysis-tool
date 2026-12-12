@@ -57,10 +57,10 @@
  * Between steps 1 and 2, duplicates of a route published in more than one feed
  * are hidden (duplicate-routes.ts), unless collapseDuplicateRoutes is false.
  * The route kept is one that passes the route filters, so this runs after
- * routes are marked. Hidden duplicates are removed rather than unmarked: they
- * leave the routes, the stops they alone serve, the remaining stops'
- * route_stops and the departures, so counts, reports, the map, exports and stop
- * clusters all see one route.
+ * routes are marked. Hidden duplicates are removed rather than unmarked
+ * (route-removal.ts): they leave the routes, the stops they alone serve, the
+ * remaining stops' route_stops and the departures, so counts, reports, the
+ * map, exports and stop clusters all see one route.
  */
 
 import { format } from 'date-fns'
@@ -85,7 +85,8 @@ import {
   restrictClustersToStops,
   type StopCluster,
 } from './phases/stop-clusters'
-import { collapseDuplicateRoutes, collapsedStopsOf, type CollapsedStop, type HiddenDuplicate } from './duplicate-routes'
+import { findDuplicateRoutes, type HiddenDuplicate } from './duplicate-routes'
+import { removeRoutes, removedRouteStops, type RemovedRouteStop } from './route-removal'
 import { stopVisits } from './stop-visits'
 import {
   type Weekday,
@@ -649,9 +650,9 @@ export interface ScenarioFilterResult {
   // the collapse is off or found nothing.
   collapsedRoutes: HiddenDuplicate[]
   // The stops those routes served, with what hiding them took from each.
-  collapsedStops: CollapsedStop[]
-  // The stops and routes as loaded, before the collapse hides any duplicates,
-  // for whatever must not change when they are hidden: the map's agency colors.
+  collapsedStops: RemovedRouteStop[]
+  // The stops and routes as loaded, before any are removed, for whatever must
+  // not change when duplicates are hidden: the map's agency colors.
   loaded: { stops: StopGql[], routes: RouteGql[] }
 }
 
@@ -733,15 +734,16 @@ export function applyScenarioResultFilter (
   const daysOrTimesNarrowed = (selectedDaysValue != null && selectedDaysValue.length > 0 && selectedDaysValue.length < dowValues.length)
     || filter.startTime != null
     || filter.endTime != null
-  const collapse = filter.collapseDuplicateRoutes === false
-    ? undefined
-    : collapseDuplicateRoutes(allRouteFeatures, data, { everyTrip: daysOrTimesNarrowed })
-  const routeFeatures = collapse?.routes ?? allRouteFeatures
-  const sdCache = collapse?.stopDepartureCache ?? data.stopDepartureCache
+  const hidden = filter.collapseDuplicateRoutes === false
+    ? new Map<number, HiddenDuplicate>()
+    : findDuplicateRoutes(allRouteFeatures, data.similarRoutes, { everyTrip: daysOrTimesNarrowed })
+  const removal = hidden.size > 0 ? removeRoutes(data, new Set(hidden.keys())) : undefined
+  const routeFeatures = removal ? allRouteFeatures.filter(r => !removal.routeIds.has(r.id)) : allRouteFeatures
+  const sdCache = removal?.stopDepartureCache ?? data.stopDepartureCache
   const markedRoutes = new Set(routeFeatures.filter(r => r.marked).map(r => r.id))
 
   // Apply stop filters
-  const stopFeatures = (collapse?.stops ?? data.stops).map((stopGql): Stop => {
+  const stopFeatures = (removal?.stops ?? data.stops).map((stopGql): Stop => {
     const stop: Stop = {
       ...stopGql,
       marked: true,
@@ -867,7 +869,7 @@ export function applyScenarioResultFilter (
   // Pure time arithmetic over the already-loaded departure cache, so it re-runs
   // here (no refetch) whenever the user changes the transfer-time input.
   const stopClusters = deriveFilteredStopClusters(
-    collapse ? restrictClustersToStops(data.stopClusters, stopFeatures) : data.stopClusters,
+    removal ? restrictClustersToStops(data.stopClusters, stopFeatures) : data.stopClusters,
     filter.clusterMaxTransferMinutes,
     stopFeatures,
     sdCache,
@@ -893,10 +895,10 @@ export function applyScenarioResultFilter (
     agencyBufferGeographies: data.agencyBufferGeographies,
     aggregationBufferGeographies: data.aggregationBufferGeographies,
     stopClusters,
-    collapsedRoutes: collapse ? [...collapse.hidden.values()].sort((a, b) => a.route.id - b.route.id) : [],
-    // What the collapse took from the stops, counted as the stops' own visits are.
-    collapsedStops: collapse
-      ? collapsedStopsOf(collapse, data, (stop, cache) => stopVisits(stop, resolveEffectiveWeekdays(selectedDaysValue, selectedWeekdayModeValue), selectedDateRangeValue, startTimeValue, endTimeValue, cache).total.visit_count)
+    collapsedRoutes: [...hidden.values()].sort((a, b) => a.route.id - b.route.id),
+    // What hiding them took from the stops, counted as the stops' own visits are.
+    collapsedStops: removal
+      ? removedRouteStops(removal, data, (stop, cache) => stopVisits(stop, resolveEffectiveWeekdays(selectedDaysValue, selectedWeekdayModeValue), selectedDateRangeValue, startTimeValue, endTimeValue, cache).total.visit_count)
       : [],
     loaded: { stops: data.stops, routes: data.routes },
   }

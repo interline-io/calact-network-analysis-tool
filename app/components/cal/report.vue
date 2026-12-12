@@ -143,14 +143,14 @@
         <template v-if="row.hidden_duplicate">
           <span class="tag mr-1">Hidden duplicate</span>{{ value }}
           <span class="is-block is-size-7">
-            from <code>{{ feedOf(row.hidden_duplicate.route) }}</code>, {{ duplicateTripsLabel(row.hidden_duplicate) }} the route above
+            from <code>{{ getFeedOnestopId(row.hidden_duplicate.route) }}</code>, {{ duplicateTripsLabel(row.hidden_duplicate) }} the route above
           </span>
         </template>
         <template v-else>
           {{ value }}
           <template v-if="duplicateCount(row) > 0">
             <span v-if="isRevealed(row.id)" class="is-block is-size-7">
-              from <code>{{ feedOf(routeLookup.get(row.id)!) }}</code>
+              from <code>{{ getFeedOnestopId(routeLookup.get(row.id)!) }}</code>
             </span>
             <span v-else class="is-block is-size-7 has-text-grey">
               {{ duplicateCount(row) }} hidden {{ duplicateCount(row) === 1 ? 'duplicate' : 'duplicates' }}
@@ -255,8 +255,8 @@
 <script setup lang="ts">
 import type { TripDetailsTab } from './trip-details.vue'
 import type { DatagridRowAction, DatagridView } from './datagrid.vue'
-import { stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
-import { duplicateTripsLabel, feedOf, stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
+import { getFeedOnestopId, stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
+import { duplicateTripsLabel, stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
 import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 

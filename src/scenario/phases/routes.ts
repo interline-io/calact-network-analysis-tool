@@ -3,7 +3,7 @@
 // the similar-routes phase compares.
 
 import { chunkArray, groupBy, type GraphQLClient } from '~~/src/core'
-import { routeQuery, type RouteGql } from '~~/src/tl'
+import { getFeedOnestopId, routeQuery, type RouteGql } from '~~/src/tl'
 import { phaseQueue, type PhaseEmit, type PhaseOpts } from './common'
 
 // Emission batch size for streamed routes.
@@ -30,7 +30,7 @@ export interface RoutesPhaseResult {
 // The routes whose route Onestop ID routes from more than one feed carry.
 function similarRouteCandidates (routes: Pick<RouteGql, 'id' | 'onestop_id' | 'feed_version'>[]): number[] {
   return [...groupBy(routes.filter(r => r.onestop_id), r => r.onestop_id).values()]
-    .filter(group => new Set(group.map(r => r.feed_version?.feed?.onestop_id)).size > 1)
+    .filter(group => new Set(group.map(getFeedOnestopId)).size > 1)
     .flatMap(group => group.map(r => r.id))
     .sort((a, b) => a - b)
 }
