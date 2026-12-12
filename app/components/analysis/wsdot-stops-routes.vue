@@ -71,6 +71,7 @@
             label="Census geography dataset"
             tooltip="Select which version of TIGER census boundaries to use for geographic analysis."
             name-filter="tiger"
+            :locked-reason="geoDatasetLockedReason"
           />
           <cal-census-dataset-picker
             v-model="wsdotReportConfig!.tableDatasetName"
@@ -130,6 +131,8 @@ import type { FetchMode } from '~/composables/scenarioInputs'
 
 const props = defineProps<{
   fetchMode: FetchMode
+  // Resolves to whether the report may run
+  preflight: () => Promise<boolean>
 }>()
 const scenarioConfig = defineModel<ScenarioConfig>('scenarioConfig', { required: true })
 const scenarioData = defineModel<ScenarioData>('scenarioData')
@@ -156,11 +159,13 @@ const {
   showLoadingModal,
   wsdotReport,
   wsdotReportConfig,
+  geoDatasetLockedReason,
   runQuery,
 } = useWsdotReport({
   scenarioConfig,
   scenarioData,
   fetchMode: () => props.fetchMode,
+  preflight: () => props.preflight(),
   successToast: 'WSDOT stops and routes analysis completed successfully!',
   onStart: () => emit('run'),
   onComplete: (data, report) => {

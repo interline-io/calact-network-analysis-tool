@@ -1,4 +1,5 @@
 export * from './scenario'
+export * from './check-inputs'
 export * from './scenario-filter'
 export * from './duplicate-routes'
 export * from './route-removal'

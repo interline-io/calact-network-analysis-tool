@@ -1,6 +1,6 @@
 import { beforeAll, describe, it, expect } from 'vitest'
 import { apiFetch, BasicGraphQLClient, convertBbox, parseBbox, SCENARIO_DEFAULTS } from '~~/src/core'
-import { feedVersionQuery, type FeedGql, type UnavailableFeedVersion } from '~~/src/tl'
+import { feedVersionQuery, geographySearchQuery, type FeedGql, type UnavailableFeedVersion } from '~~/src/tl'
 import type { ScenarioProgress } from '../scenario'
 import { runFeedVersionsPhase, type FeedVersionsPhaseConfig, type FeedVersionsPhaseResult } from './feed-versions'
 
@@ -8,7 +8,7 @@ import { runFeedVersionsPhase, type FeedVersionsPhaseConfig, type FeedVersionsPh
 const BBOX = parseBbox('-122.69075,45.51358,-122.66809,45.53306')
 const TRIMET = 'f-c20-trimet'
 const CTRAN = 'f-c20g-c~tran'
-// The largest GraphQL Int, which no feed version has
+// The largest GraphQL Int, which no feed version or census geography has
 const MISSING_ID = 2147483647
 
 function integrationClient (): BasicGraphQLClient {
@@ -71,5 +71,43 @@ describe('exact feed versions (integration)', () => {
     const ctran = active.get(CTRAN)!
     const result = await runFeedVersionsPhase(exactConfig({ [TRIMET]: ctran }), client, () => {})
     expect(describeResult(result)).toEqual([{ onestop_id: TRIMET, fv_id: ctran, reason: 'not-found' }])
+  })
+})
+
+describe('census geographies (integration)', () => {
+  const client = integrationClient()
+  // Multnomah County, looked up by geoid: ids depend on load order
+  let multnomah = 0
+
+  beforeAll(async () => {
+    const resp = await client.query<{ census_datasets: { geographies: { id: number, geoid: string }[] }[] }>(
+      geographySearchQuery,
+      { search: 'Multnomah', layer: 'county', dataset_name: SCENARIO_DEFAULTS.geoDatasetName, limit: 100 },
+    )
+    multnomah = resp.data?.census_datasets[0]?.geographies.find(g => g.geoid === '0500000US41051')?.id ?? 0
+    expect(multnomah).toBeGreaterThan(0)
+  })
+
+  function areaConfig (geographyIds: number[], geoDatasetName: string = SCENARIO_DEFAULTS.geoDatasetName): FeedVersionsPhaseConfig {
+    return { bbox: BBOX, geographyIds, geoDatasetName }
+  }
+
+  it('searches around census geographies that are all in the dataset', async () => {
+    const result = await runFeedVersionsPhase(areaConfig([multnomah]), client, () => {})
+    expect(result).not.toHaveProperty('refusal')
+    expect(describeResult(result)).toContainEqual(expect.stringMatching(`^${TRIMET}:`))
+  })
+
+  it('refuses when one of the census geographies isn\'t in the dataset, and emits nothing', async () => {
+    const sent: ScenarioProgress[] = []
+    const result = await runFeedVersionsPhase(areaConfig([multnomah, MISSING_ID]), client, (p) => { sent.push(p) })
+    expect('refusal' in result && result.refusal).toBe('1 of the query\'s 2 census geographies isn\'t in the tiger2021 dataset.')
+    expect(sent).toEqual([])
+  })
+
+  // As when a run picks a dataset other than the one that holds its geographies
+  it('refuses census geographies from another dataset rather than search the box', async () => {
+    const result = await runFeedVersionsPhase(areaConfig([multnomah], 'acsdt5y2021'), client, () => {})
+    expect('refusal' in result && result.refusal).toBe('The query\'s census geography isn\'t in the acsdt5y2021 dataset.')
   })
 })

@@ -129,13 +129,14 @@ export function useQueryGeography (deps: UseQueryGeographyDeps) {
     return [...new Set(adminDocs.value.flatMap(doc => doc.geographies.map(g => g.id)))]
   })
 
-  // A saved set's ids name geographies in its dataset, so the dataset follows
+  // A saved set's ids name geographies in its dataset, so the dataset follows.
+  // Immediate, since a set loaded earlier in the session is there from the start.
   watch(adminDocs, (docs) => {
     const dataset = docs[0]?.dataset
     if (dataset && dataset !== geoDatasetName.value) {
       geoDatasetName.value = dataset
     }
-  })
+  }, { immediate: true })
 
   // Keeps a saved upload's polygon, as when it was just saved, so choosing it
   // doesn't fetch it back

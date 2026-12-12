@@ -430,8 +430,8 @@ export interface UnavailableFeedVersion {
   reason: 'not-found' | 'not-imported'
 }
 
-// Pure projection from a frozen list of picks → the listed versions, and the
-// ones a run can't use. A usable version belongs to its listed feed and has
+// Pure projection from a list of picks → the listed versions, and the ones a
+// run can't use. A usable version belongs to its listed feed and has
 // been imported.
 export function applyExactFeedVersions (
   listed: Map<string, number>,
@@ -450,6 +450,13 @@ export function applyExactFeedVersions (
     }
   }
   return { feedVersions, unavailable }
+}
+
+// Why a run can't use the feed versions a query lists, naming each one
+export function unavailableFeedVersionsProblem (unavailable: UnavailableFeedVersion[]): string {
+  const verb = unavailable.length === 1 ? 'isn\'t' : 'aren\'t'
+  const list = unavailable.map(u => `${u.onestop_id}:${u.fv_id} (${u.reason === 'not-imported' ? 'not imported' : 'not found'})`)
+  return `${unavailable.length} of the feed versions this query lists ${verb} available: ${list.join(', ')}.`
 }
 
 // The fvids value that picks exactly these versions, one per feed
