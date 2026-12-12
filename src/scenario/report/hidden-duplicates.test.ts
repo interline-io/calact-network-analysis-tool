@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { collapsedStopsNote, duplicateTripsLabel } from './hidden-duplicates'
+import { hiddenDuplicateStopsNote, duplicateTripsLabel } from './hidden-duplicates'
 import type { HiddenDuplicate } from '../duplicate-routes'
 import type { RemovedRouteStop } from '../route-removal'
 import type { StopGql } from '../../tl'
@@ -21,10 +21,10 @@ describe('duplicateTripsLabel', () => {
   })
 })
 
-describe('collapsedStopsNote', () => {
+describe('hiddenDuplicateStopsNote', () => {
   it('says what hidden duplicates took from the stops and their areas', () => {
-    const note = collapsedStopsNote(
-      { collapsedRoutes: [hidden], collapsedStops: [removedStop(10, true, 10, '10'), removedStop(20, false, 5, '9'), removedStop(30, false, 3, '10')] },
+    const note = hiddenDuplicateStopsNote(
+      { hiddenDuplicateRoutes: [hidden], hiddenDuplicateStops: [removedStop(10, true, 10, '10'), removedStop(20, false, 5, '9'), removedStop(30, false, 3, '10')] },
       new Map([['9', 'Census Tract 9'], ['10', 'Census Tract 10']]),
     )
     expect(note).toEqual({
@@ -35,7 +35,7 @@ describe('collapsedStopsNote', () => {
     })
   })
 
-  it('says nothing when the collapse took no stops', () => {
-    expect(collapsedStopsNote({ collapsedRoutes: [hidden], collapsedStops: [] }, new Map())).toBeUndefined()
+  it('says nothing when hidden duplicates took no stops', () => {
+    expect(hiddenDuplicateStopsNote({ hiddenDuplicateRoutes: [hidden], hiddenDuplicateStops: [] }, new Map())).toBeUndefined()
   })
 })

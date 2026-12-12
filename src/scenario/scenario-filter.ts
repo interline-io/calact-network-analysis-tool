@@ -39,7 +39,7 @@
  *      and are kept or dropped by selectedFareCategories alone
  *
  * 2. Duplicates of a route published in more than one feed are hidden
- *    (duplicate-routes.ts), unless collapseDuplicateRoutes is false. The route
+ *    (duplicate-routes.ts), unless hideDuplicateRoutes is false. The route
  *    kept is one that passes the route filters, so this follows step 1. Hidden
  *    duplicates are removed rather than unmarked (route-removal.ts): they leave
  *    the routes, the stops they alone serve, the remaining stops' route_stops
@@ -646,12 +646,12 @@ export interface ScenarioFilterResult {
   // cross-agency transfer-hub clusters, after the client-side max-transfer
   // -time prune. Populated only when the scenario ran with clustering enabled.
   stopClusters?: StopCluster[]
-  // Routes hidden as duplicates of a route kept from another feed, by route
-  // id, with the metrics worked out before the collapse hid them. Empty when
-  // the collapse is off or found nothing.
-  collapsedRoutes: HiddenDuplicate[]
+  // Routes hidden as duplicates of a route kept from another feed, in route id
+  // order, with the metrics worked out before they were hidden. Empty when
+  // duplicates are shown or none were found.
+  hiddenDuplicateRoutes: HiddenDuplicate[]
   // The stops those routes served, with what hiding them took from each.
-  collapsedStops: RemovedRouteStop[]
+  hiddenDuplicateStops: RemovedRouteStop[]
   // Passed through from ScenarioData, before any routes are removed, for the
   // map's agency colors, which must not move when duplicates are hidden.
   loadedStops: StopGql[]
@@ -663,7 +663,7 @@ export function applyScenarioResultFilter (
   config: ScenarioConfig,
   filter: ScenarioFilter
 ): ScenarioFilterResult {
-  // Departures by route. Built before the duplicate route collapse, whose
+  // Departures by route. Built before duplicate routes are removed, whose
   // hidden routes' entries are simply never looked up: every lookup is by route.
   const routeIndex = RouteDepartureIndexClass.fromCache(data.stopDepartureCache)
   const selectedDateRangeValue = getSelectedDateRange(config)
@@ -732,11 +732,11 @@ export function applyScenarioResultFilter (
   // Hide duplicate routes once routes are marked, since the route kept is one
   // that passes the current filters, and before stops, departures, agencies
   // and clusters are derived from what remains. Filters that narrow the days or
-  // times ask the collapse for every trip to match.
+  // times ask for every one of a route's trips to match.
   const daysOrTimesNarrowed = (selectedDaysValue != null && selectedDaysValue.length > 0 && selectedDaysValue.length < dowValues.length)
     || filter.startTime != null
     || filter.endTime != null
-  const hidden = filter.collapseDuplicateRoutes === false
+  const hidden = filter.hideDuplicateRoutes === false
     ? new Map<number, HiddenDuplicate>()
     : findDuplicateRoutes(allRouteFeatures, data.similarRoutes, { everyTrip: daysOrTimesNarrowed })
   const removal = hidden.size > 0 ? removeRoutes(data, new Set(hidden.keys())) : undefined
@@ -897,9 +897,9 @@ export function applyScenarioResultFilter (
     agencyBufferGeographies: data.agencyBufferGeographies,
     aggregationBufferGeographies: data.aggregationBufferGeographies,
     stopClusters,
-    collapsedRoutes: [...hidden.values()].sort((a, b) => a.route.id - b.route.id),
+    hiddenDuplicateRoutes: [...hidden.values()].sort((a, b) => a.route.id - b.route.id),
     // What hiding them took from the stops, counted as the stops' own visits are.
-    collapsedStops: removal
+    hiddenDuplicateStops: removal
       ? removedRouteStops(removal, data, (stop, cache) => stopVisits(stop, resolveEffectiveWeekdays(selectedDaysValue, selectedWeekdayModeValue), selectedDateRangeValue, startTimeValue, endTimeValue, cache).total.visit_count)
       : [],
     loadedStops: data.stops,

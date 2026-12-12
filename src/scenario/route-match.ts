@@ -3,7 +3,7 @@
  * duplicates of the same service published by different feeds. Ported from
  * transitland-lib's internal/routematch (interline-io/transitland-lib#846,
  * closed in favor of doing this in CALACT); the similar-routes phase supplies
- * the runs, and the duplicate route collapse reads the result.
+ * the runs, and duplicate-routes.ts reads the result.
  *
  * Pure: no fetching. A run is one trip on one day, or one start of a
  * frequency-based trip, placed in time by its first departure and in space by

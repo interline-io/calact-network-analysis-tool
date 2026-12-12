@@ -75,7 +75,7 @@
     <!-- What hidden duplicate routes took from the stops, which the stops
          tables no longer show. -->
     <cat-msg
-      v-if="collapsedStopsNote && (activeReportTab === 'stops' || activeReportTab === 'stops-aggregated')"
+      v-if="hiddenDuplicateStopsNote && (activeReportTab === 'stops' || activeReportTab === 'stops-aggregated')"
       variant="info"
       title="Stops served by hidden duplicate routes"
       expandable
@@ -83,15 +83,15 @@
       class="mb-4"
     >
       <div v-if="activeReportTab === 'stops'" class="content">
-        <p>{{ collapsedStopsNote.stopsSummary }}</p>
-        <ul v-if="collapsedStopsNote.removed.length > 0">
-          <li v-for="s of collapsedStopsNote.removed" :key="s.id">
+        <p>{{ hiddenDuplicateStopsNote.stopsSummary }}</p>
+        <ul v-if="hiddenDuplicateStopsNote.removed.length > 0">
+          <li v-for="s of hiddenDuplicateStopsNote.removed" :key="s.id">
             {{ s.name }} ({{ s.stopId }}) from <code>{{ s.feed }}</code>, served by {{ s.routes }}
           </li>
         </ul>
       </div>
       <p v-else>
-        {{ collapsedStopsNote.areasSummary }}
+        {{ hiddenDuplicateStopsNote.areasSummary }}
       </p>
     </cat-msg>
 
@@ -626,7 +626,7 @@ const routesReportData = computed((): TableReport => {
 })
 
 // The routes table's hidden duplicates and the stops notes.
-const { duplicateRows, duplicateCount, isRevealed, revealAction, collapsedStopsNote } = useDuplicateRouteRows({
+const { duplicateRows, duplicateCount, isRevealed, revealAction, hiddenDuplicateStopsNote } = useDuplicateRouteRows({
   scenarioFilterResult: toRef(props, 'scenarioFilterResult'),
   routeRows: computed(() => routesReportData.value.data),
   areaRows: computed(() => geoReportData.value.data),

@@ -1,10 +1,10 @@
-// The Reports tab's view of the duplicate route collapse: each kept route's
+// The Reports tab's view of hidden duplicate routes: each kept route's
 // hidden duplicates as rows under it in the routes table, revealed from its
-// menu, and the note above the stops tables (collapsedStopsNote).
+// menu, and the note above the stops tables (hiddenDuplicateStopsNote).
 
 import { computed, ref, type ComputedRef, type Ref } from 'vue'
 import { routeToRouteCsv } from '~~/src/tl'
-import { collapsedStopsNote, type CollapsedStopsNote, type ScenarioFilterResult } from '~~/src/scenario'
+import { hiddenDuplicateStopsNote, type HiddenDuplicateStopsNote, type ScenarioFilterResult } from '~~/src/scenario'
 
 interface UseDuplicateRouteRowsDeps {
   scenarioFilterResult: Ref<ScenarioFilterResult | undefined>
@@ -16,13 +16,13 @@ interface UseDuplicateRouteRowsDeps {
 
 export interface UseDuplicateRouteRowsReturn {
   // A route row's hidden duplicates as rows, once revealed, for the datagrid's
-  // subRows. Each carries the collapse's match as `hidden_duplicate`.
+  // subRows. Each carries its match as `hidden_duplicate`.
   duplicateRows: (row: Record<string, any>) => Record<string, any>[] | undefined
   duplicateCount: (row: Record<string, any>) => number
   isRevealed: (routeId: number) => boolean
   // The menu action that reveals or hides a route's duplicates, when it has any.
   revealAction: (row: Record<string, any>) => { label: string, icon: string, run: () => void } | undefined
-  collapsedStopsNote: ComputedRef<CollapsedStopsNote | undefined>
+  hiddenDuplicateStopsNote: ComputedRef<HiddenDuplicateStopsNote | undefined>
 }
 
 export function useDuplicateRouteRows (deps: UseDuplicateRouteRowsDeps): UseDuplicateRouteRowsReturn {
@@ -31,11 +31,11 @@ export function useDuplicateRouteRows (deps: UseDuplicateRouteRowsDeps): UseDupl
   const rowsByRoute = computed(() => {
     const result = deps.scenarioFilterResult.value
     const byRoute = new Map<number, Record<string, any>[]>()
-    if (!result?.collapsedRoutes.length) {
+    if (!result?.hiddenDuplicateRoutes.length) {
       return byRoute
     }
     const shown = new Set(deps.routeRows.value.map(row => row.id))
-    for (const hidden of result.collapsedRoutes) {
+    for (const hidden of result.hiddenDuplicateRoutes) {
       const keptId = hidden.keptRouteIds.find(id => shown.has(id))
       if (keptId == null) {
         continue
@@ -75,8 +75,8 @@ export function useDuplicateRouteRows (deps: UseDuplicateRouteRowsDeps): UseDupl
   // aggregated table does.
   const stopsNote = computed(() => {
     const result = deps.scenarioFilterResult.value
-    return result ? collapsedStopsNote(result, new Map(deps.areaRows.value.map(row => [row.geoid, row.name]))) : undefined
+    return result ? hiddenDuplicateStopsNote(result, new Map(deps.areaRows.value.map(row => [row.geoid, row.name]))) : undefined
   })
 
-  return { duplicateRows, duplicateCount, isRevealed, revealAction, collapsedStopsNote: stopsNote }
+  return { duplicateRows, duplicateCount, isRevealed, revealAction, hiddenDuplicateStopsNote: stopsNote }
 }

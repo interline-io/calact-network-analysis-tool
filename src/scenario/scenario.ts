@@ -167,7 +167,7 @@ export interface ScenarioFilter {
   clusterMaxTransferMinutes?: number
   // Hide duplicates of a route published in more than one feed
   // (duplicate-routes.ts). On unless false.
-  collapseDuplicateRoutes?: boolean
+  hideDuplicateRoutes?: boolean
 }
 
 // Accumulated scenario results.
@@ -203,9 +203,9 @@ export interface ScenarioData {
   // entry has not loaded yet, or its feed version's fare query failed.
   routeFares?: Map<number, RouteFareSummary>
   // Route id -> how it compares with the routes in other feeds sharing its
-  // route Onestop ID, from the similar-routes phase; the duplicate route
-  // collapse reads it. Undefined until that phase reports; a route with no
-  // entry has no such route.
+  // route Onestop ID, from the similar-routes phase; the result filter hides
+  // duplicate routes with it. Undefined until that phase reports; a route with
+  // no entry has no such route.
   similarRoutes?: Map<number, SimilarRoute[]>
 }
 

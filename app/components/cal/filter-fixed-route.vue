@@ -237,7 +237,7 @@
     </p>
     <cat-field>
       <cat-checkbox
-        v-model="collapseDuplicateRoutes"
+        v-model="hideDuplicateRoutes"
         label="Hide duplicate routes"
       />
     </cat-field>
@@ -274,7 +274,7 @@ const {
   stopVisitsUnder,
   stopVisitsOver,
   clusterMaxTransferMinutes,
-  collapseDuplicateRoutes,
+  hideDuplicateRoutes,
 } = props.scenarioParams.filters
 
 // Emptying a field to retype it keeps the current value (see keepValueWhenEmptied).

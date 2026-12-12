@@ -410,8 +410,8 @@ function withMembers (cluster: StopCluster, memberStopIds: number[], stopMeta: M
 // removed from the results (route-removal.ts): the stops only they served are
 // gone, and the rest's route_stops no longer list them. Agencies and routes are
 // recounted from what remains, so a hub that only looked cross-agency because
-// one route was published in two feeds goes when the duplicate route collapse
-// hides one of them.
+// one route was published in two feeds goes when one of them is hidden as a
+// duplicate.
 //
 // This filters the server's members rather than rebuilding the clusters, which
 // would need the neighbor lists the cluster phase does not keep. The server

@@ -18,7 +18,7 @@ export function duplicateTripsLabel (c: { trips: number, matchedTrips: number })
 }
 
 // The notes above the stops tables.
-export interface CollapsedStopsNote {
+export interface HiddenDuplicateStopsNote {
   // For the individual stops table: the stops left out, and the visits taken
   // from stops other routes also serve.
   stopsSummary: string
@@ -35,17 +35,17 @@ export interface CollapsedStopsNote {
  * routes also serve. `areaNames` names areas by geoid as the aggregated table
  * does. Undefined when they took nothing.
  */
-export function collapsedStopsNote (
-  result: Pick<ScenarioFilterResult, 'collapsedRoutes' | 'collapsedStops'>,
+export function hiddenDuplicateStopsNote (
+  result: Pick<ScenarioFilterResult, 'hiddenDuplicateRoutes' | 'hiddenDuplicateStops'>,
   areaNames: ReadonlyMap<string, string>,
-): CollapsedStopsNote | undefined {
-  const stops = result.collapsedStops
+): HiddenDuplicateStopsNote | undefined {
+  const stops = result.hiddenDuplicateStops
   if (stops.length === 0) {
     return undefined
   }
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
   const visits = (xs: typeof stops) => xs.reduce((n, s) => n + s.visits, 0)
-  const hiddenRoutes = new Map(result.collapsedRoutes.map(d => [d.route.id, d.route]))
+  const hiddenRoutes = new Map(result.hiddenDuplicateRoutes.map(d => [d.route.id, d.route]))
   const routeName = (id: number) => {
     const route = hiddenRoutes.get(id)
     return route ? `${route.agency_name} ${routeLabel(route)}` : String(id)

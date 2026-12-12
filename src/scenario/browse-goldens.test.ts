@@ -55,8 +55,8 @@ const config: ScenarioConfig = {
 }
 
 let filtered: ScenarioFilterResult
-// The same data with the duplicate route collapse off.
-let uncollapsed: ScenarioFilterResult
+// The same data with duplicate routes shown.
+let duplicatesShown: ScenarioFilterResult
 let dates: Date[]
 
 beforeAll(async () => {
@@ -66,7 +66,7 @@ beforeAll(async () => {
   )
   const data = await runScenarioFetcher(noopController(), config, client)
   filtered = applyScenarioResultFilter(data, config, {})
-  uncollapsed = applyScenarioResultFilter(data, config, { collapseDuplicateRoutes: false })
+  duplicatesShown = applyScenarioResultFilter(data, config, { hideDuplicateRoutes: false })
   dates = getSelectedDateRange(config)
 }, 300000)
 
@@ -87,13 +87,13 @@ function dailyCounts (routeId: string): { dir0: number[], dir1: number[] } {
 // the dumps are rebuilt; re-record deliberately, by reading what changed in
 // the feeds, rather than pasting what a run printed.
 //
-// Collapsing duplicate routes (on by default) hides one route and one stop
+// Hiding duplicate routes (on by default) takes out one route and one stop
 // here: Columbia County Rider's route 1 is in both its own feed and Tillamook's,
 // running the same trips, and Tillamook's duplicate goes with the one stop in the
-// area that only it serves. With the collapse off the routes and stops are one
+// area that only it serves. With duplicates shown the routes and stops are one
 // higher each.
 const GOLDEN_COUNTS = { routes: 55, stops: 176, agencies: 10, dates: 7 }
-const GOLDEN_COLLAPSED = [{
+const GOLDEN_HIDDEN = [{
   route: 'Columbia County Rider 1 from f-c20-tillamook~or~us',
   kept: ['Columbia County Rider 1 from f-c20-columbiacountyrider'],
 }]
@@ -134,16 +134,16 @@ describe('browse goldens (integration)', () => {
 
   it('collapses the pinned duplicate routes, and only those', () => {
     const byId = new Map(filtered.routes.map(r => [r.id, r]))
-    expect(filtered.collapsedRoutes.map(d => ({
+    expect(filtered.hiddenDuplicateRoutes.map(d => ({
       route: routeName(d.route),
       kept: d.keptRouteIds.map(id => routeName(byId.get(id)!)),
-    }))).toEqual(GOLDEN_COLLAPSED)
+    }))).toEqual(GOLDEN_HIDDEN)
     expect({
-      routes: uncollapsed.routes.length,
-      stops: uncollapsed.stops.length,
-      agencies: uncollapsed.agencies.length,
+      routes: duplicatesShown.routes.length,
+      stops: duplicatesShown.stops.length,
+      agencies: duplicatesShown.agencies.length,
     }).toEqual({ routes: GOLDEN_COUNTS.routes + 1, stops: GOLDEN_COUNTS.stops + 1, agencies: GOLDEN_COUNTS.agencies })
-    expect(uncollapsed.collapsedRoutes).toEqual([])
+    expect(duplicatesShown.hiddenDuplicateRoutes).toEqual([])
   })
 
   it('computes the pinned departures per day for the busiest routes', () => {

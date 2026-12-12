@@ -101,7 +101,7 @@ export function useScenario (deps: UseScenarioDeps) {
     fareMax,
     fareMin,
     clusterMaxTransferMinutes,
-    collapseDuplicateRoutes,
+    hideDuplicateRoutes,
     flexServicesEnabled,
     flexAdvanceNotice,
     flexAreaTypesSelected,
@@ -204,7 +204,7 @@ export function useScenario (deps: UseScenarioDeps) {
     fareMax: fareMax.value,
     fareMin: fareMin.value,
     clusterMaxTransferMinutes: clusterMaxTransferMinutes.value,
-    collapseDuplicateRoutes: collapseDuplicateRoutes.value,
+    hideDuplicateRoutes: hideDuplicateRoutes.value,
   }))
 
   const selectedDateRange = computed(() => getSelectedDateRange(scenarioConfig.value))
@@ -449,14 +449,11 @@ export function useScenario (deps: UseScenarioDeps) {
     }
     tags.push(fareAmountTag(scenarioFilter.value.fareMin, scenarioFilter.value.fareMax))
 
-    // duplicate routes (on by default, so "Shown" is the active state)
-    const collapsedCount = scenarioFilterResult.value?.collapsedRoutes.length ?? 0
-    if (scenarioFilter.value.collapseDuplicateRoutes === false) {
-      tags.push({ label: 'Duplicate routes', value: 'Shown', active: true })
-    } else if (collapsedCount > 0) {
-      tags.push({ label: 'Duplicate routes', value: `${collapsedCount} hidden`, active: true })
-    } else if (scenarioData.value?.similarRoutes != null) {
-      tags.push({ label: 'Duplicate routes', value: 'None found', active: false })
+    // duplicate routes (hidden by default, so "Shown" is the active state)
+    if (scenarioFilter.value.hideDuplicateRoutes === false) {
+      tags.push({ label: 'Duplicate Routes', value: 'Shown', active: true })
+    } else {
+      tags.push({ label: 'Duplicate Routes', value: 'Hidden', active: false })
     }
 
     // agencies

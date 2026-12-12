@@ -32,8 +32,8 @@ query Routes($ids: [Int!], $where: RouteFilter, $include_geometry: Boolean! = tr
     geometry @include(if: $include_geometry)
     feed_version {
       sha1
-      # When the version's timetable starts: the duplicate route collapse keeps
-      # a newer edition over an older duplicate.
+      # When the version's timetable starts: of duplicate routes, the result
+      # filter keeps a newer edition and hides an older one.
       earliest_calendar_date
       feed {
         onestop_id

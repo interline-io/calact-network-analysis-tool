@@ -9,8 +9,8 @@
  * and stops on purpose: stop visits, agency totals, stop clusters, the trip
  * panel and the Transfer Analyst.
  *
- * The routes to remove come from the caller, such as the duplicate route
- * collapse (duplicate-routes.ts).
+ * The routes to remove come from the caller: for one, the duplicate routes the
+ * result filter hides (duplicate-routes.ts).
  */
 
 import type { StopCensusGeography, StopDepartureCache, StopGql } from '~~/src/tl'

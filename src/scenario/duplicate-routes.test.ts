@@ -97,7 +97,7 @@ function makeData (routes: RouteGql[], stops: StopGql[], cache = new StopDepartu
 
 const ids = (xs: { id: number }[]) => xs.map(x => x.id).sort((a, b) => a - b)
 
-describe('duplicate route collapse', () => {
+describe('hiding duplicate routes', () => {
   it('hides a duplicate with the same trips, keeping the feed with more routes', () => {
     // A plain build and its flex build, which adds a route.
     const plain = makeRoute(1, 'f-plain', 1)
@@ -116,17 +116,17 @@ describe('duplicate route collapse', () => {
     expect(ids(result.stops)).toEqual([20, 21])
     expect(result.agencies.map(a => a.id)).toEqual([2])
     expect(result.stopDepartureCache.get(10, DATES[0]!)).toEqual([])
-    expect(result.collapsedRoutes).toHaveLength(1)
+    expect(result.hiddenDuplicateRoutes).toHaveLength(1)
     // The duplicate as a route, with the metrics worked out before it was hidden,
     // for the Routes report's rows under the kept route.
-    expect(result.collapsedRoutes[0]).toMatchObject({
+    expect(result.hiddenDuplicateRoutes[0]).toMatchObject({
       route: { id: 1, agency_name: 'Agency 1', average_trips_per_day: 2, feed_version: { feed: { onestop_id: 'f-plain' } } },
       keptRouteIds: [2],
       matchedTrips: 10,
       trips: 10,
     })
     // Its two stops leave with it, each with its 2 trips a day over 5 days.
-    expect(result.collapsedStops.map(s => [s.stop.id, s.removed, s.visits, s.routeIds])).toEqual([
+    expect(result.hiddenDuplicateStops.map(s => [s.stop.id, s.removed, s.visits, s.routeIds])).toEqual([
       [10, true, 10, [1]],
       [11, true, 10, [1]],
     ])
@@ -139,7 +139,7 @@ describe('duplicate route collapse', () => {
     pair(benton, lincoln, 'SUBSET', 6, 11, 6)
     const result = applyScenarioResultFilter(makeData([benton, lincoln], []), config, {})
     expect(ids(result.routes)).toEqual([2])
-    expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 1 }, matchedTrips: 6, trips: 6 })
+    expect(result.hiddenDuplicateRoutes[0]).toMatchObject({ route: { id: 1 }, matchedTrips: 6, trips: 6 })
   })
 
   it('keeps an agency\'s own feed over a feed that also carries other agencies', () => {
@@ -148,7 +148,7 @@ describe('duplicate route collapse', () => {
     pair(own, neighbor, 'SAME_TRIPS', 5, 5, 5)
     const data = makeData([own, neighbor, makeRoute(3, 'f-tillamook', 22), makeRoute(4, 'f-tillamook', 253)], [])
     const result = applyScenarioResultFilter(data, config, {})
-    expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1] })
+    expect(result.hiddenDuplicateRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1] })
   })
 
   it('shows both duplicates rather than hide the agency\'s own feed under a larger one', () => {
@@ -160,7 +160,7 @@ describe('duplicate route collapse', () => {
     pair(own, agg, 'SUBSET', 40, 50, 40)
     const result = applyScenarioResultFilter(makeData([own, agg, makeRoute(3, 'f-agg', 2)], []), config, {})
     expect(result.routes).toHaveLength(3)
-    expect(result.collapsedRoutes).toEqual([])
+    expect(result.hiddenDuplicateRoutes).toEqual([])
   })
 
   it('keeps an agency\'s newer timetable over an older duplicate with more trips', () => {
@@ -180,13 +180,13 @@ describe('duplicate route collapse', () => {
     // stays visible beside it.
     const result = run('SUBSET', 95, 147)
     expect(result.routes).toHaveLength(2)
-    expect(result.collapsedRoutes).toEqual([])
+    expect(result.hiddenDuplicateRoutes).toEqual([])
 
     // When the newer edition runs everything the older one did, the older is hidden.
-    expect(run('SUPERSET', 147, 95).collapsedRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1] })
+    expect(run('SUPERSET', 147, 95).hiddenDuplicateRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1] })
   })
 
-  it('never collapses partial, disjoint or no-trips relationships', () => {
+  it('never hides a route over a partial, disjoint or no-trips relationship', () => {
     for (const rel of ['PARTIAL', 'DISJOINT', 'NO_TRIPS', 'OTHER_NO_TRIPS'] as RouteTripRelationship[]) {
       const a = makeRoute(1, 'f-a', 1)
       const b = makeRoute(2, 'f-b', 2)
@@ -205,17 +205,17 @@ describe('duplicate route collapse', () => {
     // Lincoln's route does not run in Benton's, so nothing is hidden, and
     // Benton's stays marked.
     expect(result.routes.find(r => r.id === 1)?.marked).toBe(true)
-    expect(result.collapsedRoutes).toEqual([])
+    expect(result.hiddenDuplicateRoutes).toEqual([])
   })
 
-  it('collapses real duplicates even when an unrelated route shares their Onestop ID', () => {
+  it('hides real duplicates even when an unrelated route shares their Onestop ID', () => {
     const [a, b] = sameTripsPair()
     const unrelated = makeRoute(3, 'f-c', 3)
     pair(a, unrelated, 'DISJOINT', 5, 40, 0)
     pair(b, unrelated, 'DISJOINT', 5, 40, 0)
     const result = applyScenarioResultFilter(makeData([a, b, unrelated], []), config, {})
     expect(ids(result.routes)).toEqual([1, 3])
-    expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1] })
+    expect(result.hiddenDuplicateRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1] })
   })
 
   it('hides a duplicate in a third feed behind the second feed\'s, when the kept one is smaller', () => {
@@ -230,8 +230,8 @@ describe('duplicate route collapse', () => {
     const data = makeData([a, b, c, makeRoute(4, 'f-agg1', 3), makeRoute(5, 'f-agg2', 3)], [])
     const result = applyScenarioResultFilter(data, config, {})
     expect(ids(result.routes)).toEqual([1, 2, 4, 5])
-    expect(result.collapsedRoutes).toHaveLength(1)
-    expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 3 }, keptRouteIds: [2] })
+    expect(result.hiddenDuplicateRoutes).toHaveLength(1)
+    expect(result.hiddenDuplicateRoutes[0]).toMatchObject({ route: { id: 3 }, keptRouteIds: [2] })
   })
 
   it('keeps a route that passes the filters rather than hide it behind one that does not', () => {
@@ -247,10 +247,10 @@ describe('duplicate route collapse', () => {
     const data = makeData([row1, row2, dup, makeRoute(4, 'f-dup', 3), makeRoute(5, 'f-dup', 4)], [])
     const filter: ScenarioFilter = { selectedAgencies: ['Agency 1'] }
     const result = applyScenarioResultFilter(data, config, filter)
-    expect(result.collapsedRoutes).toEqual([])
+    expect(result.hiddenDuplicateRoutes).toEqual([])
     expect(result.routes.find(r => r.id === 3)?.marked).toBe(true)
     // Without the filter, route 3 runs in a kept route and is hidden.
-    expect(applyScenarioResultFilter(data, config, {}).collapsedRoutes.map(d => d.route.id)).toEqual([3])
+    expect(applyScenarioResultFilter(data, config, {}).hiddenDuplicateRoutes.map(d => d.route.id)).toEqual([3])
   })
 
   it('compares a duplicate with every row of the route in the kept feed', () => {
@@ -263,7 +263,7 @@ describe('duplicate route collapse', () => {
     pair(other, split2, 'SUBSET', 4, 6, 4)
     const result = applyScenarioResultFilter(makeData([split1, split2, other], []), config, {})
     expect(ids(result.routes)).toEqual([1, 2])
-    expect([...result.collapsedRoutes[0]!.keptRouteIds].sort()).toEqual([1, 2])
+    expect([...result.hiddenDuplicateRoutes[0]!.keptRouteIds].sort()).toEqual([1, 2])
   })
 
   it('hides no route that only a feed\'s rows together cover', () => {
@@ -278,7 +278,7 @@ describe('duplicate route collapse', () => {
     // and the whole route, in neither branch alone, stays.
     const result = applyScenarioResultFilter(makeData([whole, north, west], []), config, {})
     expect(result.routes).toHaveLength(3)
-    expect(result.collapsedRoutes).toEqual([])
+    expect(result.hiddenDuplicateRoutes).toEqual([])
 
     // When the whole route's feed is kept instead, each branch row runs in it.
     const filter: ScenarioFilter = { selectedAgencies: ['Agency 1'] }
@@ -294,8 +294,8 @@ describe('duplicate route collapse', () => {
     compare(kept, { routeId: 2, relationship: 'SUPERSET', trips: 12, otherTrips: 10, matchedTrips: 10 })
     compare(hidden, { routeId: 1, relationship: 'SUBSET', trips: 10, otherTrips: 12, matchedTrips: 9 })
     const result = applyScenarioResultFilter(makeData([kept, hidden], []), config, {})
-    expect(result.collapsedRoutes).toHaveLength(1)
-    expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1], matchedTrips: 9, trips: 10 })
+    expect(result.hiddenDuplicateRoutes).toHaveLength(1)
+    expect(result.hiddenDuplicateRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1], matchedTrips: 9, trips: 10 })
   })
 
   it('hides a route under narrowed days or times only when every one of its trips matched', () => {
@@ -308,13 +308,13 @@ describe('duplicate route collapse', () => {
       return [a, b]
     }
     const hiddenUnder = (routes: RouteGql[], filter: ScenarioFilter) =>
-      applyScenarioResultFilter(makeData(routes, []), config, filter).collapsedRoutes.map(d => d.route.id)
+      applyScenarioResultFilter(makeData(routes, []), config, filter).hiddenDuplicateRoutes.map(d => d.route.id)
     expect(hiddenUnder(near(), {})).toEqual([2])
     expect(hiddenUnder(near(), { selectedWeekdays: ['friday'] })).toEqual([])
     expect(hiddenUnder(near(), { startTime: new Date('2024-01-15T06:00:00') })).toEqual([])
     // Every day ticked narrows nothing.
     expect(hiddenUnder(near(), { selectedWeekdays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] })).toEqual([2])
-    // A pair with every trip matched collapses under any filter.
+    // A pair with every trip matched is hidden under any filter.
     expect(hiddenUnder(sameTripsPair(), { selectedWeekdays: ['friday'] })).toEqual([2])
   })
 
@@ -337,7 +337,7 @@ describe('duplicate route collapse', () => {
     expect(stop20.visits?.total.visit_count).toBe(2 * DATES.length)
     expect(result.stopDepartureCache.get(20, DATES[0]!).map(st => st.routeId)).toEqual([4, 4])
     // The shared stop stays, without the hidden route's one trip a day.
-    expect(result.collapsedStops.map(s => [s.stop.id, s.removed, s.visits, s.routeIds])).toEqual([[20, false, DATES.length, [2]]])
+    expect(result.hiddenDuplicateStops.map(s => [s.stop.id, s.removed, s.visits, s.routeIds])).toEqual([[20, false, DATES.length, [2]]])
   })
 
   it('hands back the same departures for as long as the same duplicates are hidden', () => {
@@ -364,7 +364,7 @@ describe('duplicate route collapse', () => {
     }
     const data = makeData([a, b, makeRoute(3, 'f-a', 1)], [makeStop(10, 'f-a', [[1, 1]]), makeStop(20, 'f-b', [[2, 2]])], new StopDepartureCache(), [cluster])
     expect(applyScenarioResultFilter(data, config, {}).stopClusters).toEqual([])
-    expect(applyScenarioResultFilter(data, config, { collapseDuplicateRoutes: false }).stopClusters).toHaveLength(1)
+    expect(applyScenarioResultFilter(data, config, { hideDuplicateRoutes: false }).stopClusters).toHaveLength(1)
   })
 
   it('leaves flex areas alone, including one a hidden duplicate serves', () => {
@@ -394,20 +394,20 @@ describe('duplicate route collapse', () => {
     }
     const data = { ...makeData([a, b], []), flexAreas: [area] }
     const on = applyScenarioResultFilter(data, config, {})
-    const off = applyScenarioResultFilter(data, config, { collapseDuplicateRoutes: false })
-    expect(on.collapsedRoutes.map(c => c.route.id)).toEqual([2])
+    const off = applyScenarioResultFilter(data, config, { hideDuplicateRoutes: false })
+    expect(on.hiddenDuplicateRoutes.map(c => c.route.id)).toEqual([2])
     expect(on.flexAreas).toEqual(off.flexAreas)
     expect(on.flexAreas.map(f => [f.id, f.properties.marked])).toEqual([['f-b:zone', true]])
   })
 
   it('shows every duplicate when turned off, and hides nothing without comparisons', () => {
     const [a, b] = sameTripsPair()
-    const off = applyScenarioResultFilter(makeData([a, b], []), config, { collapseDuplicateRoutes: false })
+    const off = applyScenarioResultFilter(makeData([a, b], []), config, { hideDuplicateRoutes: false })
     expect(off.routes).toHaveLength(2)
-    expect(off.collapsedRoutes).toEqual([])
+    expect(off.hiddenDuplicateRoutes).toEqual([])
     // Without the similar-routes phase there are no comparisons at all.
     const bare = applyScenarioResultFilter(makeData([makeRoute(1, 'f-a', 1), makeRoute(2, 'f-b', 2)], []), config, {})
     expect(bare.routes).toHaveLength(2)
-    expect(bare.collapsedRoutes).toEqual([])
+    expect(bare.hiddenDuplicateRoutes).toEqual([])
   })
 })

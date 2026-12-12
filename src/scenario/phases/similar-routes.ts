@@ -1,6 +1,7 @@
 // Phase 3b: compare each candidate route's trips with those of the routes in
 // other feeds that share its route Onestop ID (route-match.ts). The routes
-// phase picks the candidates; the duplicate route collapse reads the result.
+// phase picks the candidates; the result filter hides duplicates with the
+// result (duplicate-routes.ts).
 //
 // Each trip's runs are placed by its first stop and its first departure, as
 // moments in its agency's timezone. The dates and the service-window fallback

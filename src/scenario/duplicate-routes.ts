@@ -1,5 +1,5 @@
 /**
- * Duplicate route collapse
+ * Duplicate routes
  *
  * One real route can be published in more than one feed: a Trillium feed and
  * its flex build, an aggregator that republishes an agency's routes, an agency
@@ -11,7 +11,7 @@
  * sharing its route Onestop ID and how their trips compare on the days the
  * departures phase fetches (route-match.ts). Two routes are duplicates when
  * one's trips run in the other's: SAME_TRIPS, SUBSET or SUPERSET. Partial,
- * disjoint and no-trips relationships are never collapsed. A route with no
+ * disjoint and no-trips relationships never hide a route. A route with no
  * trips on those dates is already unmarked by the service filters, and hiding
  * it would need evidence that it is a duplicate.
  *
@@ -46,7 +46,7 @@
  * browse report, count, map layer and export sees one route. The stop-visit
  * thresholds apply after that, so they can unmark a kept route whose own stops
  * fall short while a hidden duplicate's stops would have passed. The WSDOT
- * reports, which fold departures without their routes, do not collapse.
+ * reports, which fold departures without their routes, don't hide duplicates.
  */
 
 import { getFeedOnestopId, routesById, type Route } from '~~/src/tl'
@@ -61,7 +61,7 @@ interface RunsIn {
 }
 
 // A route hidden as a duplicate of one kept from another feed, with the metrics
-// worked out before the collapse hid it, against the first of the kept routes
+// worked out before it was hidden, against the first of the kept routes
 // its trips run in.
 export interface HiddenDuplicate extends RunsIn {
   route: Route
