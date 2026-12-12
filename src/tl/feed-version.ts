@@ -27,6 +27,11 @@ query FeedVersions($where: FeedFilter, $limit: Int, $after: Int) {
   }
 }`
 
+// The Onestop ID of the feed a record, such as a route or stop, came from.
+export function getFeedOnestopId (record: { feed_version?: { feed?: { onestop_id?: string } } }): string {
+  return record.feed_version?.feed?.onestop_id || ''
+}
+
 export interface FeedGql {
   id: string
   onestop_id: string

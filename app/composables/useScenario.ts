@@ -79,6 +79,7 @@ export function useScenario (deps: UseScenarioDeps) {
     includeFixedRoute,
     includeFlexAreas,
     includeCensus,
+    detectDuplicateRoutes,
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
@@ -101,6 +102,7 @@ export function useScenario (deps: UseScenarioDeps) {
     fareMax,
     fareMin,
     clusterMaxTransferMinutes,
+    hideDuplicateRoutes,
     flexServicesEnabled,
     flexAdvanceNotice,
     flexAreaTypesSelected,
@@ -175,6 +177,7 @@ export function useScenario (deps: UseScenarioDeps) {
     includeFixedRoute: includeFixedRoute.value,
     includeFlexAreas: includeFlexAreas.value,
     includeCensus: includeCensus.value,
+    detectDuplicateRoutes: detectDuplicateRoutes.value,
     includeIntersectionGeometry: showAggAreas.value && aggClipMode.value !== 'unclipped',
     // The census panel splits every geography inside and outside the stop
     // buffers, so the run always asks for the outside clip.
@@ -203,6 +206,7 @@ export function useScenario (deps: UseScenarioDeps) {
     fareMax: fareMax.value,
     fareMin: fareMin.value,
     clusterMaxTransferMinutes: clusterMaxTransferMinutes.value,
+    hideDuplicateRoutes: hideDuplicateRoutes.value,
   }))
 
   const selectedDateRange = computed(() => getSelectedDateRange(scenarioConfig.value))
@@ -446,6 +450,16 @@ export function useScenario (deps: UseScenarioDeps) {
       tags.push({ label: 'Fares', value, active: true })
     }
     tags.push(fareAmountTag(scenarioFilter.value.fareMin, scenarioFilter.value.fareMax))
+
+    // duplicate routes (hidden by default, so "Shown" is the active state;
+    // "Not compared" when the query skips detecting them)
+    if (scenarioConfig.value.detectDuplicateRoutes === false) {
+      tags.push({ label: 'Duplicate Routes', value: 'Not compared', active: true })
+    } else if (scenarioFilter.value.hideDuplicateRoutes === false) {
+      tags.push({ label: 'Duplicate Routes', value: 'Shown', active: true })
+    } else {
+      tags.push({ label: 'Duplicate Routes', value: 'Hidden', active: false })
+    }
 
     // agencies
     const agencies = scenarioFilter.value.selectedAgencies

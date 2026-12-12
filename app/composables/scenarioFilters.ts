@@ -36,6 +36,8 @@ export interface ScenarioFilters {
   // max transfer time (minutes) for the client-side temporal cluster
   // prune. Effective default 15; 0 means proximity-only (no temporal filter).
   clusterMaxTransferMinutes: WritableComputedRef<number>
+  // hide duplicates of a route published in more than one feed; on by default
+  hideDuplicateRoutes: WritableComputedRef<boolean>
   // Updates startTime + endTime in a single navigation so neither overwrites the other.
   setTimeRange: (start: Date | undefined, end: Date | undefined) => void
 }
@@ -169,6 +171,12 @@ export function createScenarioFilters (source: QuerySource): ScenarioFilters {
     }
   })
 
+  // On by default, so only turning it off is written to the URL.
+  const hideDuplicateRoutes = computed<boolean>({
+    get: () => query.value.hideDuplicateRoutes?.toString() !== 'false',
+    set: (v) => { setQuery({ hideDuplicateRoutes: v ? undefined : 'false' }) }
+  })
+
   function setTimeRange (start: Date | undefined, end: Date | undefined) {
     setQuery({ startTime: asTimeString(start), endTime: asTimeString(end) })
   }
@@ -194,6 +202,7 @@ export function createScenarioFilters (source: QuerySource): ScenarioFilters {
     flexRiderEligibility,
     flexColorBy,
     clusterMaxTransferMinutes,
+    hideDuplicateRoutes,
     setTimeRange,
   }
 }

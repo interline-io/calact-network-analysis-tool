@@ -238,6 +238,25 @@ describe('applyClusterTransferTime', () => {
     expect(out[0]?.agencyIds).toEqual([10, 20])
   })
 
+  it('keeps the anchor, and so the circle and name, when the prune drops its stop', () => {
+    const three: StopCluster = {
+      ...cluster,
+      memberStopIds: [1, 2, 3],
+      agencyIds: [10, 20, 30],
+    }
+    // The anchor, stop 1, has no partner within the window; stops 2 and 3 do.
+    const dep = new Map<number, number[]>([
+      [1, [20 * 3600]],
+      [2, [8 * 3600]],
+      [3, [8 * 3600 + 300]],
+    ])
+    const out = applyClusterTransferTime([three], 15, dep, meta)
+    expect(out).toHaveLength(1)
+    expect(out[0]?.memberStopIds).toEqual([2, 3])
+    expect(out[0]?.anchorStopId).toBe(1)
+    expect(out[0]?.name).toBe('Main St')
+  })
+
   it('drops a cluster when a member has no departures at all', () => {
     const dep = new Map<number, number[]>([
       [1, [8 * 3600]],

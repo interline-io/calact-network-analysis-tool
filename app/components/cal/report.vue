@@ -72,6 +72,29 @@
       </p>
     </cat-msg>
 
+    <!-- What hidden duplicate routes took from the stops, which the stops
+         tables no longer show. -->
+    <cat-msg
+      v-if="hiddenDuplicateStopsNote && (activeReportTab === 'stops' || activeReportTab === 'stops-aggregated')"
+      variant="info"
+      title="Stops served by hidden duplicate routes"
+      expandable
+      :open="false"
+      class="mb-4"
+    >
+      <div v-if="activeReportTab === 'stops'" class="content">
+        <p>{{ hiddenDuplicateStopsNote.stopsSummary }}</p>
+        <ul v-if="hiddenDuplicateStopsNote.removed.length > 0">
+          <li v-for="s of hiddenDuplicateStopsNote.removed" :key="s.id">
+            {{ s.name }} ({{ s.stopId }}) from <code>{{ s.feed }}</code>, served by {{ s.routes }}
+          </li>
+        </ul>
+      </div>
+      <p v-else>
+        {{ hiddenDuplicateStopsNote.areasSummary }}
+      </p>
+    </cat-msg>
+
     <!-- Transfers at one stop or cluster, given by the page. -->
     <slot v-if="isTransfers" name="transfers" />
 
@@ -85,6 +108,7 @@
       :row-actions="activeReportTab === 'agencies' ? undefined : rowActions"
       :row-label="rowLabel"
       :row-key="rowKey"
+      :sub-rows="activeReportTab === 'routes' ? duplicateRows : undefined"
       :highlight-row-key="highlightRowKey"
       :reveal-key="revealKey"
       @revealed="emit('revealed')"
@@ -105,13 +129,37 @@
           <span v-if="!row.info_url && !row.booking_url" class="has-text-grey-light">—</span>
         </span>
       </template>
+      <!-- A route's hidden duplicates, revealed as rows under it from its
+           menu. Until then the route says how many it has; once they show,
+           it names its feed, as each of them does. -->
+      <template #column-route_name="{ value, row }">
+        <template v-if="row.hidden_duplicate">
+          <span class="tag mr-1">Hidden duplicate</span>{{ value }}
+          <span class="is-block is-size-7">
+            from <code>{{ getFeedOnestopId(row.hidden_duplicate.route) }}</code>, {{ duplicateTripsLabel(row.hidden_duplicate) }} the route above
+          </span>
+        </template>
+        <template v-else>
+          {{ value }}
+          <template v-if="duplicateCount(row) > 0">
+            <span v-if="isRevealed(row.id)" class="is-block is-size-7">
+              from <code>{{ getFeedOnestopId(routeLookup.get(row.id)!) }}</code>
+            </span>
+            <span v-else class="is-block is-size-7 has-text-grey">
+              {{ duplicateCount(row) }} hidden {{ duplicateCount(row) === 1 ? 'duplicate' : 'duplicates' }}
+            </span>
+          </template>
+        </template>
+      </template>
       <template
         v-for="col of routeDrillColumns"
         :key="col.id"
         #[`column-${col.id}`]="{ value, row }"
       >
+        <!-- A hidden duplicate, which handleRouteDrill can't find among the
+             results, shows its value alone. -->
         <button
-          v-if="value != null && row.id != null"
+          v-if="value != null && row.id != null && !row.hidden_duplicate"
           type="button"
           class="cal-report-cell-button"
           :title="col.title"
@@ -120,6 +168,7 @@
           {{ col.format(value) }}
           <cat-icon icon="arrow-expand" size="small" class="cal-report-drill-icon" />
         </button>
+        <span v-else-if="value != null">{{ col.format(value) }}</span>
         <cat-tooltip
           v-if="col.caveat && (row.frequency_irregular || row.frequency_directions_differ)"
           :text="frequencyCaveatText(row)"
@@ -178,7 +227,7 @@
         #[`column-${col.id}`]="{ value, row }"
       >
         <button
-          v-if="drillableBufferTab && value != null && row.id != null"
+          v-if="drillableBufferTab && value != null && row.id != null && !row.hidden_duplicate"
           type="button"
           class="cal-report-cell-button"
           :title="`View per-geography derivation for this ${drillableBufferTab}`"
@@ -199,8 +248,8 @@
 <script setup lang="ts">
 import type { TripDetailsTab } from './trip-details.vue'
 import type { DatagridRowAction, DatagridView } from './datagrid.vue'
-import { stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
-import { stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
+import { getFeedOnestopId, stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
+import { duplicateTripsLabel, stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
 import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
@@ -287,6 +336,13 @@ function rowActions (row: Record<string, any>): DatagridRowAction[] {
     case 'route':
       // Only a route in the current results, as with its drill buttons.
       actions.push(tripsAction(() => handleRouteDrill(target.id, 'trips')))
+      // Its hidden duplicates, as rows under it.
+      {
+        const reveal = revealAction(row)
+        if (reveal) {
+          actions.push(reveal)
+        }
+      }
       break
     case 'stop':
       actions.push(tripsAction(() => emit('openTrips', { kind: 'stop', stopId: target.id })), transfersAction({ kind: 'stop', stopId: target.id }))
@@ -567,6 +623,13 @@ const routesReportData = computed((): TableReport => {
       .map(r => routeToRouteCsv(r, routeBufferGeographies?.get(r.id))),
     columns: routeColumns.value
   }
+})
+
+// The routes table's hidden duplicates and the stops notes.
+const { duplicateRows, duplicateCount, isRevealed, revealAction, hiddenDuplicateStopsNote } = useDuplicateRouteRows({
+  scenarioFilterResult: toRef(props, 'scenarioFilterResult'),
+  routeRows: computed(() => routesReportData.value.data),
+  areaRows: computed(() => geoReportData.value.data),
 })
 
 const stopsReportData = computed((): TableReport => {

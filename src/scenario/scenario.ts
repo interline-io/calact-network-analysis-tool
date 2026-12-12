@@ -34,6 +34,7 @@ import {
   runStopsPhase,
   runStopCensusPhase,
   runRoutesPhase,
+  runSimilarRoutesPhase,
   runDeparturesPhase,
   runFlexPhase,
   runFaresPhase,
@@ -45,6 +46,7 @@ import {
   type FeedVersionsRefusal,
   type FlexPhaseResult,
   type StopsPhaseResult,
+  type SimilarRoute,
   type ScenarioPhaseName,
 } from './phases'
 
@@ -73,6 +75,10 @@ export interface ScenarioConfig extends QueryArea {
   // Whether to fetch census demographics (aggregation-layer ACS values and
   // the stop-buffer passes). Default true.
   includeCensus?: boolean
+  // Compare routes that share a route Onestop ID across feeds (the
+  // similar-routes phase), so the result filter can hide duplicates. Default
+  // true.
+  detectDuplicateRoutes?: boolean
   // Also fetch the clipped outlines of each census geography. Set from the
   // census overlay's settings, so a run started with a clipped overlay arrives
   // ready to draw, rather than needing a follow-up recompute.
@@ -109,6 +115,8 @@ const PHASE_ENABLED: Record<ScenarioPhaseName, (config: ScenarioConfig) => boole
   // it, back when these geographies rode on the stop query.
   'stop-census': config => config.includeFixedRoute !== false && !!config.aggregateLayer,
   'routes': config => config.includeFixedRoute !== false,
+  // Compares the routes phase's routes, so it runs wherever routes do.
+  'similar-routes': config => config.includeFixedRoute !== false && config.detectDuplicateRoutes !== false,
   'departures': config => config.includeFixedRoute !== false,
   'buffers': config => config.includeFixedRoute !== false
     && config.includeCensus !== false
@@ -161,6 +169,9 @@ export interface ScenarioFilter {
   // max transfer time (minutes) for the client-side temporal cluster
   // prune. 0/undefined leaves the proximity clusters unfiltered.
   clusterMaxTransferMinutes?: number
+  // Hide duplicates of a route published in more than one feed
+  // (duplicate-routes.ts). On unless false.
+  hideDuplicateRoutes?: boolean
 }
 
 // Accumulated scenario results.
@@ -195,6 +206,11 @@ export interface ScenarioData {
   // Standard-fare summary per route id, from the fares phase. A route with no
   // entry has not loaded yet, or its feed version's fare query failed.
   routeFares?: Map<number, RouteFareSummary>
+  // Route id -> how it compares with the routes in other feeds sharing its
+  // route Onestop ID, from the similar-routes phase; the result filter hides
+  // duplicate routes with it. Undefined until that phase reports; a route with
+  // no entry has no such route.
+  similarRoutes?: Map<number, SimilarRoute[]>
 }
 
 // Callback interface for scenario stream receivers.
@@ -246,6 +262,9 @@ export interface ScenarioProgress {
     stopClusters?: StopCluster[]
     // Route id -> standard-fare summary, one batch per feed version.
     routeFares?: [number, RouteFareSummary][]
+    // Route id -> its comparisons with similar routes, in one event, which
+    // may be empty.
+    similarRoutes?: [number, SimilarRoute[]][]
   }
   config?: any
 }
@@ -302,10 +321,10 @@ export interface ScenarioFetcherOpts extends PhaseOpts {
 
 // Composes the scenario pipeline out of the standalone phases in ./phases:
 //
-//   feed-versions ── stops ─┬─ departures ───┐
-//                           ├─ stop-census ──┤
-//                           ├─ routes ───────┴─ buffer passes ─┬─ flex
-//                           │                                  └─ census-values
+//   feed-versions ── stops ─┬─ departures ─────────────────┐
+//                           ├─ stop-census ────────────────┤
+//                           ├─ routes ── similar-routes ───┴─ buffer passes ─┬─ flex
+//                           │                                                └─ census-values
 //                           └─ fares (fixed routes, then the flex routes)
 //
 // Follows the same contract as a phase — emit plus non-fatal onError — and
@@ -418,7 +437,8 @@ export class ScenarioFetcher {
   }
 
   // The phases that consume the stops phase's ids: departures, the per-stop
-  // census, and routes together, then the buffer passes and stop clusters.
+  // census, and routes (then similar-routes) together, then the buffer passes
+  // and stop clusters.
   private async fetchFixedRoute (stops: StopsPhaseResult, fvRefs: FeedVersionRef[], enabled: Set<ScenarioPhaseName>): Promise<number[]> {
     const onError = this.onError
     const { stopIds, routeIds, routeStopIds } = stops
@@ -444,8 +464,17 @@ export class ScenarioFetcher {
           routeIds,
           includeGeometry: this.config.includeRouteGeometry,
         }, this.client, this.emit, { onError })
-      : Promise.resolve({ agencyIds: [] as number[] })
-    const [, , { agencyIds }] = await Promise.all([departuresPromise, stopCensusPromise, routesPromise])
+      : Promise.resolve({ agencyIds: [] as number[], similarRouteCandidateIds: [] as number[] })
+    // Copies are compared on the days departures are fetched for.
+    const similarRoutesPromise = enabled.has('similar-routes')
+      ? routesPromise.then(({ similarRouteCandidateIds }) => runSimilarRoutesPhase({
+          routeIds: similarRouteCandidateIds,
+          startDate: this.config.startDate,
+          endDate: this.config.endDate,
+          dates: this.config.departureDates,
+        }, this.client, this.emit, { onError }))
+      : Promise.resolve()
+    const [, , { agencyIds }] = await Promise.all([departuresPromise, stopCensusPromise, routesPromise, similarRoutesPromise])
     logMemory('after-departures')
 
     if (enabled.has('buffers')) {
@@ -668,6 +697,10 @@ export class ScenarioDataReceiver {
       mergeIntoMap(p.routeBufferGeographies, this.accumulatedData.routeBufferGeographies)
       mergeIntoMap(p.agencyBufferGeographies, this.accumulatedData.agencyBufferGeographies)
       mergeIntoMap(p.routeFares, this.accumulatedData.routeFares)
+      // Sent whole, in one event.
+      if (p.similarRoutes) {
+        this.accumulatedData.similarRoutes = new Map(p.similarRoutes)
+      }
       if (p.aggregationBufferGeographies && this.accumulatedData.aggregationBufferGeographies) {
         this.accumulatedData.aggregationBufferGeographies.push(...p.aggregationBufferGeographies)
       }

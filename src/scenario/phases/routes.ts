@@ -1,8 +1,9 @@
 // Phase 3: fetch route details for the route ids discovered by the stops
-// phase. Returns the agency ids the buffer passes roll up to.
+// phase. Returns the agency ids the buffer passes roll up to, and the routes
+// the similar-routes phase compares.
 
-import { chunkArray, type GraphQLClient } from '~~/src/core'
-import { routeQuery, type RouteGql } from '~~/src/tl'
+import { chunkArray, groupBy, type GraphQLClient } from '~~/src/core'
+import { getFeedOnestopId, routeQuery, type RouteGql } from '~~/src/tl'
 import { phaseQueue, type PhaseEmit, type PhaseOpts } from './common'
 
 // Emission batch size for streamed routes.
@@ -21,6 +22,17 @@ export interface RoutesPhaseConfig {
 
 export interface RoutesPhaseResult {
   agencyIds: number[]
+  // Routes whose route Onestop ID a route from another feed shares, which may
+  // be duplicates of one route; the similar-routes phase compares their trips.
+  similarRouteCandidateIds: number[]
+}
+
+// The routes whose route Onestop ID routes from more than one feed carry.
+function similarRouteCandidates (routes: Pick<RouteGql, 'id' | 'onestop_id' | 'feed_version'>[]): number[] {
+  return [...groupBy(routes.filter(r => r.onestop_id), r => r.onestop_id).values()]
+    .filter(group => new Set(group.map(getFeedOnestopId)).size > 1)
+    .flatMap(group => group.map(r => r.id))
+    .sort((a, b) => a - b)
 }
 
 export async function runRoutesPhase (
@@ -30,6 +42,9 @@ export async function runRoutesPhase (
   opts: PhaseOpts = {},
 ): Promise<RoutesPhaseResult> {
   const agencyIds: Set<number> = new Set()
+  // Just what candidate selection reads, kept across batches since a route's
+  // duplicates can arrive in another batch.
+  const loaded: Pick<RouteGql, 'id' | 'onestop_id' | 'feed_version'>[] = []
 
   const { queue, progressEvent, done } = phaseQueue<number[]>('routes', emit, ids => fetchRouteBatch(ids), opts)
 
@@ -49,6 +64,7 @@ export async function runRoutesPhase (
     }
 
     for (const r of routeData) {
+      loaded.push({ id: r.id, onestop_id: r.onestop_id, feed_version: r.feed_version })
       const aid = r.agency?.id
       if (aid != null) {
         agencyIds.add(aid)
@@ -64,5 +80,5 @@ export async function runRoutesPhase (
   await queue.run()
   done()
 
-  return { agencyIds: [...agencyIds] }
+  return { agencyIds: [...agencyIds], similarRouteCandidateIds: similarRouteCandidates(loaded) }
 }

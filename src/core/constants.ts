@@ -350,6 +350,17 @@ export const STOP_CLUSTER_NEAR_MAX_RADIUS = 1000
 // said to be near it.
 export const CLUSTER_NEAR_MIN_FEEDS = 2
 
+// Comparing a route with its duplicates in other feeds (src/scenario/route-match.ts),
+// which decides the duplicate routes the result filter hides. Two trip runs match when they start
+// within SIMILAR_ROUTE_START_TOLERANCE_SECONDS of each other and their first
+// stops are within SIMILAR_ROUTE_FIRST_STOP_MAX_METERS, which keeps a trip from
+// matching one that leaves the far end of the line at the same time. A route's
+// trips run in another's when at least SIMILAR_ROUTE_RUN_IN_FRACTION of them
+// are matched.
+export const SIMILAR_ROUTE_START_TOLERANCE_SECONDS = 60
+export const SIMILAR_ROUTE_FIRST_STOP_MAX_METERS = 500
+export const SIMILAR_ROUTE_RUN_IN_FRACTION = 0.9
+
 // Seeded when the user ticks a Fixed-Route Services threshold: route frequency
 // (minutes between trips) and stop visits (total visits during the filtered
 // period). Starting points only; the user edits the number in place.

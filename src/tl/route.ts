@@ -12,6 +12,9 @@ export const routeQuery = gql`
 query Routes($ids: [Int!], $where: RouteFilter, $include_geometry: Boolean! = true) {
   routes(limit: 1000, ids: $ids, where: $where) {
     id
+    # Routes in different feeds that share it may be duplicates of one route; the
+    # routes phase picks them out for the similar-routes phase to compare.
+    onestop_id
     route_id
     route_short_name
     route_long_name
@@ -29,6 +32,9 @@ query Routes($ids: [Int!], $where: RouteFilter, $include_geometry: Boolean! = tr
     geometry @include(if: $include_geometry)
     feed_version {
       sha1
+      # When the version's timetable starts: of duplicate routes, the result
+      # filter keeps a newer edition and hides an older one.
+      earliest_calendar_date
       feed {
         onestop_id
       }
@@ -66,10 +72,14 @@ export type RouteGql = {
   id: number
   // Absent when the routes phase ran with includeGeometry off.
   geometry?: GeoJSON.MultiLineString
+  // Absent from routes fetched by older queries.
+  onestop_id?: string | null
   // routeQuery selects every agency field, and the agency CSV exports them.
   agency: AgencyGql
   feed_version: {
     sha1: string
+    // YYYY-MM-DD; absent from routes fetched by older queries.
+    earliest_calendar_date?: string | null
     feed: {
       onestop_id: string
     }
