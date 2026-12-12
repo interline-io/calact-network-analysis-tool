@@ -131,8 +131,7 @@ import type { FetchMode } from '~/composables/scenarioInputs'
 
 const props = defineProps<{
   fetchMode: FetchMode
-  // Checks the page's query before the report runs, resolving to whether the
-  // report may run
+  // Resolves to whether the report may run
   preflight: () => Promise<boolean>
 }>()
 const scenarioConfig = defineModel<ScenarioConfig>('scenarioConfig', { required: true })

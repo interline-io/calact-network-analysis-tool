@@ -8,7 +8,7 @@ import { runFeedVersionsPhase, type FeedVersionsPhaseConfig, type FeedVersionsPh
 const BBOX = parseBbox('-122.69075,45.51358,-122.66809,45.53306')
 const TRIMET = 'f-c20-trimet'
 const CTRAN = 'f-c20g-c~tran'
-// The largest GraphQL Int, which no feed version has
+// The largest GraphQL Int, which no feed version or census geography has
 const MISSING_ID = 2147483647
 
 function integrationClient (): BasicGraphQLClient {

@@ -469,13 +469,22 @@ export function useScenario (deps: UseScenarioDeps) {
     query: (query, variables) => resolveClient().query({ query, variables, fetchPolicy: 'no-cache' }),
   }
 
-  // The query's preflight check: why it can't run as it is, once its area has
-  // loaded.
-  //
-  // Its area may be an upload or saved boundaries it can't use, a census
-  // dataset it names may not exist, its census geographies may not all be in
-  // their dataset, or feed versions it lists may not be available.
+  // The query's preflight: why it can't run as it is. Inputs that change
+  // during the check are checked again, so the result holds for the inputs as
+  // they stand when it resolves.
   async function preflight (): Promise<InputCheck> {
+    let checked: ScenarioInputValues
+    let check: InputCheck
+    do {
+      checked = inputValues.value
+      check = await checkQuery()
+    } while (!sameInputValues(checked, inputValues.value))
+    return check
+  }
+
+  // Why the query can't run as it is, once its area has loaded: an area it
+  // can't use, or what checkInputs finds
+  async function checkQuery (): Promise<InputCheck> {
     await until(savedGeographyLoading).toBe(false)
     if (geomSource.value === 'custom' && !queryPolygon.value && queryGeographyIds.value.length === 0) {
       const areaProblems = [...new Set(queryGeographyMessages.value.filter(m => m.variant === 'danger').map(m => m.text))]
@@ -492,14 +501,7 @@ export function useScenario (deps: UseScenarioDeps) {
   // cleared first.
   async function runQuery (successToast: string, onStart?: () => void): Promise<InputCheck> {
     const cleared = clears
-    // Inputs that change during the check are checked again, so a run never
-    // uses inputs that weren't checked
-    let checked: ScenarioInputValues
-    let check: InputCheck
-    do {
-      checked = inputValues.value
-      check = await preflight()
-    } while (clears === cleared && !sameInputValues(checked, inputValues.value))
+    const check = await preflight()
     if (clears !== cleared) {
       return { problems: [] }
     }

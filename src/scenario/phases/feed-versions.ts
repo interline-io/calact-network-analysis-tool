@@ -73,7 +73,7 @@ async function resolveSearchBbox (
 
 // The feed versions with these ids, by id. An empty list sends no request,
 // since the query would then return arbitrary versions.
-export async function feedVersionsById (ids: number[], client: GraphQLClient): Promise<Map<number, FeedVersionSummaryRow>> {
+async function feedVersionsById (ids: number[], client: GraphQLClient): Promise<Map<number, FeedVersionSummaryRow>> {
   const byId = new Map<number, FeedVersionSummaryRow>()
   if (ids.length === 0) {
     return byId
@@ -117,9 +117,9 @@ async function resolveFeedVersionsForScenario (
   return { feedVersions, warnings }
 }
 
-// The versions an exact run uses: the listed ones, each looked up by id, or
-// why the run can't use them
-async function fetchExactFeedVersions (
+// The feed versions a query lists, each looked up by id, or why a run can't
+// use them
+export async function fetchExactFeedVersions (
   listed: Record<string, number>,
   client: GraphQLClient,
 ): Promise<FeedVersionsPhaseResult> {

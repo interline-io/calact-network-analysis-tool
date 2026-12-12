@@ -1,6 +1,6 @@
 # Query flow
 
-> How a query gets from a blank page or a saved query to a run. The diagram is Mermaid: GitHub renders it, and so does VS Code's Markdown preview with the Markdown Preview Mermaid Support extension.
+> How a query gets from a blank page or a saved query to a run. The diagram is Mermaid, which GitHub renders, as does VS Code's Markdown preview with the Markdown Preview Mermaid Support extension.
 
 Every query, blank or saved, with or without geographies the user chose, goes through the same preflight when a run starts: Run Browse Query, Compare, or a WSDOT report. Opening a query checks nothing. When the preflight finds problems, nothing runs and a notice lists them; when it passes, the run starts, and the server still stops a run that names what it can't use. Saving a clean run freezes its feed versions for the next time the query opens.
 

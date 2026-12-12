@@ -1,7 +1,6 @@
-import type { GraphQLClient } from '~~/src/core'
-import { applyExactFeedVersions, unavailableFeedVersionsProblem } from '~~/src/tl'
+import { queryAreaVariables, type GraphQLClient } from '~~/src/core'
 import { censusDatasetByNameQuery, geographyIdsQuery, missingGeographiesProblem } from '~~/src/tl/census'
-import { feedVersionsById } from './phases/feed-versions'
+import { fetchExactFeedVersions } from './phases/feed-versions'
 import type { ScenarioConfig } from './scenario'
 
 // What keeps a config from running as it reads, each as a sentence, or why
@@ -32,8 +31,8 @@ export async function checkInputs (config: ScenarioConfig, client: GraphQLClient
 
   // A dataset that doesn't exist holds none of the geographies, which the
   // problem above already says
-  const ids = config.geographyIds ?? []
-  if (geoDataset.exists && !config.polygon?.coordinates.length && ids.length > 0) {
+  const ids = queryAreaVariables(config).geographyIds
+  if (geoDataset.exists && ids) {
     const result = await client.query<{ census_datasets: { geographies: { id: number }[] }[] }>(
       geographyIdsQuery,
       { geography_ids: ids, dataset_name: config.geoDatasetName },
@@ -48,15 +47,13 @@ export async function checkInputs (config: ScenarioConfig, client: GraphQLClient
     }
   }
 
-  const listed = new Map(Object.entries(config.feedVersionOverrides ?? {}))
-  const result = await feedVersionsById([...listed.values()], client)
-    .then(byId => ({ byId }), (e: unknown) => ({ error: errorText(e) }))
-  if ('error' in result) {
-    return { error: `Couldn't check the query's feed versions: ${result.error}` }
+  const listed = await fetchExactFeedVersions(config.feedVersionOverrides ?? {}, client)
+    .then(exact => ({ exact }), (e: unknown) => ({ error: errorText(e) }))
+  if ('error' in listed) {
+    return { error: `Couldn't check the query's feed versions: ${listed.error}` }
   }
-  const { unavailable } = applyExactFeedVersions(listed, result.byId)
-  if (unavailable.length > 0) {
-    problems.push(unavailableFeedVersionsProblem(unavailable))
+  if ('refusal' in listed.exact) {
+    problems.push(listed.exact.refusal)
   }
   return { problems }
 }

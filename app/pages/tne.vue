@@ -320,7 +320,7 @@
         @load="compareQuery"
       />
 
-      <!-- Why the page's query can't run as it is, or a heads-up about an edit -->
+      <!-- Why a query can't run as it is, or a heads-up about an edit -->
       <cat-modal
         :model-value="!!queryNotice"
         :title="queryNotice?.title ?? ''"
@@ -328,7 +328,7 @@
       >
         <template v-if="queryNotice">
           <p>{{ queryNotice.message }}</p>
-          <ul v-if="queryNotice.problems.length > 0">
+          <ul v-if="queryNotice.problems?.length">
             <li v-for="problem of queryNotice.problems" :key="problem">
               {{ problem }}
             </li>
@@ -662,41 +662,39 @@ const runQuery = async () => {
   }))
 }
 
-// The page query's preflight for a report run, with any reason the query
-// can't run shown as for a browse run. Resolves to whether the report may run.
+// Preflights the page's query for a report run. Resolves to whether the
+// report may run.
 async function preflightReport (): Promise<boolean> {
   return reportCheck(await preflightScenario())
 }
 
-// Shows why the query can't run, when a check found a reason: a failed
-// request in a toast, and the problems in the notice. Returns whether the
-// check passed.
+// Shows a failed check's error or problems. Returns whether the check passed.
 function reportCheck (check: InputCheck): boolean {
   if ('error' in check) {
     showToast(check.error, 'danger')
     return false
   }
   if (check.problems.length > 0) {
-    queryNotice.value = cantRunNotice(check.problems)
+    queryNotice.value = {
+      title: 'This query can\'t run as it is',
+      message: 'Change these on the Query tab before you run the query:',
+      problems: check.problems,
+    }
     return false
   }
   return true
 }
 
-// A notice about the page's query: why it can't run, or a heads-up about an
-// edit. Its action is a button beside Close.
+// Why a query can't run as it is, or a heads-up about an edit to the page's
+// query
 interface QueryNotice {
   title: string
   message: string
-  problems: string[]
+  problems?: string[]
   detail?: string
   action?: { label: string, run: () => void }
 }
 const queryNotice = shallowRef<QueryNotice | null>(null)
-
-function cantRunNotice (problems: string[]): QueryNotice {
-  return { title: 'This query can\'t run as it is', message: 'Change these on the Query tab before you run the query:', problems }
-}
 
 function runNoticeAction () {
   const action = queryNotice.value?.action
@@ -718,7 +716,6 @@ watch(inputValues, (now, before) => {
   queryNotice.value = {
     title: 'Feed versions stay frozen',
     message: 'This query runs only the feed versions frozen when it was saved, which match the area and dates it had then. After this change, the query may need other versions. To choose them, use Unfreeze… on the Query tab, then the Feed Archive.',
-    problems: [],
   }
 })
 
@@ -1395,9 +1392,8 @@ const showComparisonPicker = ref(false)
 // until then, so the comparison's map opens on the current view.
 const linkedCamera = shallowRef<MapCamera>()
 
-// Loads a query beside the URL's, and runs the comparison. When the query
-// can't run, the page offers to open it in a new tab, where the user can
-// change it on the Query tab.
+// Loads a query beside the URL's, and runs the comparison. A query that
+// can't run gets a notice that offers to open the query in a new tab.
 async function compareQuery (name: string, query: LocationQuery) {
   showComparisonPicker.value = false
   // The previous comparison goes, rather than stay on the map while this

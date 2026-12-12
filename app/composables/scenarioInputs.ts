@@ -135,7 +135,7 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
 
   const tableDatasetName = computed<string>({
     get: () => query.value.tableDatasetName?.toString() || SCENARIO_DEFAULTS.tableDatasetName,
-    // Written even when it's the default, as a run records it (see scenarioInputsToPin).
+    // Written even when it's the default, as a run records defaults too (see scenarioInputsToPin).
     set: (v) => { setQuery({ tableDatasetName: v }) }
   })
 

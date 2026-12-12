@@ -24,8 +24,7 @@ export interface UseWsdotReportDeps {
   // Report-specific config fields layered over the browse config.
   configExtras?: Partial<WSDOTReportConfig>
   successToast: string
-  // Checks the page's query before the report runs, resolving to whether the
-  // report may run.
+  // Resolves to whether the report may run.
   preflight: () => Promise<boolean>
   // Called as the report starts running, once its config passes validation.
   onStart: () => void
@@ -71,7 +70,6 @@ export function useWsdotReport (deps: UseWsdotReportDeps): UseWsdotReportReturn 
     : undefined)
 
   const fetchReport = async (): Promise<boolean> => {
-    // The query's preflight, then this report's own check
     if (!(await deps.preflight())) {
       return false
     }

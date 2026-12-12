@@ -42,8 +42,7 @@ const props = defineProps<{
   // Deprecated: client-side prefix filtering by dataset name is not robust.
   // Replace with a server-side filter or dataset type/category field in the future.
   nameFilter?: string
-  // Why the dataset can't change, if it can't. The picker is then disabled
-  // and shows the reason.
+  // Why the dataset can't change, if it can't
   lockedReason?: string
 }>()
 
