@@ -3,7 +3,6 @@ import { formatGtfsTimeFull, apportionBuffer } from '../core'
 import type { BufferGeographyIntersection } from './stop-buffer'
 import type { AgencyGql } from './agency'
 import { fareReportFields, type FareReportFields, type RouteFareSummary } from './fare'
-import type { RouteTripFrequency } from './departure'
 
 //////////
 // Routes
@@ -53,68 +52,6 @@ query Routes($ids: [Int!], $where: RouteFilter, $include_geometry: Boolean! = tr
     }
   }
 }`
-
-// Where and when each trip of some routes starts, on some calendar dates, for
-// comparing routes with their duplicates in other feeds (the similar-routes phase).
-// The dates and the service-window fallback are the departures phase's
-// (routeTripsQuery), so the comparison sees the trips the views draw.
-export const routeTripStartsQuery = gql`
-query RouteTripStarts($ids: [Int!], $dates: [Date!], $limit: Int) {
-  routes(ids: $ids, limit: $limit) {
-    id
-    onestop_id
-    feed_version {
-      feed {
-        onestop_id
-      }
-    }
-    agency {
-      agency_timezone
-    }
-    trips(limit: 100000, where: {dates: $dates, use_service_window: true}) {
-      id
-      service_dates
-      # The first stop time, in stop sequence order.
-      stop_times(limit: 1) {
-        departure_time
-        stop {
-          geometry
-        }
-      }
-      frequencies {
-        start_time
-        end_time
-        headway_secs
-        # The anchor frequencySchedule measures starts from, as in
-        # routeTripsQuery.
-        trip {
-          stop_times(limit: 1) {
-            departure_time
-          }
-        }
-      }
-    }
-  }
-}`
-
-export interface RouteTripStartsTrip {
-  id: number
-  service_dates: string[]
-  stop_times: {
-    // Null when the feed leaves it blank, as a flex trip serving a location does.
-    departure_time: string | null
-    stop: { geometry: GeoJSON.Point }
-  }[]
-  frequencies?: RouteTripFrequency[]
-}
-
-export interface RouteTripStartsRoute {
-  id: number
-  onestop_id?: string | null
-  feed_version: { feed: { onestop_id: string } }
-  agency?: { agency_timezone?: string | null } | null
-  trips: RouteTripStartsTrip[]
-}
 
 export interface RouteGtfs {
   // GTFS properties

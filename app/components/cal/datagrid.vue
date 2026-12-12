@@ -244,7 +244,7 @@
                  paging, the count or the download, and have no menus. -->
             <tr
               v-for="(sub, subIdx) in subRowsOf(row)"
-              :key="`sub-${subIdx}`"
+              :key="`sub-${sub.id ?? subIdx}`"
               class="cal-datagrid-sub-row"
               :class="rowClass?.(sub)"
             >

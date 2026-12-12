@@ -13,8 +13,7 @@
  * collapse (duplicate-routes.ts).
  */
 
-import { StopDepartureCache, type StopTimeCacheItem } from '~~/src/tl/departure-cache'
-import type { StopCensusGeography, StopGql } from '~~/src/tl'
+import type { StopCensusGeography, StopDepartureCache, StopGql } from '~~/src/tl'
 
 export interface RouteRemoval {
   // The removed routes.
@@ -127,32 +126,8 @@ function departuresWithoutRoutes (source: StopDepartureCache, routeIds: Readonly
   if (memo && memo.key === key) {
     return memo.cache
   }
-  // Only stops a removed route serves carry its departures, so only those need
-  // a filtered copy; the rest share the scenario's own date maps.
-  const cache = new StopDepartureCache()
-  cache.cache = new Map(source.cache)
-  for (const [stopId, removed] of touched) {
-    const dateMap = cache.cache.get(stopId)
-    if (!dateMap) {
-      continue
-    }
-    if (removed) {
-      cache.cache.delete(stopId)
-      continue
-    }
-    const filtered = new Map<string, StopTimeCacheItem[]>()
-    for (const [date, items] of dateMap) {
-      const keep = items.filter(st => !routeIds.has(st.routeId))
-      if (keep.length > 0) {
-        filtered.set(date, keep)
-      }
-    }
-    if (filtered.size > 0) {
-      cache.cache.set(stopId, filtered)
-    } else {
-      cache.cache.delete(stopId)
-    }
-  }
+  // Only stops a removed route serves carry its departures.
+  const cache = source.withoutRoutes(routeIds, touched.keys())
   departureCaches.set(source, { key, cache })
   return cache
 }

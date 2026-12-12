@@ -317,13 +317,11 @@ export interface ScenarioFetcherOpts extends PhaseOpts {
 
 // Composes the scenario pipeline out of the standalone phases in ./phases:
 //
-//   feed-versions ── stops ─┬─ departures ───┐
-//                           ├─ stop-census ──┤
-//                           ├─ routes ───────┴─ buffer passes ─┬─ flex
-//                           │                                  └─ census-values
+//   feed-versions ── stops ─┬─ departures ─────────────────┐
+//                           ├─ stop-census ────────────────┤
+//                           ├─ routes ── similar-routes ───┴─ buffer passes ─┬─ flex
+//                           │                                                └─ census-values
 //                           └─ fares (fixed routes, then the flex routes)
-//
-// similar-routes follows routes.
 //
 // Follows the same contract as a phase — emit plus non-fatal onError — and
 // runs inside a stream envelope that owns the run's framing.
@@ -435,7 +433,8 @@ export class ScenarioFetcher {
   }
 
   // The phases that consume the stops phase's ids: departures, the per-stop
-  // census, and routes together, then the buffer passes and stop clusters.
+  // census, and routes (then similar-routes) together, then the buffer passes
+  // and stop clusters.
   private async fetchFixedRoute (stops: StopsPhaseResult, fvRefs: FeedVersionRef[], enabled: Set<ScenarioPhaseName>): Promise<number[]> {
     const onError = this.onError
     const { stopIds, routeIds, routeStopIds } = stops
@@ -694,9 +693,9 @@ export class ScenarioDataReceiver {
       mergeIntoMap(p.routeBufferGeographies, this.accumulatedData.routeBufferGeographies)
       mergeIntoMap(p.agencyBufferGeographies, this.accumulatedData.agencyBufferGeographies)
       mergeIntoMap(p.routeFares, this.accumulatedData.routeFares)
+      // Sent whole, in one event.
       if (p.similarRoutes) {
-        this.accumulatedData.similarRoutes ??= new Map<number, SimilarRoute[]>()
-        mergeIntoMap(p.similarRoutes, this.accumulatedData.similarRoutes)
+        this.accumulatedData.similarRoutes = new Map(p.similarRoutes)
       }
       if (p.aggregationBufferGeographies && this.accumulatedData.aggregationBufferGeographies) {
         this.accumulatedData.aggregationBufferGeographies.push(...p.aggregationBufferGeographies)

@@ -38,7 +38,15 @@
  *      most / at least the amount. Routes with an unknown fare skip this test
  *      and are kept or dropped by selectedFareCategories alone
  *
- * 2. Stops are then filtered based on:
+ * 2. Duplicates of a route published in more than one feed are hidden
+ *    (duplicate-routes.ts), unless collapseDuplicateRoutes is false. The route
+ *    kept is one that passes the route filters, so this follows step 1. Hidden
+ *    duplicates are removed rather than unmarked (route-removal.ts): they leave
+ *    the routes, the stops they alone serve, the remaining stops' route_stops
+ *    and the departures, so counts, reports, the map, exports and stop clusters
+ *    all see one route.
+ *
+ * 3. Stops are then filtered based on:
  *    - Service availability: stop must have departures on selected days (Any/All mode)
  *      within the selected time window (startTime/endTime)
  *    - stopVisitsOver/stopVisitsUnder: the stop's total visits during the
@@ -47,20 +55,12 @@
  *    - Marked routes: if route-level filters are active, stop must serve at least
  *      one marked route
  *
- * 3. If a stop-level threshold is active, routes with no stop meeting that
- *    threshold are unmarked (issue #243) — the mirror of step 2's marked-routes
+ * 4. If a stop-level threshold is active, routes with no stop meeting that
+ *    threshold are unmarked (issue #243) — the mirror of step 3's marked-routes
  *    rule. It tests the thresholds alone and not the weekday gate, so a
  *    threshold that excludes no stop leaves the route set unchanged.
  *
- * 4. Agencies are derived from the filtered stops and routes
- *
- * Between steps 1 and 2, duplicates of a route published in more than one feed
- * are hidden (duplicate-routes.ts), unless collapseDuplicateRoutes is false.
- * The route kept is one that passes the route filters, so this runs after
- * routes are marked. Hidden duplicates are removed rather than unmarked
- * (route-removal.ts): they leave the routes, the stops they alone serve, the
- * remaining stops' route_stops and the departures, so counts, reports, the
- * map, exports and stop clusters all see one route.
+ * 5. Agencies are derived from the filtered stops and routes
  */
 
 import { format } from 'date-fns'
@@ -622,8 +622,9 @@ export interface ScenarioFilterResult {
   stops: Stop[]
   agencies: Agency[]
   stopDepartureCache: StopDepartureCache
-  // The same departures by route, as the filter built them for the route
-  // stats; reused by views that need a route's trips (the trip panel).
+  // The scenario's departures by route, as the filter built them for the route
+  // stats; reused by views that need a route's trips (the trip panel). Built
+  // before any routes are removed, whose entries no lookup asks for.
   routeIndex?: RouteDepartureIndex
   feedVersions: FeedVersion[]
   flexAreas: FlexAreaFeature[]
@@ -651,9 +652,10 @@ export interface ScenarioFilterResult {
   collapsedRoutes: HiddenDuplicate[]
   // The stops those routes served, with what hiding them took from each.
   collapsedStops: RemovedRouteStop[]
-  // The stops and routes as loaded, before any are removed, for whatever must
-  // not change when duplicates are hidden: the map's agency colors.
-  loaded: { stops: StopGql[], routes: RouteGql[] }
+  // Passed through from ScenarioData, before any routes are removed, for the
+  // map's agency colors, which must not move when duplicates are hidden.
+  loadedStops: StopGql[]
+  loadedRoutes: RouteGql[]
 }
 
 export function applyScenarioResultFilter (
@@ -900,7 +902,8 @@ export function applyScenarioResultFilter (
     collapsedStops: removal
       ? removedRouteStops(removal, data, (stop, cache) => stopVisits(stop, resolveEffectiveWeekdays(selectedDaysValue, selectedWeekdayModeValue), selectedDateRangeValue, startTimeValue, endTimeValue, cache).total.visit_count)
       : [],
-    loaded: { stops: data.stops, routes: data.routes },
+    loadedStops: data.stops,
+    loadedRoutes: data.routes,
   }
   return result
 }

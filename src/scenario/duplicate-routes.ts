@@ -181,14 +181,3 @@ export function findDuplicateRoutes (
   }
   return ret
 }
-
-/**
- * How many of a hidden duplicate's trips its kept route runs, to complete
- * "<duplicate> from <feed>, … <kept route>": "all 8 of its trips also run by".
- */
-export function duplicateTripsLabel (c: { trips: number, matchedTrips: number }): string {
-  if (c.trips > 0 && c.matchedTrips >= c.trips) {
-    return `all ${c.trips} of its trips also run by`
-  }
-  return `${c.matchedTrips} of its ${c.trips} trips also run by`
-}

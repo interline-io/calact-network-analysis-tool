@@ -84,6 +84,33 @@ export class StopDepartureCache {
   isEmpty (): boolean {
     return this.cache.size === 0
   }
+
+  // A copy without some routes' departures, which only the given stops carry:
+  // their date maps are filtered, and every other stop's are shared with this
+  // cache.
+  withoutRoutes (routeIds: ReadonlySet<number>, stopIds: Iterable<number>): StopDepartureCache {
+    const ret = new StopDepartureCache()
+    ret.cache = new Map(this.cache)
+    for (const stopId of stopIds) {
+      const dateMap = this.cache.get(stopId)
+      if (!dateMap) {
+        continue
+      }
+      const filtered = new Map<string, StopTimeCacheItem[]>()
+      for (const [date, items] of dateMap) {
+        const keep = items.filter(st => !routeIds.has(st.routeId))
+        if (keep.length > 0) {
+          filtered.set(date, keep)
+        }
+      }
+      if (filtered.size > 0) {
+        ret.cache.set(stopId, filtered)
+      } else {
+        ret.cache.delete(stopId)
+      }
+    }
+    return ret
+  }
 }
 
 // Inverted index for route-based departure lookups:

@@ -75,14 +75,14 @@
     <!-- What hidden duplicate routes took from the stops, which the stops
          tables no longer show. -->
     <cat-msg
-      v-if="collapsedStopsNote && activeReportTab === 'stops'"
+      v-if="collapsedStopsNote && (activeReportTab === 'stops' || activeReportTab === 'stops-aggregated')"
       variant="info"
       title="Stops served by hidden duplicate routes"
       expandable
       :open="false"
       class="mb-4"
     >
-      <div class="content">
+      <div v-if="activeReportTab === 'stops'" class="content">
         <p>{{ collapsedStopsNote.stopsSummary }}</p>
         <ul v-if="collapsedStopsNote.removed.length > 0">
           <li v-for="s of collapsedStopsNote.removed" :key="s.id">
@@ -90,16 +90,9 @@
           </li>
         </ul>
       </div>
-    </cat-msg>
-    <cat-msg
-      v-if="collapsedStopsNote && activeReportTab === 'stops-aggregated'"
-      variant="info"
-      title="Stops served by hidden duplicate routes"
-      expandable
-      :open="false"
-      class="mb-4"
-    >
-      <p>{{ collapsedStopsNote.areasSummary }}</p>
+      <p v-else>
+        {{ collapsedStopsNote.areasSummary }}
+      </p>
     </cat-msg>
 
     <!-- Transfers at one stop or cluster, given by the page. -->
@@ -163,10 +156,10 @@
         :key="col.id"
         #[`column-${col.id}`]="{ value, row }"
       >
-        <!-- Only a route in the current results drills in, as handleRouteDrill
-             requires; a hidden duplicate shows its value alone. -->
+        <!-- A hidden duplicate, which handleRouteDrill can't find among the
+             results, shows its value alone. -->
         <button
-          v-if="value != null && routeLookup.has(row.id)"
+          v-if="value != null && row.id != null && !row.hidden_duplicate"
           type="button"
           class="cal-report-cell-button"
           :title="col.title"

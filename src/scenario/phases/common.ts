@@ -5,6 +5,7 @@
 import { format } from 'date-fns'
 import { parseCalendarDate, TaskQueue } from '~~/src/core'
 import type { GraphQLClient, RequestFailure } from '~~/src/core'
+import { isoToOrdinal, ordinalToIso } from '~~/src/tl'
 import type { ScenarioProgress } from '../scenario'
 
 // Progress callback for phases. Awaitable so a producer faster than its
@@ -85,6 +86,18 @@ export function phaseQueue<T> (
 export interface FeedVersionRef {
   feedOnestopId: string
   feedVersionSha1: string
+}
+
+// Seconds in a day, as GTFS stop times past 24:00:00 count them.
+export const SECONDS_PER_DAY = 86400
+
+// Calendar dates per request when a phase fetches routes' trips over a date
+// range, which bounds each response's size.
+export const TRIP_DATE_WINDOW_DAYS = 7
+
+// The date `days` after a `yyyy-MM-dd` date.
+export function shiftDate (date: string, days: number): string {
+  return days === 0 ? date : ordinalToIso(isoToOrdinal(date) + days)
 }
 
 // The calendar dates (`yyyy-MM-dd`) a phase fetches: explicit `dates`, else

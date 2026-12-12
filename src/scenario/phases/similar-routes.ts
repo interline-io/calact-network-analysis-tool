@@ -9,16 +9,14 @@
 // the query also returns for the day before can still match one.
 
 import { chunkArray, groupBy, parseHMS, serviceDayStart, type GraphQLClient } from '~~/src/core'
-import { getFeedOnestopId, isoToOrdinal, ordinalToIso, routeTripStartsQuery, type RouteTripStartsRoute, type RouteTripStartsTrip } from '~~/src/tl'
+import { getFeedOnestopId, routeTripStartsQuery, type RouteTripStartsResponse, type RouteTripStartsTrip } from '~~/src/tl'
 import { compareRoutes, type RouteComparison, type RouteRuns, type TripRun } from '../route-match'
 import { frequencyDepartures } from './departures'
-import { phaseQueue, requestedDates, type PhaseEmit, type PhaseOpts } from './common'
+import { phaseQueue, requestedDates, SECONDS_PER_DAY, shiftDate, TRIP_DATE_WINDOW_DAYS, type PhaseEmit, type PhaseOpts } from './common'
 
 // Candidate routes per GraphQL request. A request returns each trip once with
 // its dates, and only its first stop time, so it stays small.
 const SIMILAR_ROUTE_BATCH_SIZE = 10
-
-const SECONDS_PER_DAY = 86400
 
 export interface SimilarRoutesPhaseConfig {
   // Routes to compare: those whose route Onestop ID a route from another feed
@@ -49,11 +47,6 @@ interface LoadedRoute {
   feed: string
   timeZone: string
   trips: Map<number, LoadedTrip>
-}
-
-// The date `days` after a `yyyy-MM-dd` date.
-function shiftDate (date: string, days: number): string {
-  return days === 0 ? date : ordinalToIso(isoToOrdinal(date) + days)
 }
 
 // A route's runs: one per trip per service date, or one per start of a
@@ -144,9 +137,9 @@ export async function runSimilarRoutesPhase (
   const { queue, progressEvent, done } = phaseQueue<{ routeIds: number[], dates: string[] }>('similar-routes', emit, task => fetchTripStarts(task), opts)
 
   async function fetchTripStarts ({ routeIds, dates }: { routeIds: number[], dates: string[] }): Promise<void> {
-    let routes: RouteTripStartsRoute[]
+    let routes: RouteTripStartsResponse[]
     try {
-      const response = await client.query<{ routes: RouteTripStartsRoute[] }>(routeTripStartsQuery, {
+      const response = await client.query<{ routes: RouteTripStartsResponse[] }>(routeTripStartsQuery, {
         ids: routeIds,
         dates,
         limit: routeIds.length,
@@ -185,7 +178,7 @@ export async function runSimilarRoutesPhase (
   }
 
   // One task per (route batch × 7-day window), as the departures phase does.
-  for (const dates of chunkArray(selectedDates, 7)) {
+  for (const dates of chunkArray(selectedDates, TRIP_DATE_WINDOW_DAYS)) {
     for (const routeIds of chunkArray(config.routeIds, config.routeBatchSize ?? SIMILAR_ROUTE_BATCH_SIZE)) {
       queue.enqueueOne({ routeIds, dates })
     }

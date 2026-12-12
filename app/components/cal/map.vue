@@ -500,8 +500,8 @@ const agencyData = computed((): AgencyData[] => collectAgencies(props.scenarioFi
 // from the stops and routes as loaded, before hidden duplicate routes leave the
 // result, so turning the collapse on or off moves no other agency's color.
 const agencyColorScale = computed(() => {
-  const loaded = props.scenarioFilterResult?.loaded
-  const agencies = collectAgencies(loaded?.stops ?? [], routesById(loaded?.routes ?? []))
+  const result = props.scenarioFilterResult
+  const agencies = collectAgencies(result?.loadedStops ?? [], routesById(result?.loadedRoutes ?? []))
   return createCategoryColorScale(agencies.map(a => String(a.numericId)), categoricalColors)
 })
 

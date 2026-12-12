@@ -318,8 +318,8 @@ function anyWithin (a: number[], b: number[], maxGap: number): boolean {
  * departure at another currently-kept member. Pruning iterates to a fixed point
  * so removing a member can cascade to members whose only partner it was. After
  * pruning, clusters with fewer than 2 members / 2 agencies are dropped, and the
- * surviving clusters' agency/route id sets are re-derived from the kept members,
- * with the lowest kept member as anchor if the anchor was pruned.
+ * surviving clusters' agency/route id sets are re-derived from the kept members.
+ * Each keeps its anchor.
  *
  * When `maxTransferMinutes` is falsy the clusters are returned unchanged.
  *
@@ -382,8 +382,8 @@ export function applyClusterTransferTime (
 
 // The cluster with only the given members, its agencies and routes recounted
 // from them, or undefined once it no longer has two members serving two
-// agencies. The anchor stays when it remains; otherwise the lowest member takes
-// over, since the map draws the cluster around a stop it holds.
+// agencies. It keeps its anchor; restrictClustersToStops moves an anchor whose
+// stop left the results.
 function withMembers (cluster: StopCluster, memberStopIds: number[], stopMeta: Map<number, StopClusterMeta>): StopCluster | undefined {
   if (memberStopIds.length < MIN_CLUSTER_MEMBERS) {
     return undefined
