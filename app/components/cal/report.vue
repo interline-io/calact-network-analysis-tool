@@ -257,7 +257,7 @@ import type { TripDetailsTab } from './trip-details.vue'
 import type { DatagridRowAction, DatagridView } from './datagrid.vue'
 import { stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
 import { copyTripsLabel, feedOf, stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
-import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, SCENARIO_DEFAULTS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
+import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const props = defineProps<{
@@ -273,8 +273,10 @@ const props = defineProps<{
   revealKey?: number
 }>()
 
-const { aggregateLayer, onlyWithStops, dataDisplayMode, isAllDayMode } = props.scenarioParams.display
-const { startDate, endDate, fixedRouteEnabled, stopBufferRadius, stopBufferLayer, geoDatasetName } = props.scenarioParams.inputs
+const { onlyWithStops, dataDisplayMode, isAllDayMode } = props.scenarioParams.display
+const { startDate, endDate, geoDatasetName, tableDatasetName } = props.scenarioParams.inputs
+const { aggregateLayer, stopBufferRadius, stopBufferLayer } = props.scenarioParams.fetchSettings
+const { fixedRouteEnabled } = props.scenarioParams.filters
 
 const emit = defineEmits<{
   openBufferDetails: [payload: BufferDetailsPayload]
@@ -462,7 +464,7 @@ function handleOpenBufferDetails (row: { id?: number }) {
     radius: stopBufferRadius.value,
     layer: stopBufferLayer.value,
     geoDatasetName: geoDatasetName.value,
-    tableDatasetName: SCENARIO_DEFAULTS.tableDatasetName!,
+    tableDatasetName: tableDatasetName.value,
   }
   if (kind === 'stop') {
     const stop = filterResult.stops?.find(s => s.id === row.id)

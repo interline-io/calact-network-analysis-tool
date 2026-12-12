@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
+import { computed, isReadonly, isRef } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { memoryQuery, querySource, sharedKeysSource } from '../../app/composables/pendingQuery'
-import { createScenarioParams } from '../../app/composables/scenarioParams'
-import { SCENARIO_DISPLAY_KEYS } from '../../app/composables/scenarioDisplay'
+import { SCENARIO_INPUT_KEYS } from '../../app/composables/scenarioInputs'
+import { COMPARISON_SHARED_KEYS, createScenarioParams } from '../../app/composables/scenarioParams'
 
 // A query held in memory rather than in the URL, as a source
 function memorySource (initial: LocationQuery = {}) {
@@ -16,6 +17,29 @@ function setup (initial: LocationQuery = {}) {
   return { store, params: createScenarioParams(source) }
 }
 
+// A parameter set over an empty query that records each key its settings read
+function recordingSetup () {
+  const read = new Set<string>()
+  const query = computed(() => new Proxy({} as LocationQuery, {
+    get: (_, key) => {
+      if (typeof key === 'string') {
+        read.add(key)
+      }
+      return undefined
+    },
+  }))
+  const params = createScenarioParams({
+    query,
+    setQuery: async () => {},
+    getArrayParam: (key) => {
+      read.add(key)
+      return undefined
+    },
+    setArrayParam: () => {},
+  })
+  return { params, read }
+}
+
 // Lets pending writes reach their store.
 function settle () {
   return new Promise(resolve => setTimeout(resolve, 0))
@@ -25,45 +49,89 @@ describe('createScenarioParams', () => {
   it('writes each set to its own query', async () => {
     const a = setup()
     const b = setup()
-    a.params.inputs.stopBufferRadius.value = 400
+    a.params.fetchSettings.stopBufferRadius.value = 400
     a.params.filters.fareMax.value = 2.5
-    a.params.display.aggregateLayer.value = 'county'
-    expect(a.params.inputs.stopBufferRadius.value).toBe(400)
+    a.params.fetchSettings.aggregateLayer.value = 'county'
+    expect(a.params.fetchSettings.stopBufferRadius.value).toBe(400)
     expect(a.params.filters.fareMax.value).toBe(2.5)
-    expect(a.params.display.aggregateLayer.value).toBe('county')
+    expect(a.params.fetchSettings.aggregateLayer.value).toBe('county')
 
     await settle()
     expect(a.store.value).toEqual({ stopBufferRadius: '400', fareMax: '2.5', aggregateLayer: 'county' })
     expect(b.store.value).toEqual({})
     expect(b.params.filters.fareMax.value).toBeUndefined()
-    expect(b.params.display.aggregateLayer.value).toBe('tract')
+    expect(b.params.fetchSettings.aggregateLayer.value).toBe('tract')
   })
 
-  it('derives values across inputs, filters and display from one query', () => {
-    const a = setup({ startTime: '07:00:00', aggregateLayer: 'county' })
+  it('derives values across groups from one query', () => {
+    const a = setup({ startTime: '07:00:00', aggClip: 'outside' })
     const b = setup()
     // isAllDayMode is display state read from the time filters, and the
-    // buffer layer input falls back to the display's aggregation layer.
+    // choropleth's default element follows the fetch settings' clip mode.
     expect(a.params.display.isAllDayMode.value).toBe(false)
-    expect(a.params.inputs.stopBufferLayer.value).toBe('county')
+    expect(a.params.display.choroplethElement.value).toBe('total_population')
     expect(b.params.display.isAllDayMode.value).toBe(true)
-    expect(b.params.inputs.stopBufferLayer.value).toBe('tract')
+    expect(b.params.display.choroplethElement.value).toBe('visit_count_total')
   })
 
-  it('shares display settings with another query, keeping its own inputs and filters', async () => {
+  it('shares the comparison keys with another query, keeping its own others', async () => {
     const url = memorySource({ aggregateLayer: 'county' })
     const own = memorySource({ startTime: '07:00:00' })
-    const params = createScenarioParams(sharedKeysSource(own.source, url.source, SCENARIO_DISPLAY_KEYS))
+    const params = createScenarioParams(sharedKeysSource(own.source, url.source, COMPARISON_SHARED_KEYS))
     // The time filters stay this set's own, and the buffer layer falls back
     // to the shared aggregation layer.
-    expect(params.display.aggregateLayer.value).toBe('county')
+    expect(params.fetchSettings.aggregateLayer.value).toBe('county')
     expect(params.display.isAllDayMode.value).toBe(false)
-    expect(params.inputs.stopBufferLayer.value).toBe('county')
+    expect(params.fetchSettings.stopBufferLayer.value).toBe('county')
 
-    params.display.showAggAreas.value = true
-    params.inputs.stopBufferRadius.value = 400
+    params.fetchSettings.showAggAreas.value = true
+    params.fetchSettings.stopBufferRadius.value = 400
     await settle()
     expect(url.store.value).toEqual({ aggregateLayer: 'county', showAggAreas: 'true' })
     expect(own.store.value).toEqual({ startTime: '07:00:00', stopBufferRadius: '400' })
+  })
+
+  // A comparison shares only COMPARISON_SHARED_KEYS with the URL, so a shared
+  // setting read from any other key would differ between the two maps.
+  it('reads display settings only from keys a comparison shares', () => {
+    const { params, read } = recordingSetup()
+    // Each setting falls back to a default, and reading it records its keys.
+    // The read-only isAllDayMode derives from the time filters, which each
+    // query keeps for itself.
+    for (const setting of Object.values(params.display)) {
+      if (!isReadonly(setting)) {
+        expect(setting.value).toBeDefined()
+      }
+    }
+    expect(read.size).toBeGreaterThan(0)
+    // The boundary search's layer belongs to the Query tab, which only the
+    // page's own query has.
+    const shared: readonly string[] = [...COMPARISON_SHARED_KEYS, 'geomLayer']
+    expect([...read].filter(key => !shared.includes(key))).toEqual([])
+  })
+
+  // Save compares these keys with the loaded run's inputs, so an input read
+  // from any other key could change without blocking the save.
+  it('reads the inputs only from SCENARIO_INPUT_KEYS and the session\'s fetch mode', () => {
+    const { params, read } = recordingSetup()
+    for (const input of Object.values(params.inputs)) {
+      if (isRef(input)) {
+        expect(input.value).toBeDefined()
+      }
+    }
+    expect(read.size).toBeGreaterThan(0)
+    const known: readonly string[] = [...SCENARIO_INPUT_KEYS, 'fetchMode']
+    expect([...read].filter(key => !known.includes(key))).toEqual([])
+  })
+
+  it('reads the census overlay settings only from keys a comparison shares', () => {
+    const { params, read } = recordingSetup()
+    const { showAggAreas, aggClipMode, aggregateLayer } = params.fetchSettings
+    for (const setting of [showAggAreas, aggClipMode, aggregateLayer]) {
+      expect(setting.value).toBeDefined()
+    }
+    expect(read.size).toBeGreaterThan(0)
+    const shared: readonly string[] = COMPARISON_SHARED_KEYS
+    expect([...read].filter(key => !shared.includes(key))).toEqual([])
   })
 })

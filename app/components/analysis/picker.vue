@@ -62,7 +62,7 @@
 <script lang="ts" setup>
 import { defineAsyncComponent, computed } from 'vue'
 import type { ScenarioData, ScenarioConfig } from '~~/src/scenario'
-import type { FetchMode } from '~/composables/useOpenStream'
+import type { FetchMode } from '~/composables/scenarioInputs'
 
 defineProps<{
   fetchMode: FetchMode

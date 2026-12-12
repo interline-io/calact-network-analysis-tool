@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyExactFeedVersions,
   applyFeedVersionOverrides,
   feedVersionServiceSecondsInRange,
   parseFvids,
   serializeFvids,
   type FeedGql,
   type FeedVersion,
+  type FeedVersionImportState,
   type FeedVersionServiceLevelRow,
+  type FeedVersionSummaryRow,
 } from './feed-version'
 
 function feed (osid: string, activeFvId: number | null = null): FeedGql {
@@ -21,6 +24,19 @@ function feed (osid: string, activeFvId: number | null = null): FeedGql {
 
 function fv (id: number, osid: string): FeedVersion {
   return { id: String(id), sha1: `sha-${id}`, feed: { id: 1, onestop_id: osid } }
+}
+
+// A by-id lookup's row, with its import state
+function summaryRow (id: number, osid: string, gtfsImport: FeedVersionImportState | null): FeedVersionSummaryRow {
+  return {
+    ...fv(id, osid),
+    fetched_at: '2026-01-01T00:00:00Z',
+    name: null,
+    earliest_calendar_date: null,
+    latest_calendar_date: null,
+    feed: { id: 1, onestop_id: osid, name: null },
+    feed_version_gtfs_import: gtfsImport,
+  }
 }
 
 describe('parseFvids', () => {
@@ -145,6 +161,43 @@ describe('applyFeedVersionOverrides', () => {
     const allFeeds = [feed('c', 30), feed('a', 10), feed('b', 20)]
     const r = applyFeedVersionOverrides(allFeeds, new Map(), new Set(), new Map())
     expect(r.feedVersions.map(f => f.feed.onestop_id)).toEqual(['c', 'a', 'b'])
+  })
+})
+
+describe('applyExactFeedVersions', () => {
+  const imported: FeedVersionImportState = { in_progress: false, success: true }
+
+  it('uses each listed version that belongs to its feed and is imported', () => {
+    const byId = new Map([[11, summaryRow(11, 'a', imported)], [21, summaryRow(21, 'b', imported)]])
+    const r = applyExactFeedVersions(new Map([['a', 11], ['b', 21]]), byId)
+    expect(r.feedVersions.map(f => f.id)).toEqual(['11', '21'])
+    expect(r.unavailable).toEqual([])
+  })
+
+  it('reports a version the lookup did not return, or one of another feed, as not found', () => {
+    const byId = new Map([[21, summaryRow(21, 'b', imported)]])
+    const r = applyExactFeedVersions(new Map([['a', 11], ['c', 21]]), byId)
+    expect(r.feedVersions).toEqual([])
+    expect(r.unavailable).toEqual([
+      { onestop_id: 'a', fv_id: 11, reason: 'not-found' },
+      { onestop_id: 'c', fv_id: 21, reason: 'not-found' },
+    ])
+  })
+
+  it('reports a version whose import has not succeeded as not imported', () => {
+    // Never imported, still importing, and failed
+    const byId = new Map([
+      [11, summaryRow(11, 'a', null)],
+      [21, summaryRow(21, 'b', { in_progress: true, success: false })],
+      [31, summaryRow(31, 'c', { in_progress: false, success: false })],
+    ])
+    const r = applyExactFeedVersions(new Map([['a', 11], ['b', 21], ['c', 31]]), byId)
+    expect(r.feedVersions).toEqual([])
+    expect(r.unavailable).toEqual([
+      { onestop_id: 'a', fv_id: 11, reason: 'not-imported' },
+      { onestop_id: 'b', fv_id: 21, reason: 'not-imported' },
+      { onestop_id: 'c', fv_id: 31, reason: 'not-imported' },
+    ])
   })
 })
 

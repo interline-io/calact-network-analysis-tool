@@ -66,10 +66,13 @@
             :census-geography-layer-options="censusGeographyLayerOptions"
             :aggregate-geo-count="aggregateGeoCount"
             :aggregate-layer-label="aggregateLayerLabel"
+            :can-save-query="!!savedGeographyAccess?.save"
+            :save-query-blocker="saveQueryBlocker"
             :active-tab="activeTab.sub"
             @reset-filters="resetFilters"
             @show-query="activeTab = { tab: 'query', sub: '' }"
             @load-comparison="showComparisonPicker = true"
+            @save-query="showSaveQueryModal = true"
           />
         </div>
 
@@ -150,7 +153,7 @@
           />
         </div>
 
-        <!-- The map and its legend; while comparing, the linked query's map
+        <!-- The map and its legend; while comparing, the other query's map
              beside the current one, moving in step -->
         <div class="cal-map-panes">
           <div class="cal-map-pane">
@@ -259,7 +262,7 @@
               </template>
             </cal-map>
             <div class="cal-map-pane-label">
-              Linked query
+              {{ comparisonName }}
             </div>
           </div>
         </div>
@@ -290,21 +293,21 @@
             :error="error"
             :request-errors="requestErrors"
             :stop-departure-count="stopDepartureCount"
-            :scenario-data="scenarioData"
+            :scenario-data="loadingData"
             :phase-plan="scenarioPhasePlan"
             :phase-fractions="scenarioPhaseFractions"
           />
         </template>
         <template v-if="comparison.showLoadingModal">
           <p>
-            <strong>Linked query</strong>
+            <strong>{{ comparisonName }}</strong>
           </p>
           <cal-scenario-loading
             :progress="comparison.loadingProgress"
             :error="comparison.error"
             :request-errors="comparison.requestErrors"
             :stop-departure-count="comparison.stopDepartureCount"
-            :scenario-data="comparison.scenarioData"
+            :scenario-data="comparison.loadingData"
             :phase-plan="comparison.phasePlan"
             :phase-fractions="comparison.phaseFractions"
           />
@@ -314,6 +317,14 @@
       <cal-compare-picker
         v-model:open="showComparisonPicker"
         @load="compareQuery"
+      />
+
+      <cal-user-asset-save-modal
+        v-model:open="showSaveQueryModal"
+        route="queries"
+        singular="query"
+        :request="saveQueryRequest"
+        @saved="onQuerySaved"
       />
 
       <!-- Every trip behind the trip panel, or behind a Reports row, at full
@@ -392,12 +403,13 @@ import type { TransferReportSection, TransferReportView } from '~/components/cal
 import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
 import { useUrlQuery } from '~/composables/useUrlQuery'
+import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
-import { createScenarioParams } from '~/composables/scenarioParams'
-import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
+import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scenarioParams'
+import { fetchModeBackend } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
-import { geographyBboxQuery } from '~~/src/tl'
+import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
   CensusGeography,
@@ -410,7 +422,6 @@ import {
   type AgencyFilterItem,
   type MapCamera,
   convertBbox,
-  SCENARIO_DEFAULTS,
   formatAcsDatasetLabel,
   censusPanelAnalysisArea,
   censusPanelGeography,
@@ -420,6 +431,14 @@ import {
   FILTER_COLLAPSED_WIDTH,
   FILTER_EXPANDED_WIDTH,
   STOP_CLUSTER_DEFAULT_DISTANCE,
+  fmtDate,
+  fmtDateRange,
+  queryAreaLabel,
+  savedQueryDocument,
+  type SaveAssetRequest,
+  type SavedQuery,
+  type SavedQueryDocument,
+  type SavedQueryMetadata,
 } from '~~/src/core'
 import { useRouter } from '#imports'
 import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
@@ -429,35 +448,44 @@ import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTran
 const urlQuery = useUrlQuery()
 const { query, setQuery } = urlQuery
 const scenarioParams = createScenarioParams(urlQuery)
+// The file being uploaded on the Query tab, which the URL can't hold
+const { upload: sessionUpload } = useUploadedGeography()
 const {
-  showAggAreas,
-  aggClipMode,
   choroplethElement,
   showBbox,
   unitSystem,
   dataDisplayMode,
+  geomLayer,
 } = scenarioParams.display
 const {
   bbox,
   cannedBbox,
+  startDate,
+  endDate,
   geographyIds,
   geomSource,
-  geomLayer,
   geoDatasetName,
+  tableDatasetName,
+  savedGeographies,
+  pinScenarioInputs,
+} = scenarioParams.inputs
+const {
+  showAggAreas,
+  aggClipMode,
   stopBufferRadius,
   clusterDistance,
-  pinScenarioInputs,
-  fixedRouteEnabled,
-} = scenarioParams.inputs
+} = scenarioParams.fetchSettings
 const {
   startTime,
   endTime,
   selectedWeekdays,
   selectedWeekdayMode,
+  fixedRouteEnabled,
   flexServicesEnabled,
 } = scenarioParams.filters
 
-// Whether runs fetch through the BFF or straight from the browser.
+// Whether runs fetch through the BFF or straight from the browser, and which
+// backend answers the browser's GraphQL requests.
 const fetchMode = scenarioParams.inputs.fetchMode
 
 // The scenario the parameters describe: its query area, its run, and what the
@@ -466,6 +494,7 @@ const {
   scenarioData,
   scenarioFilterResult,
   scenarioConfig,
+  inputsMatchRun,
   selectedDateRange,
   savedGeographyAccess,
   savedGeographyLoading,
@@ -490,6 +519,7 @@ const {
   choroplethClassification,
   choroplethFeatures,
   filterTags,
+  loadingData,
   loadingProgress,
   showLoadingModal,
   error,
@@ -502,17 +532,15 @@ const {
   runInFlight,
   runQuery: runScenarioQuery,
   clear: clearScenarioData,
-} = useScenario({ scenarioParams, fetchMode })
+} = useScenario({ scenarioParams, fetchMode, upload: sessionUpload })
 
 // Another query, loaded beside the URL's to compare. Its parameters are held
-// in memory, and it shares the URL's display settings, so both maps display
-// alike. Its scenario sits idle until a comparison loads.
+// in memory, and it takes the settings in COMPARISON_SHARED_KEYS from the URL,
+// so both maps display alike. Its scenario sits idle until a comparison loads.
 const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
-const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, SCENARIO_DISPLAY_KEYS))
-const {
-  stopBufferRadius: comparisonStopBufferRadius,
-  fixedRouteEnabled: comparisonFixedRouteEnabled,
-} = comparisonParams.inputs
+const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, COMPARISON_SHARED_KEYS))
+const { stopBufferRadius: comparisonStopBufferRadius } = comparisonParams.fetchSettings
+const { fixedRouteEnabled: comparisonFixedRouteEnabled } = comparisonParams.filters
 const comparison = reactive(useScenario({ scenarioParams: comparisonParams, fetchMode }))
 
 definePageMeta({
@@ -536,6 +564,10 @@ function clearScenario () {
   clearTripPanelDetails()
   clearAllResults()
 }
+
+// Loaded results, and trip details kept across runs, come from one backend, so
+// a switch to or from the hybrid backend clears them.
+watch(() => fetchModeBackend(fetchMode.value), () => { clearScenario() })
 
 // Resets the query and the Transfer Analyst for a new query. Kept apart from
 // clearScenario, which the leave guard also calls: a URL write there would
@@ -593,7 +625,10 @@ const runQuery = async () => {
   querySubmitted.value = true
   resetCrossref()
   activeTab.value = { tab: 'map', sub: '' }
-  await runScenarioQuery('Browsing query data loaded successfully!')
+  const problem = await runScenarioQuery('Browsing query data loaded successfully!')
+  if (problem) {
+    showToast(`Couldn't run the query. ${problem}`, 'danger')
+  }
 }
 
 // Agency filter items with metadata about service types
@@ -629,7 +664,7 @@ const agencyFilterItems = computed((): AgencyFilterItem[] => {
 // Census panel
 /////////////////
 
-const acsDatasetLabel = computed(() => formatAcsDatasetLabel(SCENARIO_DEFAULTS.tableDatasetName))
+const acsDatasetLabel = computed(() => formatAcsDatasetLabel(tableDatasetName.value))
 
 // The aggregation area selected on the map, which the census panel describes.
 const selectedAggregationGeoid = ref<string | null>(null)
@@ -1262,8 +1297,9 @@ watch(() => [scenarioData.value, scenarioData.value?.stops.length, scenarioData.
 // Comparison
 //////////////////////
 
-// Whether a linked query shows on the right-hand map
-const comparing = ref(false)
+// The query on the right-hand map, while comparing
+const comparisonName = ref<string>()
+const comparing = computed(() => comparisonName.value !== undefined)
 const showComparisonPicker = ref(false)
 
 // The view both maps share while comparing: the current map's last view
@@ -1271,19 +1307,26 @@ const showComparisonPicker = ref(false)
 const linkedCamera = shallowRef<MapCamera>()
 
 // Loads a query beside the URL's, and runs the comparison
-async function compareQuery (query: LocationQuery) {
+async function compareQuery (name: string, query: LocationQuery) {
   showComparisonPicker.value = false
+  // The previous comparison goes, rather than stay on the map while this
+  // one's area loads
+  comparison.clear()
   comparisonStore.value = query
-  comparing.value = true
+  comparisonName.value = name
   activeTab.value = { tab: 'map', sub: '' }
-  await comparison.runQuery('Loaded the linked query to compare')
+  const problem = await comparison.runQuery(`Loaded "${name}" to compare`)
+  if (problem) {
+    showToast(`Couldn't compare "${name}". ${problem}`, 'danger')
+    exitComparison()
+  }
 }
 
 function exitComparison () {
   comparison.clear()
   comparisonQuery.discard()
   comparisonStore.value = {}
-  comparing.value = false
+  comparisonName.value = undefined
 }
 
 // Closable once a scenario reports a failure, which stays on screen
@@ -1299,7 +1342,75 @@ function closeLoadingModal () {
   }
   if (comparison.failed) {
     comparison.showLoadingModal = false
+    // A comparison whose run loaded nothing closes with its failure report,
+    // rather than stay open on an empty map
+    if (!comparison.scenarioData && comparison.runInFlight === 0) {
+      exitComparison()
+    }
   }
+}
+
+//////////////////////
+// Saved queries
+//////////////////////
+
+const showSaveQueryModal = ref(false)
+
+// Why Save query can't save the query, or empty if it can. A custom area must
+// be saved boundaries: the URL can't hold a file being uploaded.
+const saveQueryBlocker = computed((): string => {
+  if (geomSource.value === 'custom' && sessionUpload.value?.result) {
+    return 'save its uploaded boundary first'
+  }
+  if (geomSource.value === 'custom' && savedGeographies.value.length === 0) {
+    return 'choose its area first'
+  }
+  return inputsMatchRun.value ? '' : 'run the query again'
+})
+
+// What Save query saves: the page's URL query, listed with its area and dates.
+// Built only while the modal is open.
+const saveQueryRequest = computed((): SaveAssetRequest<SavedQueryMetadata, SavedQueryDocument> | null => {
+  if (!showSaveQueryModal.value) {
+    return null
+  }
+  const areaLabel = queryAreaLabel({
+    geomSource: geomSource.value,
+    queryAreaName: queryAreaName.value,
+    censusGeographies: censusGeographiesSelected.value,
+  })
+  const dates = fmtDateRange(startDate.value, endDate.value)
+  // The filters that are on, each with its values
+  const filters = new Map<string, string[]>()
+  for (const tag of filterTags.value) {
+    if (tag.active && tag.label !== 'Dates') {
+      filters.set(tag.label, [...(filters.get(tag.label) || []), tag.value])
+    }
+  }
+  // A name from what sets the query apart: its area, unless it's only a box,
+  // and its first filter
+  const namedArea = geomSource.value === 'custom' || geomSource.value === 'adminBoundary' ? areaLabel : ''
+  const firstFilter = [...filters.values()][0]?.join(', ') ?? ''
+  const runVersions = scenarioData.value?.feedVersions ?? []
+  return {
+    defaultName: [namedArea, firstFilter, dates].filter(Boolean).join(', '),
+    summary: [
+      `Area: ${areaLabel}`,
+      `Dates: ${dates}`,
+      `Feed versions: frozen to the ${runVersions.length} this run used`,
+      ...[...filters].map(([label, values]) => `${label}: ${values.join(', ')}`),
+    ],
+    metadata: {
+      start_date: fmtDate(startDate.value) || undefined,
+      end_date: fmtDate(endDate.value) || undefined,
+      area_label: areaLabel,
+    },
+    content: savedQueryDocument(query.value, fvidsForVersions(runVersions)),
+  }
+})
+
+function onQuerySaved (saved: SavedQuery) {
+  showToast(`Saved "${saved.name}" to your profile`, 'success')
 }
 
 //////////////////////
@@ -1341,8 +1452,8 @@ async function resetFilters () {
     flexColorBy: undefined,
     stopBufferRadius: undefined,
     stopBufferLayer: undefined,
-    // Map Display panel — every key createScenarioDisplay owns, so a cleared
-    // scenario doesn't inherit an overlay configured for the last one.
+    // The Map Display panel, so a cleared scenario doesn't inherit an overlay
+    // configured for the last one.
     showAggAreas: undefined,
     aggClip: undefined,
     aggregateLayer: undefined,

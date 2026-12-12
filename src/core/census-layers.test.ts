@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { censusGeographyName, censusGeographyStateName, sortCensusLayerOptions } from './census-layers'
+import { censusGeographyName, censusGeographyStateName, queryAreaLabel, sortCensusLayerOptions } from './census-layers'
 
 describe('sortCensusLayerOptions', () => {
   it('lists layers from smallest to largest, unknown ones last by label', () => {
@@ -91,5 +91,15 @@ describe('censusGeographyStateName', () => {
 
   it('leaves the state off when there is none', () => {
     expect(censusGeographyStateName({ geoid: '0500000US41051', name: 'Multnomah', layer: { name: 'county' } })).toBe('Multnomah')
+  })
+})
+
+describe('queryAreaLabel', () => {
+  // A county with no state, so its label is its own name
+  const county = (n: number) => ({ geoid: `0500000US4100${n}`, name: `County ${n}`, layer: { name: 'county' } })
+
+  it('names up to three administrative boundaries, and summarizes more', () => {
+    expect(queryAreaLabel({ geomSource: 'adminBoundary', censusGeographies: [1, 2, 3].map(county) })).toBe('County 1; County 2; County 3')
+    expect(queryAreaLabel({ geomSource: 'adminBoundary', censusGeographies: [1, 2, 3, 4, 5].map(county) })).toBe('County 1; County 2 and 3 more')
   })
 })

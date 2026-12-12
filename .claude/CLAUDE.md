@@ -10,6 +10,7 @@ CALACT Network Analysis Tool — a Nuxt 4 (Vue 3) SPA for browsing, analyzing, a
 
 ```bash
 pnpm dev          # Dev server at localhost:3000
+pnpm dev:op       # Dev server with a 1Password Environment's variables (op run)
 pnpm build        # Production build
 pnpm start        # Launch production server
 pnpm lint         # ESLint (flat config)
@@ -44,15 +45,18 @@ To use local copies of dependencies: run `pnpm link ../catenary` or `pnpm link .
 ### State ownership & data flow
 - Data fetching lives in the container page (`app/pages/tne.vue`) or composables it calls. The main scenario results stream in from the `/api/scenario` endpoint as NDJSON over `fetch` — the Transitland GraphQL queries run **server-side** in `server/api/` → `src/scenario`, not via client Apollo. Supporting data fetched client-side with Apollo `useQuery` (census layers, choropleth/buffer geometry, viewport geographies) is kept here too. Fetched and derived results flow down to child components as plain props.
 - The main data-flow components (filter, report, map, census panel) — and any composables/helpers they use — must be driveable from plain props, so they render and test without a live scenario stream or a seeded Apollo cache. Composables/helpers that *process props or derive new values from props* are fine anywhere; the constraint is no fetching or direct Apollo-cache access (nothing that can't be passed in as plain data).
-- Pages pass scenario parameters down explicitly. tne.vue reads the URL with `useUrlQuery()` and builds the scenario's parameters with `createScenarioParams` (`app/composables/scenarioParams.ts`): `inputs`, `filters` and `display`, computed refs over one query. Components that edit parameters take the whole set as a `scenarioParams` prop, views that only show a value or two take plain props, and composables take the refs they read, except `useScenario`, which takes the whole set. Nothing below a page calls `useUrlQuery()`, so a second parameter set, built with `querySource` over its own `PendingQuery`, can sit beside the URL's.
-- Exception: self-contained interactive widgets that fetch their own options — the feed-version and census-dataset pickers, and query.vue's geography typeahead — may own their Apollo queries; their data isn't part of the scenario-result graph. The saved-geography picker, save modal and profile manager likewise read and write the user's saved geographies themselves (`useSavedGeographies`); loading the chosen one into the query area stays in `useScenario` (`useQueryGeography`).
-- Keep `tne.vue` as the composition root. `useScenario` (`app/composables/useScenario.ts`) builds one scenario's data graph from a parameter set: its query area, config and filter, run and refetches, and the inputs the map and reports draw. tne.vue calls `useScenario` and wires the page's tabs, panels and modals to the result, so the app's data flow reads in those two files. It calls `useScenario` a second time for a comparison: another query's parameters, held in memory, whose display settings come from the URL's through `sharedKeysSource`, so both maps display alike.
+- Pages pass scenario parameters down explicitly. tne.vue reads the URL with `useUrlQuery()` and builds the scenario's parameters with `createScenarioParams` (`app/composables/scenarioParams.ts`): `inputs`, `fetchSettings`, `filters` and `display`, computed refs over one query. A parameter's group says what changing it does. Inputs choose a scenario's data: its area, dates, census datasets and feed versions, so a change makes a different scenario. Fetch settings choose what a run fetches from those inputs, so a change can call for new data but never makes a different scenario; the Query tab's include toggles take effect at the next run. Filters and display narrow and draw the results without changing the data, though either can prompt a request of its own: the census clip follows the marked stops, and the stop buffer overlay fetches its outlines. A comparison shares the display settings and the census overlay's fetch settings with the page's query (`COMPARISON_SHARED_KEYS`), so both maps display alike, and each query keeps its own inputs, filters and other fetch settings. Display's one exception is `geomLayer`, the layer the Query tab's boundary search offers: it neither narrows nor draws results, and a comparison doesn't share the setting. Put a new parameter in the group that matches what changing it does. Components that edit parameters take the whole set as a `scenarioParams` prop, views that only show a value or two take plain props, and composables take the refs they read, except `useScenario`, which takes the whole set. Nothing below a page calls `useUrlQuery()`, so a second parameter set, built with `querySource` over its own `PendingQuery`, can sit beside the URL's.
+- Exception: self-contained interactive widgets that fetch their own options — the feed-version and census-dataset pickers, and query.vue's geography typeahead — may own their Apollo queries; their data isn't part of the scenario-result graph. The saved-geography picker, the comparison picker and its saved-query list, the save modal and the profile managers likewise read and write the user's saved boundaries and queries themselves (`app/composables/useUserAssets.ts`); loading a chosen boundary into the query area stays in `useScenario` (`useQueryGeography`).
+- Keep `tne.vue` as the composition root. `useScenario` (`app/composables/useScenario.ts`) builds one scenario's data graph from a parameter set: its query area, config and filter, run and refetches, and the features and rows the map and reports draw. tne.vue calls `useScenario` and wires the page's tabs, panels and modals to the result, so the app's data flow reads in those two files. It calls `useScenario` a second time for a comparison: another query's parameters, held in memory, whose shared settings come from the URL's through `sharedKeysSource`, so both maps display alike. Only the URL's `useScenario` call gets the file being uploaded on the Query tab (`upload`), so a comparison's area is only ever its saved boundaries. A scenario's `runQuery` waits for its query area to load, and returns why the area can't run rather than fall back to the box.
 
 ### Directory Structure
 - `app/pages/` — File-based routes: `index.vue` (home), `tne.vue` (Transit Network Explorer — the main app), `help.vue`, `admin/profile.vue`
 - `app/components/cal/` — Main UI: query builder, map, data grid, filtering, reports, CSV/GeoJSON download, map sharing
 - `app/components/cal/transfer/` — Transfer Analyst: its report, settings, stops and platforms map, and trip tags
-- `app/components/cal/compare/` — Comparison: the picker that loads another query from a link, and the drawer of display settings both maps share
+- `app/components/cal/compare/` — Comparison: the picker that loads another query, saved or from a link, and the drawer of the settings both maps share
+- `app/components/cal/user-asset/` — What users keep in their Interline account, shared by saved boundaries and saved queries: the save modal and the profile page's manager
+- `app/components/cal/saved-geography/` — Saved boundaries: the Query tab's picker, and the profile page's manager
+- `app/components/cal/saved-query/` — Saved queries, each a page's URL query: the comparison picker's list, and the profile page's manager
 - `app/components/analysis/` — Analysis-specific views: WSDOT service levels, WSDOT stops/routes, VisionEval
 - `app/composables/` — `useAnalysisResults`, `useFlexAreaFormatting`, `useDebugMenu`, `useToastNotification`
 - `app/layouts/` — `default` (sidebar + login-gated content area)
@@ -77,6 +81,7 @@ To use local copies of dependencies: run `pnpm link ../catenary` or `pnpm link .
 - **GTFS-Flex**: Demand-responsive transit support with pickup/dropoff area types and advance notice categories
 - **Canned bounding boxes**: Predefined geographic areas (Portland, Seattle, Bend, Eugene, Salem, WA, OR) in `src/core/constants.ts`
 - **Census geography integration**: Tract/blockgroup overlays for demographic analysis
+- **Frozen feed versions**: Saving a query writes the feed versions its run used into `fvids` and sets `fvidsOnly=true`, so the saved query runs exactly those versions, and its run stops rather than drop one that's gone or isn't imported. Users rely on a frozen set staying as saved: only the Query tab's Unfreeze, which the user confirms, clears `fvidsOnly`. No input edit or other code path may clear the flag.
 
 ## Verifying Changes
 
@@ -128,10 +133,14 @@ calact works with GTFS agencies (`agency` on routes, `agencies` on feed versions
 
 ## Environment Variables
 
-Interline doesn't use `.env` files: Nuxt loads one on its own, so a stray file silently changes which server the app uses. Set the environment from sources you load on purpose: `source docker/docker-env.sh` for the local docker stack, and 1Password environments for API keys. Key variables:
+Interline doesn't use `.env` files: Nuxt loads one on its own, so a stray file silently changes which server the app uses. Set the environment from sources you load on purpose: `source docker/docker-env.sh` for the local docker stack, and 1Password Environments for API keys.
+
+Load a 1Password Environment with `op run`, not as a local `.env` file. `pnpm dev:op` runs the dev server under `op run --environment "$CALACT_OP_ENVIRONMENT"`, with the Environment's ID in that variable. A local `.env` file from 1Password is a named pipe that looks changed every time it is read, and the Nuxt CLI restarts the dev server whenever `.env` changes, so the server restarts in a loop; turn the local `.env` file off in the Environment. Variables from the Environment take precedence over the shell's, including those `docker/docker-env.sh` sets.
+
+Key variables:
 - `TRANSITLAND_API_BASE` — GraphQL API endpoint (used by CLI)
 - `NUXT_TLV2PROXY_BACKENDS_DEFAULT_BASE` / `NUXT_TLV2PROXY_BACKENDS_DEFAULT_APIKEY` — Transitland API base URL and apikey, for the proxy and the server API
-- `NUXT_TLV2PROXY_BACKENDS_HYBRID_BASE` / `NUXT_TLV2PROXY_BACKENDS_HYBRID_APIKEY` — base URL and apikey for the hybrid backend, a separate implementation of the Transitland API. In the debug menu's hybrid mode, the browser sends a run's GraphQL requests to this backend. `docker/docker-env.sh` sets the base, and the apikey comes from 1Password.
+- `NUXT_TLV2PROXY_BACKENDS_HYBRID_BASE` / `NUXT_TLV2PROXY_BACKENDS_HYBRID_APIKEY` — base URL and apikey for the hybrid backend, a separate implementation of the Transitland API. In the debug menu's hybrid mode, the browser sends every GraphQL request to this backend, Apollo's as well as a run's. `docker/docker-env.sh` sets the base, and the apikey comes from 1Password.
 - `NUXT_PUBLIC_TLV2_PROTOMAPS_APIKEY` — Map tiles API key
 - `NUXT_PUBLIC_TLV2_LOGIN_GATE` / `NUXT_PUBLIC_TLV2_REQUIRE_LOGIN` — Set to `true` to test production auth behavior
 

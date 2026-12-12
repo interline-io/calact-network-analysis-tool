@@ -4,6 +4,7 @@ import {
   normalizeTime,
   parseDate,
   fmtDate,
+  fmtDateRange,
   parseTime,
   fmtTime,
   asDate,
@@ -186,6 +187,14 @@ describe('fmtDate', () => {
     // The important thing is that fmtDate doesn't return '' for valid date strings.
     const dateString = '2026-03-02'
     expect(fmtDate(dateString)).not.toBe('')
+  })
+})
+
+describe('fmtDateRange', () => {
+  it('names a range, or one day', () => {
+    expect(fmtDateRange('2026-12-07', '2026-12-13')).toBe('2026-12-07 to 2026-12-13')
+    expect(fmtDateRange(new Date(2026, 11, 7), new Date(2026, 11, 7))).toBe('2026-12-07')
+    expect(fmtDateRange(undefined, '2026-12-13')).toBe('2026-12-13')
   })
 })
 

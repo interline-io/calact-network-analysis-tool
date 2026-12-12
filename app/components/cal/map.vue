@@ -153,9 +153,10 @@ const props = defineProps<{
   camera?: MapCamera
 }>()
 
-const { dataDisplayMode, hideUnmarked, showAggAreas, unitSystem, isAllDayMode } = props.scenarioParams.display
-const { bbox, geographyIds, geomSource, geomLayer, fixedRouteEnabled } = props.scenarioParams.inputs
-const { flexServicesEnabled, flexColorBy } = props.scenarioParams.filters
+const { dataDisplayMode, hideUnmarked, unitSystem, geomLayer, isAllDayMode } = props.scenarioParams.display
+const { bbox, geographyIds, geomSource } = props.scenarioParams.inputs
+const { showAggAreas } = props.scenarioParams.fetchSettings
+const { fixedRouteEnabled, flexServicesEnabled, flexColorBy } = props.scenarioParams.filters
 
 const showShareMenu = ref(false)
 const toggleShareMenu = useToggle(showShareMenu)

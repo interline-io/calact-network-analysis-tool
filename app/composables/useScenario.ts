@@ -2,10 +2,12 @@
 // config and filter the parameters describe, the run and refetches that load
 // the data, and what the map and reports draw from the filtered result.
 
-import { computed, shallowRef, type MaybeRefOrGetter } from 'vue'
+import { computed, shallowRef, type MaybeRefOrGetter, type Ref } from 'vue'
+import { until } from '@vueuse/core'
 import { useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
-import type { FetchMode } from './useOpenStream'
+import { sameInputValues, type FetchMode } from './scenarioInputs'
+import type { UploadedGeography } from './useUploadedGeography'
 import { useQueryGeography } from './useQueryGeography'
 import { useCensusGeographyLayers } from './useCensusGeographyLayers'
 import { useFlexDisplayFeatures } from './useFlexDisplayFeatures'
@@ -29,7 +31,6 @@ import {
   routeTypeNames,
   fmtDate,
   fmtTime,
-  SCENARIO_DEFAULTS,
   censusLayerLabels,
   censusApportionGeometry,
   censusApportionRatio,
@@ -46,14 +47,13 @@ import {
 interface UseScenarioDeps {
   scenarioParams: ScenarioParams
   fetchMode: MaybeRefOrGetter<FetchMode>
+  // The file being uploaded on the Query tab, for the URL's scenario only
+  upload?: Ref<UploadedGeography | null>
 }
 
 // A scenario: its query area, its run, and its results.
 export function useScenario (deps: UseScenarioDeps) {
   const {
-    showAggAreas,
-    aggClipMode,
-    aggregateLayer,
     choroplethElement,
     shadeByDensity,
     onlyWithStops,
@@ -69,15 +69,23 @@ export function useScenario (deps: UseScenarioDeps) {
     geomSource,
     savedGeographies,
     geoDatasetName,
+    tableDatasetName,
+    fvids,
+    fvidsOnly,
+    inputValues,
+    pinScenarioInputs,
+  } = deps.scenarioParams.inputs
+  const {
     includeFixedRoute,
     includeFlexAreas,
     includeCensus,
-    fvids,
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
-    pinScenarioInputs,
-  } = deps.scenarioParams.inputs
+    aggregateLayer,
+    showAggAreas,
+    aggClipMode,
+  } = deps.scenarioParams.fetchSettings
   const {
     startTime,
     endTime,
@@ -133,6 +141,7 @@ export function useScenario (deps: UseScenarioDeps) {
     geographyIds,
     geoDatasetName,
     censusGeographiesSelected: () => censusGeographiesSelected.value,
+    upload: deps.upload,
   })
   const { censusGeographyLayerOptions, censusGeographiesSelected } = useCensusGeographyLayers(queryGeographyIds, geoDatasetName)
 
@@ -154,7 +163,7 @@ export function useScenario (deps: UseScenarioDeps) {
 
   const scenarioConfig = computed((): ScenarioConfig => ({
     geoDatasetName: geoDatasetName.value,
-    tableDatasetName: SCENARIO_DEFAULTS.tableDatasetName,
+    tableDatasetName: tableDatasetName.value,
     aggregateLayer: aggregateLayer.value,
     reportName: 'Transit Network Explorer',
     bbox: bbox.value,
@@ -174,6 +183,7 @@ export function useScenario (deps: UseScenarioDeps) {
     // Feed version picks from the Query-tab picker modal.
     feedVersionOverrides: fvidsForConfig.value.feedVersionOverrides,
     excludedFeeds: fvidsForConfig.value.excludedFeeds,
+    exactFeedVersions: fvidsOnly.value,
     stopBufferRadius: stopBufferRadius.value,
     stopBufferLayer: stopBufferLayer.value,
     stopClusterDistance: clusterDistance.value,
@@ -333,6 +343,10 @@ export function useScenario (deps: UseScenarioDeps) {
     pinScenarioInputs,
   })
 
+  // Whether the loaded data came from a run of the query's current inputs that
+  // had no failures
+  const inputsMatchRun = computed(() => !!run.runInputs.value && sameInputValues(run.runInputs.value, inputValues.value))
+
   // The state each refetch shares with the run.
   const refetchDeps = {
     scenarioReceiver: run.scenarioReceiver,
@@ -458,9 +472,29 @@ export function useScenario (deps: UseScenarioDeps) {
     return tags
   })
 
+  // Counts clears, so a run still waiting for its area knows it was cleared
+  let clears = 0
+
+  // Runs the scenario once its query area has loaded. When the area is an
+  // upload or saved boundaries it can't use, it returns why rather than fall
+  // back to the box.
+  async function runQuery (successToast: string): Promise<string | undefined> {
+    const cleared = clears
+    await until(savedGeographyLoading).toBe(false)
+    if (clears !== cleared) {
+      return undefined
+    }
+    if (geomSource.value === 'custom' && !queryPolygon.value && queryGeographyIds.value.length === 0) {
+      return queryGeographyMessages.value[0]?.text ?? 'Its area is an uploaded file that wasn\'t saved.'
+    }
+    await run.runQuery(successToast)
+    return undefined
+  }
+
   // Stops the run and its refetches, drops the loaded data and its filtered
   // result, and resets the census clip for the next run.
   function clear () {
+    clears++
     run.cancel()
     scenarioData.value = undefined
     scenarioFilterResult.value = undefined
@@ -471,6 +505,7 @@ export function useScenario (deps: UseScenarioDeps) {
     scenarioData,
     scenarioFilterResult,
     scenarioConfig,
+    inputsMatchRun,
     selectedDateRange,
     // Query area
     savedGeographyAccess,
@@ -486,7 +521,7 @@ export function useScenario (deps: UseScenarioDeps) {
     rememberSavedGeography,
     censusGeographyLayerOptions,
     censusGeographiesSelected,
-    // Map and report inputs
+    // What the map and reports draw
     flexDisplayFeatures,
     flexFeaturesForReport,
     aggregateGeoCount,
@@ -498,6 +533,7 @@ export function useScenario (deps: UseScenarioDeps) {
     choroplethFeatures,
     filterTags,
     // Run state, under useScenarioRun's names
+    loadingData: run.loadingData,
     loadingProgress: run.loadingProgress,
     showLoadingModal: run.showLoadingModal,
     error: run.error,
@@ -508,7 +544,7 @@ export function useScenario (deps: UseScenarioDeps) {
     stopDepartureCount: run.stopDepartureCount,
     refetchInFlight: run.refetchInFlight,
     runInFlight: run.runInFlight,
-    runQuery: run.runQuery,
+    runQuery,
     clear,
   }
 }

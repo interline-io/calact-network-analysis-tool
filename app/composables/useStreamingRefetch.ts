@@ -1,10 +1,11 @@
 // Shared engine for the incremental "recompute one slice" composables (stop
 // buffers, stop clusters, aggregation demographics): debounce, abort
 // lifecycle, the NDJSON stream into the existing receiver, and loading-modal
-// wiring. Each feature supplies its inputs/endpoint/body.
+// wiring. Each feature supplies its settings, endpoint and request body.
 
 import { markRaw, toValue, watch, onScopeDispose, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef, type WatchSource } from 'vue'
-import { useOpenStream, type FetchMode } from './useOpenStream'
+import { useOpenStream } from './useOpenStream'
+import type { FetchMode } from './scenarioInputs'
 import {
   ScenarioStreamReceiver,
   type ScenarioConfig,
@@ -21,11 +22,11 @@ export interface StreamingRefetchDeps {
   // accumulator. The owner assigns into this after each main scenario fetch.
   scenarioReceiver: ShallowRef<ScenarioDataReceiver | undefined>
   // The config the loaded run used. A refetch recomputes one slice of that
-  // run, so every input but the refetch's own comes from this config.
+  // run, so every field but the refetch's own settings comes from this config.
   runConfig: ShallowRef<ScenarioConfig | undefined>
   scenarioData: Ref<ScenarioData | undefined>
-  // The current config, the source of each refetch's own inputs. ComputedRef
-  // satisfies Ref for read access; the refetch only reads it.
+  // The current config, the source of each refetch's own settings. A
+  // ComputedRef satisfies Ref for reading, and a refetch only reads the config.
   scenarioConfig: Ref<ScenarioConfig>
   loadingProgress: Ref<ScenarioProgress | undefined>
   showLoadingModal: Ref<boolean>
@@ -51,22 +52,23 @@ export interface StreamingRefetchDeps {
   fetchMode: MaybeRefOrGetter<FetchMode>
 }
 
-// What a single refetch should do given the current inputs:
+// What a single refetch should do given the current settings:
 //  - an object → the endpoint's request body; its run's result streams into the receiver
 //  - 'clear'   → drop this feature's accumulated slice (it's now disabled); no call
 //  - 'skip'    → do nothing (prerequisites for the feature aren't met)
 export type RefetchPlan = object | 'clear' | 'skip'
 
 export interface StreamingRefetchOptions {
-  // The config fields that define this refetch's slice. A change to one
-  // triggers a debounced refetch, and the plan sees their current values.
-  inputs: (keyof ScenarioConfig)[]
-  // Other reactive inputs whose change triggers a debounced refetch
+  // The fetch settings, as config fields, that define this refetch's slice. A
+  // change to one triggers a debounced refetch, and the plan sees their
+  // current values.
+  settings: (keyof ScenarioConfig)[]
+  // Other sources whose change triggers a debounced refetch
   watchSources?: WatchSource[]
   endpoint: StreamEndpoint
   loadingMessage: string
   // Decide what this run should do (see RefetchPlan). `config` is the run's,
-  // with this refetch's inputs at their current values.
+  // with this refetch's settings at their current values.
   plan: (data: ScenarioData, config: ScenarioConfig) => RefetchPlan
   // Drop this feature's accumulated slice (e.g. clearBufferGeographies /
   // clearStopClusters). Used by the 'clear' plan and, if clearOnError, on failure.
@@ -89,7 +91,7 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
   let abort: AbortController | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  // An input changed while a run was streaming and is waiting for it to finish.
+  // A change arrived mid-run and is waiting for the run to finish.
   let deferred = false
 
   // A new run installs its own receiver, superseding the one a refetch captured
@@ -120,9 +122,10 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
     if (!receiver || !data || !run) {
       return
     }
-    // The loaded data is the run's, so a query area or dataset changed since,
-    // without a rerun, must not reach the recompute.
-    const plan = opts.plan(data, withInputs(run, deps.scenarioConfig.value, opts.inputs))
+    // The loaded data came from the run's inputs, so the recompute keeps
+    // them, even after the query's area or dataset changes, and takes only
+    // this refetch's settings from the current config.
+    const plan = opts.plan(data, withSettings(run, deps.scenarioConfig.value, opts.settings))
     // Prerequisites unmet: leave any in-flight request alone and do nothing.
     if (plan === 'skip') {
       return
@@ -221,19 +224,19 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
     }, DEBOUNCE_MS)
   }
 
-  // Initial query reads these inputs via `scenarioConfig` directly; this watch
-  // only kicks in once a scenario is loaded.
-  const inputSources = opts.inputs.map(key => () => deps.scenarioConfig.value[key])
-  watch([...inputSources, ...(opts.watchSources ?? [])], () => {
+  // Initial query reads these settings via `scenarioConfig` directly; this
+  // watch only kicks in once a scenario is loaded.
+  const settingSources = opts.settings.map(key => () => deps.scenarioConfig.value[key])
+  watch([...settingSources, ...(opts.watchSources ?? [])], () => {
     // Checked before the receiver/data guard below: on a session's first run
     // there is no data until the first batch arrives, and a change made in that
     // window has to be recorded or it is lost — the run has already captured
-    // the old input and nothing would fire once it finishes.
+    // the old value and nothing would fire once it finishes.
     //
     // Both this refetch and the run's own phases write the same slices of the
     // shared accumulator, and neither can supersede the other's stream — a
     // clear-then-fetch here would be overwritten piecemeal by whatever the run
-    // has left to emit, leaving the slice holding both inputs' results at once.
+    // has left to emit, leaving the slice holding both values' results at once.
     if (deps.runInFlight.value > 0) {
       deferred = true
       return
@@ -243,13 +246,13 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
     }
     schedule()
   }, {
-    // Judged when the input changes, not at the next flush: a run started in
-    // the same tick has already read the new input, so it isn't deferred.
+    // Judged when the value changes, not at the next flush: a run started in
+    // the same tick has already read the new value, so it isn't deferred.
     flush: 'sync',
   })
 
   // The run that was in the way has finished; apply what it deferred. The plan
-  // is built at that point, so it reflects the inputs as they stand now.
+  // is built at that point, so it reflects the settings as they stand now.
   watch(deps.runInFlight, (inFlight) => {
     if (inFlight === 0 && deferred) {
       deferred = false
@@ -257,9 +260,9 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
     }
   })
 
-  // A new run or a clear replaces the receiver. A run reads every input as it
-  // starts, and a clear leaves nothing to refetch into, so drop any pending or
-  // deferred refetch and stop one in flight. Sync, so a failure arriving in
+  // A new run or a clear replaces the receiver. A run reads the whole config
+  // as it starts, and a clear leaves nothing to recompute, so drop any pending
+  // or deferred refetch and stop one in flight. Sync, so a failure arriving in
   // the meantime can't land in the shared error state.
   watch(deps.scenarioReceiver, () => {
     if (timer) {
@@ -276,10 +279,10 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
   })
 }
 
-// The run's config, with `inputs` taken from the current one
-function withInputs<K extends keyof ScenarioConfig> (run: ScenarioConfig, current: ScenarioConfig, inputs: K[]): ScenarioConfig {
+// The run's config, with `settings` taken from the current one
+function withSettings<K extends keyof ScenarioConfig> (run: ScenarioConfig, current: ScenarioConfig, settings: K[]): ScenarioConfig {
   const config = { ...run }
-  for (const key of inputs) {
+  for (const key of settings) {
     config[key] = current[key]
   }
   return config

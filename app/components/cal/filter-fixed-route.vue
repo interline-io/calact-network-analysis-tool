@@ -267,7 +267,7 @@ const {
   stopBufferRadius,
   stopBufferLayer,
   clusterDistance,
-} = props.scenarioParams.inputs
+} = props.scenarioParams.fetchSettings
 const {
   frequencyUnder,
   frequencyOver,

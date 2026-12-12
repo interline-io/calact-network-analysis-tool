@@ -19,8 +19,8 @@ import {
   type QueryPolygon,
 } from '~~/src/core'
 import type { CensusGeography } from '~~/src/tl'
-import { iwaErrorMessage, useSavedGeographies } from './useSavedGeographies'
-import { useUploadedGeography } from './useUploadedGeography'
+import { iwaErrorMessage, useSavedGeographies } from './useUserAssets'
+import type { UploadedGeography } from './useUploadedGeography'
 
 export interface LoadedSavedGeography {
   name: string
@@ -46,19 +46,23 @@ interface UseQueryGeographyDeps {
   geoDatasetName: Ref<string>
   // Read lazily, as it comes from the geography ids this returns
   censusGeographiesSelected: () => CensusGeography[]
+  // The file being uploaded on the Query tab, which takes the place of the
+  // chosen saved boundaries. Only the URL's scenario has one: a comparison's
+  // area is only ever its saved boundaries.
+  upload?: Ref<UploadedGeography | null>
 }
 
 // The query area a scenario's inputs describe.
 export function useQueryGeography (deps: UseQueryGeographyDeps) {
   const { geomSource, savedGeographies, geographyIds, geoDatasetName, censusGeographiesSelected } = deps
-  const { upload } = useUploadedGeography()
-  const { access, geographies, loadAccess, get } = useSavedGeographies()
+  const upload = computed(() => deps.upload?.value ?? null)
+  const { access, assets: geographies, loadAccess, get } = useSavedGeographies()
 
   // Kept for the session by id, so coming back to the page, or adding a
   // boundary to the selection, doesn't fetch the others again
   const loaded = useState<Record<string, LoadedSavedGeography>>('cal-loaded-saved-geographies', () => ({}))
-  const loading = ref(false)
-  const loadErrors = ref<string[]>([])
+  // Why each chosen boundary that couldn't be used failed, by id
+  const failures = ref<Record<string, string>>({})
   // Counts loads, for the page to show each newly loaded selection
   const loads = ref(0)
 
@@ -71,6 +75,12 @@ export function useQueryGeography (deps: UseQueryGeographyDeps) {
     const ids = geomSource.value === 'custom' ? savedGeographies.value : []
     return prev && prev.join(',') === ids.join(',') ? prev : ids
   })
+
+  // Whether a chosen boundary has neither loaded nor failed. Derived from
+  // what's loaded, so it's true as soon as the inputs name such a boundary,
+  // before its load starts.
+  const loading = computed(() => selectedIds.value.some(id => !loaded.value[id] && !failures.value[id]))
+  const loadErrors = computed(() => selectedIds.value.map(id => failures.value[id]).filter((e): e is string => !!e))
 
   // The chosen boundaries, once all have loaded
   const selection = computed((): LoadedSavedGeography[] | null => {
@@ -147,7 +157,7 @@ export function useQueryGeography (deps: UseQueryGeographyDeps) {
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode
       return status === 404
-        ? 'A boundary in this link isn\'t in your account. Saved boundaries belong to the person who saved them: ask them to download it from their profile and send you the file to upload.'
+        ? 'A saved boundary in this query isn\'t in your account: it was deleted, or it belongs to someone else. To use someone else\'s boundary, ask them to download it from their profile and send you the file to upload.'
         : `Couldn't load a saved boundary: ${iwaErrorMessage(e)}`
     }
     return undefined
@@ -155,22 +165,28 @@ export function useQueryGeography (deps: UseQueryGeographyDeps) {
 
   let requested = ''
   watch(selectedIds, async (ids) => {
-    loadErrors.value = []
+    // Forget the failures of boundaries no longer chosen, so one chosen again
+    // is tried again
+    failures.value = Object.fromEntries(Object.entries(failures.value).filter(([id]) => ids.includes(id)))
     const key = ids.join(',')
     requested = key
-    const missing = ids.filter(id => !loaded.value[id])
+    const missing = ids.filter(id => !loaded.value[id] && !failures.value[id])
     if (missing.length === 0) {
-      // An earlier selection's load may still be running, but it's not this one's
-      loading.value = false
       return
     }
-    loading.value = true
     const errors = await Promise.all(missing.map(loadOne))
-    // A later choice has replaced this one, so these loads' errors and fit
-    // belong to a selection no longer shown
+    // A failure counts only while its boundary is still chosen
+    const next = { ...failures.value }
+    missing.forEach((id, i) => {
+      const e = errors[i]
+      if (e && selectedIds.value.includes(id)) {
+        next[id] = e
+      }
+    })
+    failures.value = next
+    // A later choice has replaced this one, so the fit belongs to a selection
+    // no longer shown
     if (requested === key) {
-      loadErrors.value = errors.filter((e): e is string => !!e)
-      loading.value = false
       loads.value++
     }
   }, { immediate: true })
