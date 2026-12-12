@@ -7,6 +7,7 @@
       :scenario-config="scenarioConfig"
       :scenario-data="scenarioData"
       :fetch-mode="fetchMode"
+      v-bind="analysisTypes[selectedReportType]?.requiresScenario ? { preflight } : {}"
       @cancel="handleCancel"
       @run="emit('run')"
     />
@@ -66,6 +67,9 @@ import type { FetchMode } from '~/composables/scenarioInputs'
 
 defineProps<{
   fetchMode: FetchMode
+  // The page's preflight for reports over its query, resolving to whether a
+  // report may run
+  preflight: () => Promise<boolean>
 }>()
 const scenarioConfig = defineModel<ScenarioConfig>('scenarioConfig')
 const scenarioData = defineModel<ScenarioData>('scenarioData')

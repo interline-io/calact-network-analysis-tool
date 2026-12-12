@@ -24,6 +24,9 @@ export interface UseWsdotReportDeps {
   // Report-specific config fields layered over the browse config.
   configExtras?: Partial<WSDOTReportConfig>
   successToast: string
+  // Checks the page's query before the report runs, resolving to whether the
+  // report may run.
+  preflight: () => Promise<boolean>
   // Called as the report starts running, once its config passes validation.
   onStart: () => void
   // Runs once the report is rebuilt on completion, for reports derived on top.
@@ -68,6 +71,10 @@ export function useWsdotReport (deps: UseWsdotReportDeps): UseWsdotReportReturn 
     : undefined)
 
   const fetchReport = async (): Promise<boolean> => {
+    // The query's preflight, then this report's own check
+    if (!(await deps.preflight())) {
+      return false
+    }
     const config = wsdotReportConfig.value
     if (!hasSearchArea(config)) {
       useToastNotification().showToast('Please provide a bounding box or geography IDs.')

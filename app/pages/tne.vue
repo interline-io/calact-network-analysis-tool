@@ -148,6 +148,7 @@
             :scenario-data="scenarioData"
             :scenario-config="scenarioConfig"
             :fetch-mode="fetchMode"
+            :preflight="preflightReport"
             @cancel="setTab({ tab: 'query', sub: '' })"
             @run="pinScenarioInputs"
           />
@@ -470,7 +471,7 @@ import {
   type SavedQueryMetadata,
 } from '~~/src/core'
 import { useRouter } from '#imports'
-import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
+import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type InputCheck, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
 
 // The URL's query, and the scenario parameters it holds. Components and
 // composables below the page take the parameters they use from here.
@@ -560,7 +561,7 @@ const {
   stopDepartureCount,
   refetchInFlight,
   runInFlight,
-  checkQuery: checkScenarioQuery,
+  preflight: preflightScenario,
   runQuery: runScenarioQuery,
   clear: clearScenarioData,
 } = useScenario({ scenarioParams, fetchMode, upload: sessionUpload })
@@ -654,16 +655,32 @@ watch(cannedBbox, () => { querySubmitted.value = false })
 // modal/toast lifecycle is the shared one in useScenarioStream. A query that
 // can't run stays on the Query tab, with a notice that says why.
 const runQuery = async () => {
-  const check = await runScenarioQuery('Browsing query data loaded successfully!', () => {
+  reportCheck(await runScenarioQuery('Browsing query data loaded successfully!', () => {
     querySubmitted.value = true
     resetCrossref()
     activeTab.value = { tab: 'map', sub: '' }
-  })
+  }))
+}
+
+// The page query's preflight for a report run, with any reason the query
+// can't run shown as for a browse run. Resolves to whether the report may run.
+async function preflightReport (): Promise<boolean> {
+  return reportCheck(await preflightScenario())
+}
+
+// Shows why the query can't run, when a check found a reason: a failed
+// request in a toast, and the problems in the notice. Returns whether the
+// check passed.
+function reportCheck (check: InputCheck): boolean {
   if ('error' in check) {
     showToast(check.error, 'danger')
-  } else if (check.problems.length > 0) {
-    queryNotice.value = cantRunNotice(check.problems)
+    return false
   }
+  if (check.problems.length > 0) {
+    queryNotice.value = cantRunNotice(check.problems)
+    return false
+  }
+  return true
 }
 
 // A notice about the page's query: why it can't run, or a heads-up about an
@@ -686,21 +703,6 @@ function runNoticeAction () {
   queryNotice.value = null
   action?.run()
 }
-
-// The page checks its query as it opens, from a saved query or a link, so the
-// notice comes before a run. Dropped if the inputs change first.
-onMounted(async () => {
-  const opened = inputValues.value
-  const check = await checkScenarioQuery()
-  if (!sameInputValues(opened, inputValues.value)) {
-    return
-  }
-  if ('error' in check) {
-    console.error(`[tne] ${check.error}`)
-  } else if (check.problems.length > 0) {
-    queryNotice.value = cantRunNotice(check.problems)
-  }
-})
 
 // A frozen query's feed versions match its area and dates as saved, so the
 // first edit to those or another input gets a heads-up. A change to the

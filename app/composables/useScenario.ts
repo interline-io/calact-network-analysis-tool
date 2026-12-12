@@ -469,12 +469,13 @@ export function useScenario (deps: UseScenarioDeps) {
     query: (query, variables) => resolveClient().query({ query, variables, fetchPolicy: 'no-cache' }),
   }
 
-  // Why the query can't run as it is, once its area has loaded.
+  // The query's preflight check: why it can't run as it is, once its area has
+  // loaded.
   //
   // Its area may be an upload or saved boundaries it can't use, a census
   // dataset it names may not exist, its census geographies may not all be in
   // their dataset, or feed versions it lists may not be available.
-  async function checkQuery (): Promise<InputCheck> {
+  async function preflight (): Promise<InputCheck> {
     await until(savedGeographyLoading).toBe(false)
     if (geomSource.value === 'custom' && !queryPolygon.value && queryGeographyIds.value.length === 0) {
       const areaProblems = [...new Set(queryGeographyMessages.value.filter(m => m.variant === 'danger').map(m => m.text))]
@@ -486,7 +487,7 @@ export function useScenario (deps: UseScenarioDeps) {
   // Counts clears, so a run still being checked knows it was cleared
   let clears = 0
 
-  // Runs the scenario once its inputs pass checkQuery, calling onStart as the
+  // Runs the scenario once its inputs pass preflight, calling onStart as the
   // run starts. Returns why it can't run, or no problems when it ran or was
   // cleared first.
   async function runQuery (successToast: string, onStart?: () => void): Promise<InputCheck> {
@@ -497,7 +498,7 @@ export function useScenario (deps: UseScenarioDeps) {
     let check: InputCheck
     do {
       checked = inputValues.value
-      check = await checkQuery()
+      check = await preflight()
     } while (clears === cleared && !sameInputValues(checked, inputValues.value))
     if (clears !== cleared) {
       return { problems: [] }
@@ -563,7 +564,7 @@ export function useScenario (deps: UseScenarioDeps) {
     stopDepartureCount: run.stopDepartureCount,
     refetchInFlight: run.refetchInFlight,
     runInFlight: run.runInFlight,
-    checkQuery,
+    preflight,
     runQuery,
     clear,
   }

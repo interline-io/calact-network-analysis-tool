@@ -159,6 +159,9 @@ import type { FetchMode } from '~/composables/scenarioInputs'
 
 const props = defineProps<{
   fetchMode: FetchMode
+  // Checks the page's query before the report runs, resolving to whether the
+  // report may run
+  preflight: () => Promise<boolean>
 }>()
 const scenarioConfig = defineModel<ScenarioConfig>('scenarioConfig', { required: true })
 const scenarioData = shallowRef<ScenarioData>()
@@ -188,6 +191,7 @@ const {
   scenarioConfig,
   scenarioData,
   fetchMode: () => props.fetchMode,
+  preflight: () => props.preflight(),
   successToast: 'WSDOT analysis completed successfully!',
   onStart: () => emit('run'),
   configExtras: {
