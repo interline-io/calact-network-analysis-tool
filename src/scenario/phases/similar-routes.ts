@@ -10,7 +10,7 @@
 
 import { chunkArray, groupBy, parseHMS, serviceDayStart, type GraphQLClient } from '~~/src/core'
 import { isoToOrdinal, ordinalToIso, routeTripStartsQuery, type RouteTripStartsRoute, type RouteTripStartsTrip } from '~~/src/tl'
-import { combineRuns, compareRoutes, type RouteComparison, type RouteRuns, type RouteTripRelationship, type TripRun } from '../route-match'
+import { compareRoutes, type RouteComparison, type RouteRuns, type TripRun } from '../route-match'
 import { frequencyDepartures } from './departures'
 import { phaseQueue, requestedDates, type PhaseEmit, type PhaseOpts } from './common'
 
@@ -37,13 +37,6 @@ export interface SimilarRoutesPhaseConfig {
 export interface SimilarRoute extends RouteComparison {
   // The other route.
   routeId: number
-  // The same comparison against all of the other route's feed's routes with
-  // this Onestop ID together, since a feed can split one route into several
-  // rows, such as one per branch, that no single row covers. The same on each
-  // of that feed's entries: this route's trips matched among the rows, and how
-  // it relates to them.
-  feedMatchedTrips: number
-  feedRelationship: RouteTripRelationship
 }
 
 // A trip as the query returns it, its dates merged across date windows.
@@ -110,9 +103,8 @@ export function routeRuns (
 }
 
 /**
- * Compare each route with the routes in other feeds sharing its route Onestop
- * ID, one by one and each feed's together. Routes without such a route get no
- * entry.
+ * Compare each route with each route in other feeds sharing its route Onestop
+ * ID. Routes without such a route get no entry.
  */
 export function compareSimilarRoutes (
   routes: { id: number, onestopId: string, feed: string, runs: RouteRuns }[],
@@ -125,20 +117,9 @@ export function compareSimilarRoutes (
     }
     for (const r of group) {
       const entries: SimilarRoute[] = []
-      for (const [feed, rows] of byFeed) {
-        if (feed === r.feed) {
-          continue
-        }
-        const together = rows.length > 1 ? compareRoutes(r.runs, combineRuns(rows.map(o => o.runs))) : undefined
-        for (const o of rows) {
-          const one = compareRoutes(r.runs, o.runs)
-          const feedCmp = together ?? one
-          entries.push({
-            routeId: o.id,
-            ...one,
-            feedMatchedTrips: feedCmp.matchedTrips,
-            feedRelationship: feedCmp.relationship,
-          })
+      for (const o of group) {
+        if (o.feed !== r.feed) {
+          entries.push({ routeId: o.id, ...compareRoutes(r.runs, o.runs) })
         }
       }
       entries.sort((a, b) => a.routeId - b.routeId)
@@ -157,8 +138,7 @@ export async function runSimilarRoutesPhase (
   const selectedDates = requestedDates(config)
   const requested = new Set(selectedDates)
   const loaded = new Map<number, LoadedRoute>()
-  // Routes a request failed for. A group with one is left out rather than
-  // compared on some of its trips.
+  // Routes a request failed for.
   const failed = new Set<number>()
 
   const { queue, progressEvent, done } = phaseQueue<{ routeIds: number[], dates: string[] }>('similar-routes', emit, task => fetchTripStarts(task), opts)
@@ -212,6 +192,16 @@ export async function runSimilarRoutesPhase (
   }
   await queue.run()
 
+  // A failed request leaves routes compared on part of their trips, or not
+  // loaded at all, so the phase sends nothing: no duplicate is hidden on partial
+  // evidence, and a consumer cannot take it for a run that found none. The
+  // failed requests are reported as every phase reports them.
+  if (failed.size > 0) {
+    console.warn(`[similar-routes] requests failed for ${failed.size} routes, so none are compared`)
+    await done()
+    return
+  }
+
   const dayStarts = new Map<string, number>()
   const routes = [...loaded.values()].map(r => ({
     id: r.id,
@@ -219,12 +209,11 @@ export async function runSimilarRoutesPhase (
     feed: r.feed,
     runs: routeRuns(r.trips.values(), r.timeZone, requested, dayStarts),
   }))
-  const incomplete = new Set(routes.filter(r => failed.has(r.id)).map(r => r.onestopId))
-  const similarRoutes = compareSimilarRoutes(routes.filter(r => !incomplete.has(r.onestopId)))
-  console.log(`Compared ${similarRoutes.length} routes with their copies in other feeds`)
+  const similarRoutes = compareSimilarRoutes(routes)
+  console.log(`[similar-routes] ${similarRoutes.length} routes compared with routes in other feeds sharing their Onestop IDs`)
 
-  // Sent even when empty, so a consumer can tell a run that found no copies
-  // from one that has not compared any yet.
+  // Sent even when empty, so a consumer can tell a run that found no
+  // duplicates from one that has not compared any yet.
   await emit({ ...progressEvent(), partialData: { similarRoutes } })
   await done()
 }

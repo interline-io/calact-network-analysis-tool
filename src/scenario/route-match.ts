@@ -1,6 +1,6 @@
 /**
  * Route matching: how the trips of two routes compare, for routes that may be
- * copies of the same service published by different feeds. Ported from
+ * duplicates of the same service published by different feeds. Ported from
  * transitland-lib's internal/routematch (interline-io/transitland-lib#846,
  * closed in favor of doing this in CALACT); the similar-routes phase supplies
  * the runs, and the duplicate route collapse reads the result.
@@ -21,7 +21,7 @@ export interface TripRun {
   // When the run leaves its first stop, in Unix seconds: its service day's
   // start in its agency's timezone plus the stop time (serviceDayStart), so a
   // run written as 24:15 on one date and one written as 00:15 on the next
-  // start together, as do copies published in different timezones.
+  // start together, as do duplicates published in different timezones.
   start: number
   // The run's first stop, as [lon, lat].
   firstStop: GeoJSON.Position
@@ -29,7 +29,7 @@ export interface TripRun {
 
 // A route's runs: those on the compared dates, which count as its trips, and
 // those on the days around them, which a run on the compared dates may still
-// match. A run past midnight on one side then meets its copy written on the
+// match. A run past midnight on one side then meets its match written on the
 // next date.
 export interface RouteRuns {
   counted: TripRun[]
@@ -133,16 +133,5 @@ export function compareRoutes (a: RouteRuns, b: RouteRuns): RouteComparison {
     otherTrips: b.counted.length,
     matchedTrips,
     relationship: relate(a.counted.length, b.counted.length, matchedTrips, otherMatched),
-  }
-}
-
-/**
- * Several routes' runs as one, for comparing a route with all of a feed's rows
- * together.
- */
-export function combineRuns (runs: RouteRuns[]): RouteRuns {
-  return {
-    counted: runs.flatMap(r => r.counted),
-    around: runs.flatMap(r => r.around),
   }
 }

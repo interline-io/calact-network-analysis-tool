@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
-import { compareSimilarRoutes, routeRuns } from './similar-routes'
-import { apiFetch, BasicGraphQLClient, parseBbox, parseDate, SCENARIO_DEFAULTS, serviceDayStart } from '~~/src/core'
-import { ScenarioDataReceiver, ScenarioFetcher, type ScenarioConfig, type ScenarioData } from '~~/src/scenario'
+import { compareSimilarRoutes, routeRuns, runSimilarRoutesPhase } from './similar-routes'
+import { apiFetch, BasicGraphQLClient, parseBbox, parseDate, SCENARIO_DEFAULTS, serviceDayStart, type GraphQLClient } from '~~/src/core'
+import { ScenarioDataReceiver, ScenarioFetcher, type ScenarioConfig, type ScenarioData, type ScenarioProgress } from '~~/src/scenario'
 import type { RouteRuns, TripRun } from '../route-match'
 import type { RouteTripStartsTrip } from '~~/src/tl'
 
@@ -55,7 +55,7 @@ describe('compareSimilarRoutes', () => {
   const at = (h: number): TripRun => ({ start: 1_700_000_000 + h * 3600, firstStop: [-123.26, 44.56] })
   const runs = (...hours: number[]): RouteRuns => ({ counted: hours.map(at), around: [] })
 
-  it('compares a route with each row of another feed and with its rows together', () => {
+  it('compares a route with each row of another feed', () => {
     // f-whole has the line as one row; f-branches splits it into two.
     const result = new Map(compareSimilarRoutes([
       { id: 1, onestopId: 'r-line', feed: 'f-whole', runs: runs(8, 9, 10, 11) },
@@ -63,13 +63,12 @@ describe('compareSimilarRoutes', () => {
       { id: 3, onestopId: 'r-line', feed: 'f-branches', runs: runs(10, 11) },
     ]))
     expect(result.get(1)).toEqual([
-      { routeId: 2, trips: 4, otherTrips: 2, matchedTrips: 2, relationship: 'SUPERSET', feedMatchedTrips: 4, feedRelationship: 'SAME_TRIPS' },
-      { routeId: 3, trips: 4, otherTrips: 2, matchedTrips: 2, relationship: 'SUPERSET', feedMatchedTrips: 4, feedRelationship: 'SAME_TRIPS' },
+      { routeId: 2, trips: 4, otherTrips: 2, matchedTrips: 2, relationship: 'SUPERSET' },
+      { routeId: 3, trips: 4, otherTrips: 2, matchedTrips: 2, relationship: 'SUPERSET' },
     ])
-    // A branch row against the other feed's one row: the feed-wide fields
-    // repeat the pair's. Rows of one feed are not compared with each other.
+    // Rows of one feed are not compared with each other.
     expect(result.get(2)).toEqual([
-      { routeId: 1, trips: 2, otherTrips: 4, matchedTrips: 2, relationship: 'SUBSET', feedMatchedTrips: 2, feedRelationship: 'SUBSET' },
+      { routeId: 1, trips: 2, otherTrips: 4, matchedTrips: 2, relationship: 'SUBSET' },
     ])
   })
 
@@ -127,7 +126,7 @@ describe('similar-routes phase (integration)', () => {
     ])
   }, 300000)
 
-  it('reports Tillamook\'s copies of Sunset Empire\'s routes, and its route 15 as only partly the same', () => {
+  it('reports Tillamook\'s duplicates of Sunset Empire\'s routes, and its route 15 as only partly the same', () => {
     // Tillamook's feed also carries Sunset Empire's 101, 10, 20, 15 and PC.
     // All but 15 run the same trips as in Sunset Empire's own feed.
     const tillamook = 'f-c20-tillamook~or~us'
@@ -152,5 +151,24 @@ describe('similar-routes phase (integration)', () => {
     ])
     expect(portland.data.similarRoutes?.size).toBe(2)
     expect(portland.data.routes.length).toBeGreaterThan(2)
+  })
+
+  it('sends no comparisons when a request fails, rather than compare part of the trips', async () => {
+    // Astoria's candidates two to a request, the second of which fails.
+    const real = client()
+    let calls = 0
+    const failing: GraphQLClient = {
+      query: (query, variables) => ++calls === 2 ? Promise.reject(new Error('request failed')) : real.query(query, variables),
+    }
+    const events: ScenarioProgress[] = []
+    const errors: unknown[] = []
+    await runSimilarRoutesPhase(
+      { routeIds: [...astoria.data.similarRoutes!.keys()], startDate: parseDate('2025-11-17'), endDate: parseDate('2025-11-23'), routeBatchSize: 2 },
+      failing,
+      (event) => { events.push(event) },
+      { onError: error => errors.push(error) },
+    )
+    expect(errors).toHaveLength(1)
+    expect(events.filter(e => e.partialData?.similarRoutes)).toEqual([])
   })
 })

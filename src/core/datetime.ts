@@ -311,7 +311,7 @@ function zoneOffsetSeconds (timeZone: string, ms: number): number {
 /**
  * The moment a GTFS service day starts, in Unix seconds: noon minus twelve
  * hours, local time, as GTFS measures stop times from. Adding a stop time's
- * seconds gives the moment it departs, so times past 24:00:00 and copies
+ * seconds gives the moment it departs, so times past 24:00:00 and duplicates
  * published in other timezones compare directly. An unknown timezone counts
  * as UTC.
  * @param date - Service date as `yyyy-MM-dd`

@@ -449,7 +449,7 @@ export function useScenario (deps: UseScenarioDeps) {
     }
     tags.push(fareAmountTag(scenarioFilter.value.fareMin, scenarioFilter.value.fareMax))
 
-    // duplicate route copies (on by default, so "Shown" is the active state)
+    // duplicate routes (on by default, so "Shown" is the active state)
     const collapsedCount = scenarioFilterResult.value?.collapsedRoutes.length ?? 0
     if (scenarioFilter.value.collapseDuplicateRoutes === false) {
       tags.push({ label: 'Duplicate routes', value: 'Shown', active: true })

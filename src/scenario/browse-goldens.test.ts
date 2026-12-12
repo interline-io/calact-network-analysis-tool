@@ -89,7 +89,7 @@ function dailyCounts (routeId: string): { dir0: number[], dir1: number[] } {
 //
 // Collapsing duplicate routes (on by default) hides one route and one stop
 // here: Columbia County Rider's route 1 is in both its own feed and Tillamook's,
-// running the same trips, and Tillamook's copy goes with the one stop in the
+// running the same trips, and Tillamook's duplicate goes with the one stop in the
 // area that only it serves. With the collapse off the routes and stops are one
 // higher each.
 const GOLDEN_COUNTS = { routes: 55, stops: 176, agencies: 10, dates: 7 }

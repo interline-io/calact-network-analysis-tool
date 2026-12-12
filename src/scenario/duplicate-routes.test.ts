@@ -40,13 +40,11 @@ function compare (route: RouteGql, ...entries: SimilarRoute[]) {
   comparisons.set(route, [...(comparisons.get(route) || []), ...entries])
 }
 
-// The relationship as each side reports it. Each feed here has one row of the
-// route, so the feed-wide fields repeat the pair's.
+// The relationship as each side reports it, with the same trips matched on each.
 function pair (a: RouteGql, b: RouteGql, rel: RouteTripRelationship, tripsA: number, tripsB: number, matched: number) {
   const back: Partial<Record<RouteTripRelationship, RouteTripRelationship>> = { SUBSET: 'SUPERSET', SUPERSET: 'SUBSET' }
-  const relB = back[rel] || rel
-  compare(a, { routeId: b.id, relationship: rel, trips: tripsA, otherTrips: tripsB, matchedTrips: matched, feedRelationship: rel, feedMatchedTrips: matched })
-  compare(b, { routeId: a.id, relationship: relB, trips: tripsB, otherTrips: tripsA, matchedTrips: matched, feedRelationship: relB, feedMatchedTrips: matched })
+  compare(a, { routeId: b.id, relationship: rel, trips: tripsA, otherTrips: tripsB, matchedTrips: matched })
+  compare(b, { routeId: a.id, relationship: back[rel] || rel, trips: tripsB, otherTrips: tripsA, matchedTrips: matched })
 }
 
 // Route 1 in f-a and route 2 in f-b, running the same 5 trips.
@@ -100,7 +98,7 @@ function makeData (routes: RouteGql[], stops: StopGql[], cache = new StopDepartu
 const ids = (xs: { id: number }[]) => xs.map(x => x.id).sort((a, b) => a - b)
 
 describe('duplicate route collapse', () => {
-  it('hides a copy with the same trips, keeping the feed with more routes', () => {
+  it('hides a duplicate with the same trips, keeping the feed with more routes', () => {
     // A plain build and its flex build, which adds a route.
     const plain = makeRoute(1, 'f-plain', 1)
     const flex = makeRoute(2, 'f-flex', 2)
@@ -119,7 +117,7 @@ describe('duplicate route collapse', () => {
     expect(result.agencies.map(a => a.id)).toEqual([2])
     expect(result.stopDepartureCache.get(10, DATES[0]!)).toEqual([])
     expect(result.collapsedRoutes).toHaveLength(1)
-    // The copy as a route, with the metrics worked out before it was hidden,
+    // The duplicate as a route, with the metrics worked out before it was hidden,
     // for the Routes report's rows under the kept route.
     expect(result.collapsedRoutes[0]).toMatchObject({
       route: { id: 1, agency_name: 'Agency 1', average_trips_per_day: 2, feed_version: { feed: { onestop_id: 'f-plain' } } },
@@ -134,7 +132,7 @@ describe('duplicate route collapse', () => {
     ])
   })
 
-  it('hides a subset copy and keeps the one with more trips when the feeds tie', () => {
+  it('hides a subset duplicate and keeps the one with more trips when the feeds tie', () => {
     // Coast to Valley Express: one agency publishes 6 of the other's 11 trips.
     const benton = makeRoute(1, 'f-benton', 1)
     const lincoln = makeRoute(2, 'f-lincoln', 2)
@@ -153,10 +151,10 @@ describe('duplicate route collapse', () => {
     expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1] })
   })
 
-  it('shows both copies rather than hide the agency\'s own feed under a larger copy', () => {
+  it('shows both duplicates rather than hide the agency\'s own feed under a larger one', () => {
     // The agency's feed drops a holiday the aggregator still runs: its trips run
     // in the aggregator's, but it is kept as the agency's own, and the
-    // aggregator's extra trips mean its copy does not run in the kept one.
+    // aggregator's extra trips mean its route does not run in the kept one.
     const own = makeRoute(1, 'f-own', 1)
     const agg = makeRoute(2, 'f-agg', 1)
     pair(own, agg, 'SUBSET', 40, 50, 40)
@@ -165,20 +163,20 @@ describe('duplicate route collapse', () => {
     expect(result.collapsedRoutes).toEqual([])
   })
 
-  it('keeps an agency\'s newer timetable over an older copy with more trips', () => {
+  it('keeps an agency\'s newer timetable over an older duplicate with more trips', () => {
     // Island Transit's own feed starts its current timetable in September; a
-    // copy published elsewhere still has the older one. Both feeds have one
+    // duplicate published elsewhere still has the older one. Both feeds have one
     // agency.
     const run = (rel: RouteTripRelationship, ownTrips: number, olderTrips: number) => {
       const own = makeRoute(1, 'f-own', 1)
-      const older = makeRoute(2, 'f-copy', 2)
+      const older = makeRoute(2, 'f-older', 2)
       own.feed_version.earliest_calendar_date = '2026-09-27'
       older.feed_version.earliest_calendar_date = '2025-06-01'
       pair(own, older, rel, ownTrips, olderTrips, Math.min(ownTrips, olderTrips))
       return applyScenarioResultFilter(makeData([own, older], []), config, {})
     }
-    // The older copy's trips include all of the newer route's: the newer
-    // edition is kept, and the older copy, which runs trips it no longer does,
+    // The older duplicate's trips include all of the newer route's: the newer
+    // edition is kept, and the older one, which runs trips it no longer does,
     // stays visible beside it.
     const result = run('SUBSET', 95, 147)
     expect(result.routes).toHaveLength(2)
@@ -198,19 +196,19 @@ describe('duplicate route collapse', () => {
     }
   })
 
-  it('keeps the copy that passes the agency filter', () => {
+  it('keeps the duplicate that passes the agency filter', () => {
     const benton = makeRoute(1, 'f-benton', 1)
     const lincoln = makeRoute(2, 'f-lincoln', 2)
     pair(benton, lincoln, 'SUBSET', 6, 11, 6)
     const filter: ScenarioFilter = { selectedAgencies: ['Agency 1'] }
     const result = applyScenarioResultFilter(makeData([benton, lincoln], []), config, filter)
-    // Lincoln's copy does not run in Benton's, so nothing is hidden, and
-    // Benton's copy stays marked.
+    // Lincoln's route does not run in Benton's, so nothing is hidden, and
+    // Benton's stays marked.
     expect(result.routes.find(r => r.id === 1)?.marked).toBe(true)
     expect(result.collapsedRoutes).toEqual([])
   })
 
-  it('collapses real copies even when an unrelated route shares their Onestop ID', () => {
+  it('collapses real duplicates even when an unrelated route shares their Onestop ID', () => {
     const [a, b] = sameTripsPair()
     const unrelated = makeRoute(3, 'f-c', 3)
     pair(a, unrelated, 'DISJOINT', 5, 40, 0)
@@ -220,7 +218,7 @@ describe('duplicate route collapse', () => {
     expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1] })
   })
 
-  it('hides a copy in a third feed behind the second feed\'s, when the kept one is smaller', () => {
+  it('hides a duplicate in a third feed behind the second feed\'s, when the kept one is smaller', () => {
     // The agency's own feed (one agency) keeps A, which runs 40 trips; two
     // aggregators (two agencies each) carry the same 50 trips as B and C.
     const a = makeRoute(1, 'f-own', 1)
@@ -237,28 +235,25 @@ describe('duplicate route collapse', () => {
   })
 
   it('keeps a route that passes the filters rather than hide it behind one that does not', () => {
-    // f-split has the line as rows 1 (Agency 1) and 2 (Agency 2); f-copy has
-    // route 3 (Agency 1), whose trips run in row 2 and in the two rows
-    // together, which puts all three in one group. Filtering to Agency 1 marks
-    // rows 1 and 3, so both feeds have a marked route, and f-split, with fewer
-    // agencies, is kept.
+    // f-split has the line as rows 1 (Agency 1) and 2 (Agency 2); f-dup has
+    // route 3 (Agency 1), whose trips run in row 2's and include row 1's, which
+    // puts all three in one group. Filtering to Agency 1 marks rows 1 and 3, so
+    // both feeds have a marked route, and f-split, with fewer agencies, is kept.
     const row1 = makeRoute(1, 'f-split', 1)
     const row2 = makeRoute(2, 'f-split', 2)
-    const copy = makeRoute(3, 'f-copy', 1)
-    compare(copy,
-      { routeId: 1, relationship: 'DISJOINT', trips: 4, otherTrips: 6, matchedTrips: 0, feedRelationship: 'SUBSET', feedMatchedTrips: 4 },
-      { routeId: 2, relationship: 'SUBSET', trips: 4, otherTrips: 8, matchedTrips: 4, feedRelationship: 'SUBSET', feedMatchedTrips: 4 },
-    )
-    const data = makeData([row1, row2, copy, makeRoute(4, 'f-copy', 3), makeRoute(5, 'f-copy', 4)], [])
+    const dup = makeRoute(3, 'f-dup', 1)
+    pair(dup, row1, 'SUPERSET', 4, 3, 3)
+    pair(dup, row2, 'SUBSET', 4, 8, 4)
+    const data = makeData([row1, row2, dup, makeRoute(4, 'f-dup', 3), makeRoute(5, 'f-dup', 4)], [])
     const filter: ScenarioFilter = { selectedAgencies: ['Agency 1'] }
     const result = applyScenarioResultFilter(data, config, filter)
     expect(result.collapsedRoutes).toEqual([])
     expect(result.routes.find(r => r.id === 3)?.marked).toBe(true)
-    // Without the filter, the copy runs in a kept route and is hidden.
+    // Without the filter, route 3 runs in a kept route and is hidden.
     expect(applyScenarioResultFilter(data, config, {}).collapsedRoutes.map(d => d.route.id)).toEqual([3])
   })
 
-  it('compares a copy with every row of the route in the kept feed', () => {
+  it('compares a duplicate with every row of the route in the kept feed', () => {
     // One feed splits the route into two rows; the other has it as one, whose
     // trips run in each.
     const split1 = makeRoute(1, 'f-split', 1)
@@ -271,22 +266,19 @@ describe('duplicate route collapse', () => {
     expect([...result.collapsedRoutes[0]!.keptRouteIds].sort()).toEqual([1, 2])
   })
 
-  it('hides a route whose trips run in another feed\'s rows together', () => {
+  it('hides no route that only a feed\'s rows together cover', () => {
     // f-whole has the line as one row; f-branches splits it into two, neither
-    // of which covers it, as TfNSW's train feed splits T1 by branch.
+    // of which covers it.
     const whole = makeRoute(1, 'f-whole', 1)
     const north = makeRoute(2, 'f-branches', 2)
     const west = makeRoute(3, 'f-branches', 2)
-    compare(whole,
-      { routeId: 2, relationship: 'SUPERSET', trips: 10, otherTrips: 6, matchedTrips: 6, feedRelationship: 'SAME_TRIPS', feedMatchedTrips: 10 },
-      { routeId: 3, relationship: 'SUPERSET', trips: 10, otherTrips: 4, matchedTrips: 4, feedRelationship: 'SAME_TRIPS', feedMatchedTrips: 10 },
-    )
-    compare(north, { routeId: 1, relationship: 'SUBSET', trips: 6, otherTrips: 10, matchedTrips: 6, feedRelationship: 'SUBSET', feedMatchedTrips: 6 })
-    compare(west, { routeId: 1, relationship: 'SUBSET', trips: 4, otherTrips: 10, matchedTrips: 4, feedRelationship: 'SUBSET', feedMatchedTrips: 4 })
-    // One agency each and the same trips, so the feed with more routes is kept.
+    pair(whole, north, 'SUPERSET', 10, 6, 6)
+    pair(whole, west, 'SUPERSET', 10, 4, 4)
+    // One agency each and the same trips, so the feed with more routes is kept,
+    // and the whole route, in neither branch alone, stays.
     const result = applyScenarioResultFilter(makeData([whole, north, west], []), config, {})
-    expect(ids(result.routes)).toEqual([2, 3])
-    expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 1 }, keptRouteIds: [2, 3], matchedTrips: 10, trips: 10 })
+    expect(result.routes).toHaveLength(3)
+    expect(result.collapsedRoutes).toEqual([])
 
     // When the whole route's feed is kept instead, each branch row runs in it.
     const filter: ScenarioFilter = { selectedAgencies: ['Agency 1'] }
@@ -294,7 +286,39 @@ describe('duplicate route collapse', () => {
     expect(ids(kept.routes)).toEqual([1])
   })
 
-  it('leaves a shared stop in place, without the hidden copy or its departures', () => {
+  it('counts a hidden route\'s matched trips from its own comparison', () => {
+    // The kept route's entry comes first, and counts its own trips matched:
+    // 10 of its 12. The hidden route's own entry has 9 of its 10 matched.
+    const kept = makeRoute(1, 'f-a', 1)
+    const hidden = makeRoute(2, 'f-b', 2)
+    compare(kept, { routeId: 2, relationship: 'SUPERSET', trips: 12, otherTrips: 10, matchedTrips: 10 })
+    compare(hidden, { routeId: 1, relationship: 'SUBSET', trips: 10, otherTrips: 12, matchedTrips: 9 })
+    const result = applyScenarioResultFilter(makeData([kept, hidden], []), config, {})
+    expect(result.collapsedRoutes).toHaveLength(1)
+    expect(result.collapsedRoutes[0]).toMatchObject({ route: { id: 2 }, keptRouteIds: [1], matchedTrips: 9, trips: 10 })
+  })
+
+  it('hides a route under narrowed days or times only when every one of its trips matched', () => {
+    // 9 of 10 trips matched each way: duplicates over the whole range, but the
+    // unmatched trip could be all a narrowed filter leaves.
+    const near = (): RouteGql[] => {
+      const a = makeRoute(1, 'f-a', 1)
+      const b = makeRoute(2, 'f-b', 2)
+      pair(a, b, 'SAME_TRIPS', 10, 10, 9)
+      return [a, b]
+    }
+    const hiddenUnder = (routes: RouteGql[], filter: ScenarioFilter) =>
+      applyScenarioResultFilter(makeData(routes, []), config, filter).collapsedRoutes.map(d => d.route.id)
+    expect(hiddenUnder(near(), {})).toEqual([2])
+    expect(hiddenUnder(near(), { selectedWeekdays: ['friday'] })).toEqual([])
+    expect(hiddenUnder(near(), { startTime: new Date('2024-01-15T06:00:00') })).toEqual([])
+    // Every day ticked narrows nothing.
+    expect(hiddenUnder(near(), { selectedWeekdays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] })).toEqual([2])
+    // A pair with every trip matched collapses under any filter.
+    expect(hiddenUnder(sameTripsPair(), { selectedWeekdays: ['friday'] })).toEqual([2])
+  })
+
+  it('leaves a shared stop in place, without the hidden duplicate or its departures', () => {
     const [a, b] = sameTripsPair()
     const cache = new StopDepartureCache()
     addTrips(cache, 1, [10], [8 * H], 100)
@@ -312,29 +336,22 @@ describe('duplicate route collapse', () => {
     expect(stop20.route_stops).toEqual([{ route_id: 4, agency_id: 2 }])
     expect(stop20.visits?.total.visit_count).toBe(2 * DATES.length)
     expect(result.stopDepartureCache.get(20, DATES[0]!).map(st => st.routeId)).toEqual([4, 4])
-    // The shared stop stays, without the copy's one trip a day.
+    // The shared stop stays, without the hidden route's one trip a day.
     expect(result.collapsedStops.map(s => [s.stop.id, s.removed, s.visits, s.hiddenRouteIds])).toEqual([[20, false, DATES.length, [2]]])
   })
 
-  it('hands back the same departures for as long as the same copies are hidden', () => {
+  it('hands back the same departures for as long as the same duplicates are hidden', () => {
     const [a, b] = sameTripsPair()
     const cache = new StopDepartureCache()
     addTrips(cache, 1, [10], [8 * H], 100)
     addTrips(cache, 2, [20], [8 * H], 200)
-    const data = makeData([a, b, makeRoute(3, 'f-a', 1)], [makeStop(10, 'f-a', [[1, 1]]), makeStop(20, 'f-b', [[2, 2]]), makeStop(30, 'f-a', [[3, 1]])], cache)
+    const data = makeData([a, b, makeRoute(3, 'f-a', 1)], [makeStop(10, 'f-a', [[1, 1]]), makeStop(20, 'f-b', [[2, 2]])], cache)
     const first = applyScenarioResultFilter(data, config, {})
     const second = applyScenarioResultFilter(data, config, { frequencyUnder: 60 })
     expect(second.stopDepartureCache).toBe(first.stopDepartureCache)
-
-    // A streaming scenario adds departures to the same cache after the routes
-    // have arrived; the next run sees them.
-    expect(first.stopDepartureCache.get(30, DATES[0]!)).toEqual([])
-    addTrips(cache, 3, [30], [9 * H], 300)
-    const third = applyScenarioResultFilter(data, config, {})
-    expect(third.stopDepartureCache.get(30, DATES[0]!)).toHaveLength(1)
   })
 
-  it('drops a stop cluster that was cross-agency only through a hidden copy', () => {
+  it('drops a stop cluster that was cross-agency only through a hidden duplicate', () => {
     const [a, b] = sameTripsPair()
     const cluster: StopCluster = {
       id: 'cluster-1',
@@ -350,7 +367,7 @@ describe('duplicate route collapse', () => {
     expect(applyScenarioResultFilter(data, config, { collapseDuplicateRoutes: false }).stopClusters).toHaveLength(1)
   })
 
-  it('leaves flex areas alone, including one a hidden copy serves', () => {
+  it('leaves flex areas alone, including one a hidden duplicate serves', () => {
     // Route 2 is hidden behind route 1; a flex area in route 2's feed lists it.
     const [a, b] = sameTripsPair()
     const area: FlexAreaFeature = {
@@ -383,7 +400,7 @@ describe('duplicate route collapse', () => {
     expect(on.flexAreas.map(f => [f.id, f.properties.marked])).toEqual([['f-b:zone', true]])
   })
 
-  it('shows every copy when turned off, and hides nothing without comparisons', () => {
+  it('shows every duplicate when turned off, and hides nothing without comparisons', () => {
     const [a, b] = sameTripsPair()
     const off = applyScenarioResultFilter(makeData([a, b], []), config, { collapseDuplicateRoutes: false })
     expect(off.routes).toHaveLength(2)

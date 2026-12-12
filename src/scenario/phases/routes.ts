@@ -23,7 +23,7 @@ export interface RoutesPhaseConfig {
 export interface RoutesPhaseResult {
   agencyIds: number[]
   // Routes whose route Onestop ID a route from another feed shares, which may
-  // be copies of one route; the similar-routes phase compares their trips.
+  // be duplicates of one route; the similar-routes phase compares their trips.
   similarRouteCandidateIds: number[]
 }
 
@@ -43,7 +43,7 @@ export async function runRoutesPhase (
 ): Promise<RoutesPhaseResult> {
   const agencyIds: Set<number> = new Set()
   // Just what candidate selection reads, kept across batches since a route's
-  // copies can arrive in another batch.
+  // duplicates can arrive in another batch.
   const loaded: Pick<RouteGql, 'id' | 'onestop_id' | 'feed_version'>[] = []
 
   const { queue, progressEvent, done } = phaseQueue<number[]>('routes', emit, ids => fetchRouteBatch(ids), opts)

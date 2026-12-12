@@ -36,7 +36,7 @@ export interface ScenarioFilters {
   // max transfer time (minutes) for the client-side temporal cluster
   // prune. Effective default 15; 0 means proximity-only (no temporal filter).
   clusterMaxTransferMinutes: WritableComputedRef<number>
-  // hide copies of a route published in more than one feed; on by default
+  // hide duplicates of a route published in more than one feed; on by default
   collapseDuplicateRoutes: WritableComputedRef<boolean>
   // Updates startTime + endTime in a single navigation so neither overwrites the other.
   setTimeRange: (start: Date | undefined, end: Date | undefined) => void

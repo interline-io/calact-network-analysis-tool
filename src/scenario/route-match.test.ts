@@ -78,7 +78,7 @@ describe('relate', () => {
 })
 
 describe('compareRoutes', () => {
-  it('matches a run past midnight with its copy on the next date', () => {
+  it('matches a run past midnight with its match on the next date', () => {
     // b writes a's 24:15 run as 00:15 on the day after the compared date,
     // which b may match but which is not one of its trips.
     const a = { counted: [at(8, 0, 0, endA), at(24, 15, 0, endA)], around: [] }

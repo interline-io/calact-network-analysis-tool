@@ -87,9 +87,6 @@ export interface FeedVersionRef {
   feedVersionSha1: string
 }
 
-// Expands a config's date range into calendar days. Configs cross a JSON
-// boundary, so dates are read as local-midnight calendar dates to survive
-// whatever zone the runtime is in.
 // The calendar dates (`yyyy-MM-dd`) a phase fetches: explicit `dates`, else
 // every day from startDate to endDate. `[]` narrows to nothing, rather than
 // meaning the widest range.
@@ -99,6 +96,9 @@ export function requestedDates (config: { dates?: string[], startDate?: Date, en
     : getSelectedDateRange(config).map(d => format(d, 'yyyy-MM-dd'))
 }
 
+// Expands a config's date range into calendar days. Configs cross a JSON
+// boundary, so dates are read as local-midnight calendar dates to survive
+// whatever zone the runtime is in.
 export function getSelectedDateRange (config: { startDate?: Date, endDate?: Date }): Date[] {
   const sd = parseCalendarDate(config.startDate) || new Date()
   const ed = parseCalendarDate(config.endDate) || new Date()

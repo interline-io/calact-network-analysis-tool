@@ -406,8 +406,8 @@ function withMembers (cluster: StopCluster, memberStopIds: number[], stopMeta: M
 }
 
 // Restrict the proximity clusters to the given stops, after the duplicate route
-// collapse has removed stops served only by hidden copies and dropped those
-// copies from the rest of the stops' route_stops. Agencies and routes are
+// collapse has removed stops served only by hidden duplicates and dropped those
+// duplicates from the rest of the stops' route_stops. Agencies and routes are
 // recounted from what remains, so a hub that only looked cross-agency because
 // one route was published in two feeds goes.
 //
@@ -435,7 +435,7 @@ export function restrictClustersToStops (clusters: StopCluster[] | undefined, st
     if (!kept) {
       return []
     }
-    // The anchor's stop can leave with a hidden copy; the circle then moves to
+    // The anchor's stop can leave with a hidden duplicate; the circle then moves to
     // the lowest member that stays.
     return [stopById.has(kept.anchorStopId) ? kept : { ...kept, anchorStopId: kept.memberStopIds[0]! }]
   })

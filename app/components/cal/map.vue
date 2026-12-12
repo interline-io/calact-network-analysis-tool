@@ -499,8 +499,6 @@ const agencyData = computed((): AgencyData[] => collectAgencies(props.scenarioFi
 // same color in both. Keyed by the numeric agency id clusters carry. Ordered
 // from the stops and routes as loaded, before hidden duplicate routes leave the
 // result, so turning the collapse on or off moves no other agency's color.
-// Rebuilt with every result: the receiver grows the loaded arrays in place as
-// the scenario streams, so their identity says nothing about their contents.
 const agencyColorScale = computed(() => {
   const loaded = props.scenarioFilterResult?.loaded
   const agencies = collectAgencies(loaded?.stops ?? [], routesById(loaded?.routes ?? []))

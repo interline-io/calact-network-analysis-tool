@@ -13,7 +13,7 @@ export const routeQuery = gql`
 query Routes($ids: [Int!], $where: RouteFilter, $include_geometry: Boolean! = true) {
   routes(limit: 1000, ids: $ids, where: $where) {
     id
-    # Routes in different feeds that share it may be copies of one route; the
+    # Routes in different feeds that share it may be duplicates of one route; the
     # routes phase picks them out for the similar-routes phase to compare.
     onestop_id
     route_id
@@ -34,7 +34,7 @@ query Routes($ids: [Int!], $where: RouteFilter, $include_geometry: Boolean! = tr
     feed_version {
       sha1
       # When the version's timetable starts: the duplicate route collapse keeps
-      # a newer edition over an older copy.
+      # a newer edition over an older duplicate.
       earliest_calendar_date
       feed {
         onestop_id
@@ -55,7 +55,7 @@ query Routes($ids: [Int!], $where: RouteFilter, $include_geometry: Boolean! = tr
 }`
 
 // Where and when each trip of some routes starts, on some calendar dates, for
-// comparing routes with their copies in other feeds (the similar-routes phase).
+// comparing routes with their duplicates in other feeds (the similar-routes phase).
 // The dates and the service-window fallback are the departures phase's
 // (routeTripsQuery), so the comparison sees the trips the views draw.
 export const routeTripStartsQuery = gql`

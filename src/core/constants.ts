@@ -350,7 +350,7 @@ export const STOP_CLUSTER_NEAR_MAX_RADIUS = 1000
 // said to be near it.
 export const CLUSTER_NEAR_MIN_FEEDS = 2
 
-// Comparing a route with its copies in other feeds (src/scenario/route-match.ts),
+// Comparing a route with its duplicates in other feeds (src/scenario/route-match.ts),
 // which the duplicate route collapse reads. Two trip runs match when they start
 // within SIMILAR_ROUTE_START_TOLERANCE_SECONDS of each other and their first
 // stops are within SIMILAR_ROUTE_FIRST_STOP_MAX_METERS, which keeps a trip from
