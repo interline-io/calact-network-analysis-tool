@@ -13,7 +13,7 @@ import {
   type WSDOTReport,
   type WSDOTReportConfig,
 } from '~~/src/analysis/wsdot'
-import { SCENARIO_DEFAULTS, hasSearchArea, queryAreaVariables } from '~~/src/core'
+import { SCENARIO_DEFAULTS, hasSearchArea, queryArea, queryAreaVariables } from '~~/src/core'
 import type { ScenarioConfig, ScenarioData, ScenarioProgress } from '~~/src/scenario'
 
 export interface UseWsdotReportDeps {
@@ -75,6 +75,8 @@ export function useWsdotReport (deps: UseWsdotReportDeps): UseWsdotReportReturn 
     if (!(await deps.preflight())) {
       return false
     }
+    // The query's area may have loaded since this report's config was built
+    Object.assign(wsdotReportConfig.value, queryArea(deps.scenarioConfig.value))
     const config = wsdotReportConfig.value
     if (!hasSearchArea(config)) {
       useToastNotification().showToast('Please provide a bounding box or geography IDs.')
