@@ -4,26 +4,23 @@
 import {
   REQUIRED_ACS_TABLES,
   hasSearchArea,
-  type Bbox,
   type CensusGeographyData,
   type Geometry,
   type GraphQLClient,
+  queryArea,
+  type QueryArea,
 } from '~~/src/core'
 import { fetchCensusIntersection, fetchClipIntersections, type ClipIntersection } from '~~/src/tl'
-import { phaseDone, type PhaseEmit } from './common'
+import { phaseDone, type PhaseEmit, type PhaseOpts } from './common'
 
-export interface CensusValuesPhaseConfig {
-  bbox?: Bbox
-  // Admin-boundary selection. The server clips to their union, in place of
-  // the bbox.
-  geographyIds?: number[]
+export interface CensusValuesPhaseConfig extends QueryArea {
   geoDatasetName: string
   // ACS dataset (e.g. `acsdt5y2021`).
   tableDatasetName: string
   aggregateLayer: string
   stopBufferRadius?: number
   // With a radius, a second pass narrows each geography's intersection to the
-  // query area AND the stop buffers.
+  // query area AND these stops' buffers. No stops make an empty clip.
   stopIds?: number[]
   // Also fetch the clipped outlines, for drawing the choropleth as the
   // analyzed footprint rather than whole geographies. Off by default: the
@@ -38,6 +35,7 @@ export async function runCensusValuesPhase (
   config: CensusValuesPhaseConfig,
   client: GraphQLClient,
   emit: PhaseEmit,
+  opts: PhaseOpts = {},
 ): Promise<void> {
   if (!hasSearchArea(config)) {
     console.warn('[CensusValues] No query area — skipping')
@@ -59,8 +57,7 @@ export async function runCensusValuesPhase (
     geoDatasetLayer: config.aggregateLayer,
     tableDatasetName: config.tableDatasetName,
     tableNames: REQUIRED_ACS_TABLES,
-    bbox: config.bbox,
-    geographyIds: config.geographyIds,
+    ...queryArea(config),
     includeIntersectionGeometry: config.includeIntersectionGeometry,
   })
 
@@ -73,19 +70,26 @@ export async function runCensusValuesPhase (
   //
   // Optional by design: a failure here must not lose the ACS values pass 1
   // already fetched, so each degrades to query-area-only rather than failing
-  // the scenario.
+  // the scenario. The failure is still reported, so query-area values don't
+  // pass for clipped ones unnoticed.
   const stopIds = config.stopIds || []
   async function fetchClip (exclude: boolean): Promise<Map<string, ClipIntersection> | null> {
-    if (!(radius > 0 && stopIds.length > 0)) {
+    if (!(radius > 0)) {
       return null
+    }
+    // No stops means no buffers: nothing lies inside them, and the whole
+    // query area lies outside them.
+    if (stopIds.length === 0) {
+      return exclude
+        ? new Map(features.map(f => [f.properties.geoid, { area: f.properties.intersection_area, geometry: f.geometry ?? undefined }]))
+        : new Map()
     }
     try {
       return await fetchClipIntersections({
         client,
         geoDatasetName: config.geoDatasetName,
         geoDatasetLayer: config.aggregateLayer,
-        bbox: config.bbox,
-        geographyIds: config.geographyIds,
+        ...queryArea(config),
         stopIds,
         stopBufferRadius: radius,
         exclude,
@@ -93,6 +97,7 @@ export async function runCensusValuesPhase (
       })
     } catch (err) {
       console.warn(`[CensusValues] ${exclude ? 'Outside' : 'Stop buffer'} clip failed; keeping query-area intersections`, err)
+      opts.onError?.(err)
       return null
     }
   }

@@ -34,10 +34,11 @@ const BBOX: Bbox = parseBbox('-122.69075,45.51358,-122.66809,45.53306')
 
 // Known geographies in the bbox with total population (b01003_001) pinned to the
 // rebuild-census.sh test DB (acsdt5y2021). Block group 1500000US410510051012 nests
-// under tract 1400000US41051005101.
+// under tract 1400000US41051005101. `storedName` is TIGER's NAME as the server
+// holds it (block groups have none); `name` is what the app shows (#468).
 const CASES = [
-  { layer: 'tract', geoid: '1400000US41051005101', name: 'Census Tract 51.01', pop: 3353 },
-  { layer: 'bg', geoid: '1500000US410510051012', name: 'Block Group 2', pop: 1843 },
+  { layer: 'tract', geoid: '1400000US41051005101', storedName: '51.01', name: 'Census Tract 51.01', pop: 3353 },
+  { layer: 'bg', geoid: '1500000US410510051012', storedName: '', name: 'Block Group 2, Census Tract 51.01', pop: 1843 },
 ]
 
 // Census-only config: includeFixedRoute:false drops stops/routes/departures/buffers and
@@ -125,7 +126,7 @@ describe('scenario census pipeline (hermetic)', () => {
       const client = new MockGraphQLClient()
       client.mockQuery
         .mockResolvedValueOnce({ data: { feeds: [] } }) // feed-versions phase
-        .mockResolvedValueOnce(censusResponse(c.geoid, c.layer, c.name, c.pop)) // census-values phase
+        .mockResolvedValueOnce(censusResponse(c.geoid, c.layer, c.storedName, c.pop)) // census-values phase
         .mockResolvedValue({ data: {} })
 
       const config = censusConfig(c.layer)
@@ -192,6 +193,12 @@ describe('scenario census pipeline (integration)', () => {
       const known = data.censusGeographies!.get(c.geoid)
       expect(known, `expected ${c.geoid} in the downtown-Portland ${c.layer} results`).toBeDefined()
       expect(known!.values['b01003_001']).toBe(c.pop)
+      expect(known!.name).toBe(c.name)
+
+      // Its row in the aggregation table carries the same name.
+      const row = stopGeoAggregateCsv([], c.layer, new Map(), data.censusGeographies)
+        .find(r => r.geoid === c.geoid)
+      expect(row?.name).toBe(c.name)
     }, 120000)
   }
 })
@@ -293,6 +300,31 @@ describe('stop-buffer clips (integration)', () => {
     expect(split).toBeGreaterThan(0)
   })
 
+  // A filter that keeps no stop leaves no buffers: nothing inside them, and
+  // the whole query area outside them.
+  it('clips to nothing when given no stops', async () => {
+    const emitted: [string, CensusGeographyData][] = []
+    await runCensusValuesPhase({
+      bbox: BBOX,
+      geoDatasetName: GEO_DATASET,
+      tableDatasetName: TABLE_DATASET,
+      aggregateLayer: 'tract',
+      stopBufferRadius: RADIUS,
+      stopIds: [],
+      includeOutsideClip: true,
+    }, client, (p) => {
+      if (p.partialData?.censusGeographies) {
+        emitted.push(...p.partialData.censusGeographies as [string, CensusGeographyData][])
+      }
+    })
+    expect(emitted.some(([, geo]) => geo.intersectionArea > 0)).toBe(true)
+    for (const [geoid, geo] of emitted) {
+      expect(geo.bufferIntersectionArea, `expected no buffer area for ${geoid}`).toBe(0)
+      expect(geo.bufferIntersectionRatio, `expected no buffer share for ${geoid}`).toBe(0)
+      expect(geo.outsideIntersectionArea, `expected ${geoid}'s query area outside`).toBe(geo.intersectionArea)
+    }
+  }, 120000)
+
   // The outside clip costs a server pass of its own, so callers opt in.
   it('skips the outside pass unless asked', async () => {
     const emitted: [string, CensusGeographyData][] = []
@@ -314,6 +346,57 @@ describe('stop-buffer clips (integration)', () => {
       expect(geo.outsideIntersectionArea, `expected no outside clip for ${geoid}`).toBeUndefined()
     }
   }, 120000)
+})
+
+// --- Polygon query area suite ---------------------------------------------------
+//
+// An uploaded or saved area runs as a polygon. Census geographies take one
+// Polygon at a time, so a MultiPolygon runs once per part, merged by geoid.
+// Split down the middle, the bbox as two parts must find the same stops and
+// the same areas as the bbox itself, including tracts straddling the split.
+describe('polygon query area (integration)', () => {
+  const client = integrationClient()
+  const RADIUS = 100
+  const MID = -122.68
+  const { sw, ne } = BBOX
+  const ring = (w: number, e: number) => [[[w, sw.lat], [e, sw.lat], [e, ne.lat], [w, ne.lat], [w, sw.lat]]]
+  const POLYGON: GeoJSON.MultiPolygon = { type: 'MultiPolygon', coordinates: [ring(sw.lon, MID), ring(MID, ne.lon)] }
+
+  const bboxConfig: ScenarioConfig = {
+    ...censusConfig('tract'),
+    reportName: 'polygon-area-test',
+    includeFixedRoute: true,
+    stopBufferRadius: RADIUS,
+    includeOutsideClip: true,
+  }
+
+  let byBbox: ScenarioData
+  let byPolygon: ScenarioData
+  beforeAll(async () => {
+    byBbox = await runScenarioFetcher(noopController(), bboxConfig, client)
+    // The run's bbox is still sent, as the app does; the polygon outranks it.
+    byPolygon = await runScenarioFetcher(noopController(), { ...bboxConfig, polygon: POLYGON }, client)
+  }, 300000)
+
+  it('finds the same stops', () => {
+    expect(byBbox.stops.length).toBeGreaterThan(0)
+    expect(byPolygon.stops.map(s => s.id).sort()).toEqual(byBbox.stops.map(s => s.id).sort())
+  })
+
+  it('sums each tract across the parts', () => {
+    const tracts = [...byBbox.censusGeographies!.entries()]
+    expect(tracts.length).toBeGreaterThan(0)
+    expect(byPolygon.censusGeographies!.size).toBe(tracts.length)
+    for (const [geoid, geo] of tracts) {
+      const merged = byPolygon.censusGeographies!.get(geoid)
+      expect(merged, `expected ${geoid} in the polygon run`).toBeDefined()
+      expect(merged!.values['b01003_001']).toBe(geo.values['b01003_001'])
+      // The parts are densified separately, so allow a little over a m².
+      expect(Math.abs(merged!.intersectionArea - geo.intersectionArea), `${geoid} area`).toBeLessThan(5)
+      expect(Math.abs(merged!.bufferIntersectionArea! - geo.bufferIntersectionArea!), `${geoid} buffer clip`).toBeLessThan(5)
+      expect(Math.abs(merged!.outsideIntersectionArea! - geo.outsideIntersectionArea!), `${geoid} outside clip`).toBeLessThan(5)
+    }
+  })
 })
 
 // --- Per-stop census suite ------------------------------------------------------

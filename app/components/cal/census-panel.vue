@@ -26,10 +26,16 @@
         </div>
       </div>
 
+      <!-- Small buttons with icons, as the census details actions and the map
+           popup's are. -->
       <div class="cal-census-panel-actions">
-        <a href="#" @click.prevent="$emit('viewDetails')">
-          View census details for this area →
-        </a>
+        <cat-button size="small" icon-left="chart-box-outline" @click="$emit('viewDetails')">
+          View census details
+        </cat-button>
+        <!-- Its row in the Reports tab's Stops (Aggregated) table. -->
+        <cat-button v-if="inTable" size="small" icon-left="table-eye" @click="$emit('seeInTable')">
+          See in data table
+        </cat-button>
       </div>
 
       <cat-tabs v-model="activeTab" expanded>
@@ -95,6 +101,7 @@ import {
   type CensusPanelAnalysisArea,
   type CensusPanelGeography,
   type CensusPanelValues,
+  type UnitSystem,
   formatArea,
   formatCensusValue,
 } from '~~/src/core'
@@ -104,14 +111,19 @@ const props = defineProps<{
   layerLabel?: string
   geography?: CensusPanelGeography | null
   analysisArea?: CensusPanelAnalysisArea | null
+  unitSystem: UnitSystem
+  stopBufferRadius: number
+  // A row of the Stops (Aggregated) table, which "See in data table" opens.
+  inTable?: boolean
 }>()
 
 defineEmits<{
   close: []
   viewDetails: []
+  seeInTable: []
 }>()
 
-const { choroplethElement, unitSystem } = useScenarioDisplay()
+const choroplethElement = defineModel<string>('choroplethElement', { required: true })
 
 const activeTab = ref(0)
 
@@ -132,11 +144,9 @@ interface PanelTab {
 
 const UNCHANGED = 'Ratios (% rows) and medians are unchanged.'
 
-const { stopBufferRadius } = useScenarioInputs()
-
 // Why the Inside and Outside columns are empty: no radius, or a radius with no
 // stops to buffer or failed clip requests.
-const noBuffersNote = computed((): string => stopBufferRadius.value > 0
+const noBuffersNote = computed((): string => props.stopBufferRadius > 0
   ? 'This run has no stop buffers: it found no fixed-route stops, or the stop buffer requests failed.'
   : 'Set a stop buffer radius to split these values inside and outside the stop buffers.')
 
@@ -259,13 +269,10 @@ function cell (values: CensusPanelValues | null | undefined, col: CensusColumnDe
 }
 
 .cal-census-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-bottom: 8px;
-
-  a {
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
 }
 
 .cal-census-panel-note {

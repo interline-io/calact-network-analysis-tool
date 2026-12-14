@@ -231,7 +231,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { fmtTime, formatDuration, parseTime, routeTypeIcons, routeTypeNames, type Feature, type Point, type RouteType } from '~~/src/core'
+import { fmtTime, formatDuration, parseTime, routeTypeIcons, routeTypeNames, type Feature, type Point, type RouteType, type UnitSystem } from '~~/src/core'
 import {
   ISOCHRONE_CUTOFF_CHOICES,
   ISOCHRONE_MAX_CUTOFFS,
@@ -254,6 +254,8 @@ const props = defineProps<{
   stopName?: string
   // What Transit returns to after Walk only: the scenario's route types.
   defaultMode: IsochroneMode
+  // Max walk's unit
+  unitSystem: UnitSystem
   // Shortest time first.
   bands: IsochroneBand[]
   loading: boolean
@@ -279,7 +281,6 @@ const emit = defineEmits<{
   'retry': []
 }>()
 
-const { unitSystem } = useScenarioDisplay()
 const debug = useDebugMenu()
 
 // As the URL holds it, so a copy pastes into either.
@@ -438,7 +439,7 @@ function cutoffStyle (m: number): Record<string, string> | undefined {
 const maxWalkChoices = computed(() => [...new Set([...ISOCHRONE_MAX_WALK_CHOICES, props.params.maxWalk])].sort((a, b) => a - b))
 
 function formatDistance (m: number): string {
-  if (unitSystem.value === 'us') {
+  if (props.unitSystem === 'us') {
     return `${(m / 1609.344).toLocaleString(undefined, { maximumFractionDigits: 2 })} mi`
   }
   return m >= 1000 ? `${(m / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} km` : `${m} m`

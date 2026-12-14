@@ -229,27 +229,27 @@
       </div>
     </cat-field>
 
-    <cat-fieldset label="Color by">
-      <ul>
-        <li
-          v-for="dataDisplayModeOption of dataDisplayModes"
-          :key="dataDisplayModeOption"
-        >
-          <cat-radio
-            v-model="dataDisplayMode"
-            :native-value="dataDisplayModeOption"
-          >
-            {{ dataDisplayModeOption }}
-          </cat-radio>
-        </li>
-      </ul>
-    </cat-fieldset>
+    <p class="menu-label">
+      <cat-tooltip text="Multiple feeds may provide duplicate records for agencies, stops, or routes. Use matching logic to identify and hide duplicate records. Note this automatic deduplication process may be incomplete or produce errors.">
+        Duplicates
+        <cat-icon icon="information" />
+      </cat-tooltip>
+    </p>
+    <cat-field>
+      <!-- Off when the query skips detecting duplicates (Query tab). -->
+      <cat-checkbox
+        v-model="hideDuplicateRoutes"
+        label="Hide duplicate routes"
+        :disabled="!detectDuplicateRoutes"
+      />
+    </cat-field>
+
+    <cal-color-by-field :scenario-params="props.scenarioParams" />
   </aside>
 </template>
 
 <script setup lang="ts">
 import {
-  dataDisplayModes,
   HIERARCHICAL_TIGER_LAYERS,
   ROUTE_FREQUENCY_DEFAULT_MINUTES,
   STOP_CLUSTER_DEFAULT_DISTANCE,
@@ -257,25 +257,28 @@ import {
   STOP_VISITS_DEFAULT_TOTAL,
 } from '~~/src/core'
 import type { ScenarioFilterResult } from '~~/src/scenario'
+import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const props = defineProps<{
+  scenarioParams: ScenarioParams
   scenarioFilterResult?: ScenarioFilterResult
   censusGeographyLayerOptions?: { label: string, value: string }[]
 }>()
 
-const { dataDisplayMode } = useScenarioDisplay()
 const {
   stopBufferRadius,
   stopBufferLayer,
   clusterDistance,
-} = useScenarioInputs()
+  detectDuplicateRoutes,
+} = props.scenarioParams.fetchSettings
 const {
   frequencyUnder,
   frequencyOver,
   stopVisitsUnder,
   stopVisitsOver,
   clusterMaxTransferMinutes,
-} = useScenarioFilters()
+  hideDuplicateRoutes,
+} = props.scenarioParams.filters
 
 // Emptying a field to retype it keeps the current value (see keepValueWhenEmptied).
 const setFrequencyUnder = keepValueWhenEmptied(frequencyUnder)

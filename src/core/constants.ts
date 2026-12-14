@@ -106,8 +106,26 @@ export const WEEKDAY_BY_GETDAY: readonly Weekday[] = [
 export const geomSources = {
   mapExtent: 'Covering extent of map',
   bbox: 'Dragging bounding box',
-  adminBoundary: 'Administrative Boundary',
+  adminBoundary: 'Administrative boundaries (US Census)',
+  custom: 'Saved or uploaded boundaries',
 } as const
+
+// Uploaded geographies (#477) are cleaned up before use, unless the user turns
+// a step off. NAT analyses gain little from survey-grade outlines, and every
+// request in a run carries the polygon.
+//
+// Decimal places kept in each coordinate: 5 is about 1 m.
+export const UPLOAD_COORDINATE_PRECISION = 5
+// Visvalingam simplifying threshold, as the area in square degrees of the
+// triangle a position makes with its neighbors: 1e-7 is about 850 m² at these
+// latitudes, such as a 15 m jog in 115 m of border.
+export const UPLOAD_SIMPLIFY_MIN_WEIGHT = 1e-7
+// Larger files aren't read at all.
+export const UPLOAD_MAX_FILE_BYTES = 50 * 1024 * 1024
+// The largest content a saved geography or query can have: Interline stores
+// user assets as documents of at most 2 MB, less room for the rest of the
+// document.
+export const USER_ASSET_MAX_BYTES = 1.9 * 1024 * 1024
 
 export const routeColorModes = [
   'Mode',
@@ -168,6 +186,17 @@ export const MIN_GAPS_FOR_IRREGULAR = 3
 // Directions "differ materially" when their average headways diverge by more
 // than this ratio (1.5 = one direction's average gap is at least 50% longer).
 export const FREQUENCY_DIRECTION_DIVERGENCE_RATIO = 1.5
+
+// The default transfer grade breakpoints, in seconds of wait after walking:
+// missed from -5 to 0 minutes, close to 6, acceptable to 10, unacceptable to
+// 20. A connection outside -5 to 20 minutes is not a transfer.
+export const TRANSFER_GRADE_BREAKPOINTS = [-5 * 60, 0, 6 * 60, 10 * 60, 20 * 60] as const
+// The default walking time per meter between two different stops: 1 second,
+// about 3.6 km/h (2.2 mph).
+export const TRANSFER_WALK_SECONDS_PER_METER = 1
+// How far a stop may lie from the middle of the subject's own stops, in
+// meters, and still be picked for the Transfer Analyst.
+export const TRANSFER_STOP_REACH_METERS = 800
 
 export const DEFAULT_TIME_WINDOW = {
   start: '06:00:00',
@@ -321,6 +350,17 @@ export const STOP_CLUSTER_NEAR_MAX_RADIUS = 1000
 // said to be near it.
 export const CLUSTER_NEAR_MIN_FEEDS = 2
 
+// Comparing a route with its duplicates in other feeds (src/scenario/route-match.ts),
+// which decides the duplicate routes the result filter hides. Two trip runs match when they start
+// within SIMILAR_ROUTE_START_TOLERANCE_SECONDS of each other and their first
+// stops are within SIMILAR_ROUTE_FIRST_STOP_MAX_METERS, which keeps a trip from
+// matching one that leaves the far end of the line at the same time. A route's
+// trips run in another's when at least SIMILAR_ROUTE_RUN_IN_FRACTION of them
+// are matched.
+export const SIMILAR_ROUTE_START_TOLERANCE_SECONDS = 60
+export const SIMILAR_ROUTE_FIRST_STOP_MAX_METERS = 500
+export const SIMILAR_ROUTE_RUN_IN_FRACTION = 0.9
+
 // Seeded when the user ticks a Fixed-Route Services threshold: route frequency
 // (minutes between trips) and stop visits (total visits during the filtered
 // period). Starting points only; the user edits the number in place.
@@ -335,14 +375,36 @@ export const FARE_MIN_DEFAULT = 1
 // it directly; legend.vue / map-popup.vue bind it into CSS via v-bind (no manual sync).
 export const STOP_CLUSTER_COLOR = '#d6336c'
 
+// The Transfer Analyst's two colors: one for what is picked, included or
+// highlighted, and one for the rest.
+export const TRANSFER_PICKED_COLOR = '#7a4dda'
+export const TRANSFER_UNPICKED_COLOR = '#5b6470'
+
+// Kilometers per degree of latitude.
+export const KM_PER_DEGREE = 111.32
+
 export const censusLayerLabels: Record<string, { singular: string, plural: string }> = {
-  'state': { singular: 'State', plural: 'states' },
-  'county': { singular: 'County', plural: 'counties' },
-  'tract': { singular: 'Census Tract', plural: 'census tracts' },
-  'bg': { singular: 'Block Group', plural: 'block groups' },
-  'place': { singular: 'City/Place', plural: 'cities/places' },
-  'cbsa': { singular: 'Metropolitan Area', plural: 'metropolitan areas' },
-  'csa': { singular: 'Combined Statistical Area', plural: 'combined statistical areas' },
-  'uac20': { singular: 'Urban Area', plural: 'urban areas' },
-  'fta-uac20-nonurban': { singular: 'Non-urban Area', plural: 'non-urban areas' },
+  state: { singular: 'State', plural: 'states' },
+  county: { singular: 'County', plural: 'counties' },
+  tract: { singular: 'Census Tract', plural: 'census tracts' },
+  bg: { singular: 'Block Group', plural: 'block groups' },
+  place: { singular: 'City/Place', plural: 'cities/places' },
+  cbsa: { singular: 'Metropolitan Area', plural: 'metropolitan areas' },
+  csa: { singular: 'Combined Statistical Area', plural: 'combined statistical areas' },
+  uac20: { singular: 'Urban Area', plural: 'urban areas' },
+  rural: { singular: 'Rural Area', plural: 'rural areas' },
 }
+
+// Census layers from smallest to largest, the order the layer dropdowns list
+// them in (#468). Layers not named here follow, alphabetically by label.
+export const CENSUS_LAYER_SIZE_ORDER = [
+  'bg',
+  'tract',
+  'place',
+  'county',
+  'uac20',
+  'cbsa',
+  'csa',
+  'rural',
+  'state',
+]

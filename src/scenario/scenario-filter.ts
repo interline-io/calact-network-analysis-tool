@@ -38,7 +38,15 @@
  *      most / at least the amount. Routes with an unknown fare skip this test
  *      and are kept or dropped by selectedFareCategories alone
  *
- * 2. Stops are then filtered based on:
+ * 2. Duplicates of a route published in more than one feed are hidden
+ *    (duplicate-routes.ts), unless hideDuplicateRoutes is false. The route
+ *    kept is one that passes the route filters, so this follows step 1. Hidden
+ *    duplicates are removed rather than unmarked (route-removal.ts): they leave
+ *    the routes, the stops they alone serve, the remaining stops' route_stops
+ *    and the departures, so counts, reports, the map, exports and stop clusters
+ *    all see one route.
+ *
+ * 3. Stops are then filtered based on:
  *    - Service availability: stop must have departures on selected days (Any/All mode)
  *      within the selected time window (startTime/endTime)
  *    - stopVisitsOver/stopVisitsUnder: the stop's total visits during the
@@ -47,12 +55,12 @@
  *    - Marked routes: if route-level filters are active, stop must serve at least
  *      one marked route
  *
- * 3. If a stop-level threshold is active, routes with no stop meeting that
- *    threshold are unmarked (issue #243) — the mirror of step 2's marked-routes
+ * 4. If a stop-level threshold is active, routes with no stop meeting that
+ *    threshold are unmarked (issue #243) — the mirror of step 3's marked-routes
  *    rule. It tests the thresholds alone and not the weekday gate, so a
  *    threshold that excludes no stop leaves the route set unchanged.
  *
- * 4. Agencies are derived from the filtered stops and routes
+ * 5. Agencies are derived from the filtered stops and routes
  */
 
 import { format } from 'date-fns'
@@ -74,8 +82,11 @@ import {
 } from './route-headway'
 import {
   deriveFilteredStopClusters,
+  restrictClustersToStops,
   type StopCluster,
 } from './phases/stop-clusters'
+import { findDuplicateRoutes, type HiddenDuplicate } from './duplicate-routes'
+import { removeRoutes, removedRouteStops, type RemovedRouteStop } from './route-removal'
 import { stopVisits } from './stop-visits'
 import {
   type Weekday,
@@ -93,7 +104,9 @@ import type {
   AgencyGql,
   FeedVersion,
   Route,
+  RouteGql,
   Stop,
+  StopGql,
   StopDepartureCache,
   StopVisitCounts,
   FlexAreaFeature,
@@ -609,8 +622,9 @@ export interface ScenarioFilterResult {
   stops: Stop[]
   agencies: Agency[]
   stopDepartureCache: StopDepartureCache
-  // The same departures by route, as the filter built them for the route
-  // stats; reused by views that need a route's trips (the trip panel).
+  // The scenario's departures by route, as the filter built them for the route
+  // stats; reused by views that need a route's trips (the trip panel). Built
+  // before any routes are removed, whose entries no lookup asks for.
   routeIndex?: RouteDepartureIndex
   feedVersions: FeedVersion[]
   flexAreas: FlexAreaFeature[]
@@ -632,6 +646,16 @@ export interface ScenarioFilterResult {
   // cross-agency transfer-hub clusters, after the client-side max-transfer
   // -time prune. Populated only when the scenario ran with clustering enabled.
   stopClusters?: StopCluster[]
+  // Routes hidden as duplicates of a route kept from another feed, in route id
+  // order, with the metrics worked out before they were hidden. Empty when
+  // duplicates are shown or none were found.
+  hiddenDuplicateRoutes: HiddenDuplicate[]
+  // The stops those routes served, with what hiding them took from each.
+  hiddenDuplicateStops: RemovedRouteStop[]
+  // Passed through from ScenarioData, before any routes are removed, for the
+  // map's agency colors, which must not move when duplicates are hidden.
+  loadedStops: StopGql[]
+  loadedRoutes: RouteGql[]
 }
 
 export function applyScenarioResultFilter (
@@ -639,8 +663,9 @@ export function applyScenarioResultFilter (
   config: ScenarioConfig,
   filter: ScenarioFilter
 ): ScenarioFilterResult {
-  const sdCache = data.stopDepartureCache
-  const routeIndex = RouteDepartureIndexClass.fromCache(sdCache)
+  // Departures by route. Built before duplicate routes are removed, whose
+  // hidden routes' entries are simply never looked up: every lookup is by route.
+  const routeIndex = RouteDepartureIndexClass.fromCache(data.stopDepartureCache)
   const selectedDateRangeValue = getSelectedDateRange(config)
   const selectedWeekdayModeValue = filter.selectedWeekdayMode
   const selectedDaysValue = filter.selectedWeekdays
@@ -665,7 +690,7 @@ export function applyScenarioResultFilter (
   const stopFiltersActive = stopVisitsUnderValue != null || stopVisitsOverValue != null
 
   // Apply route filters
-  const routeFeatures = data.routes.map((routeGql): Route => {
+  const allRouteFeatures = data.routes.map((routeGql): Route => {
     const fare = data.routeFares?.get(routeGql.id)
     const route: Route = {
       ...routeGql,
@@ -703,10 +728,24 @@ export function applyScenarioResultFilter (
     )
     return route
   })
+
+  // Hide duplicate routes once routes are marked, since the route kept is one
+  // that passes the current filters, and before stops, departures, agencies
+  // and clusters are derived from what remains. Filters that narrow the days or
+  // times ask for every one of a route's trips to match.
+  const daysOrTimesNarrowed = (selectedDaysValue != null && selectedDaysValue.length > 0 && selectedDaysValue.length < dowValues.length)
+    || filter.startTime != null
+    || filter.endTime != null
+  const hidden = filter.hideDuplicateRoutes === false
+    ? new Map<number, HiddenDuplicate>()
+    : findDuplicateRoutes(allRouteFeatures, data.similarRoutes, { everyTrip: daysOrTimesNarrowed })
+  const removal = hidden.size > 0 ? removeRoutes(data, new Set(hidden.keys())) : undefined
+  const routeFeatures = removal ? allRouteFeatures.filter(r => !removal.routeIds.has(r.id)) : allRouteFeatures
+  const sdCache = removal?.stopDepartureCache ?? data.stopDepartureCache
   const markedRoutes = new Set(routeFeatures.filter(r => r.marked).map(r => r.id))
 
   // Apply stop filters
-  const stopFeatures = data.stops.map((stopGql): Stop => {
+  const stopFeatures = (removal?.stops ?? data.stops).map((stopGql): Stop => {
     const stop: Stop = {
       ...stopGql,
       marked: true,
@@ -832,7 +871,7 @@ export function applyScenarioResultFilter (
   // Pure time arithmetic over the already-loaded departure cache, so it re-runs
   // here (no refetch) whenever the user changes the transfer-time input.
   const stopClusters = deriveFilteredStopClusters(
-    data.stopClusters,
+    removal ? restrictClustersToStops(data.stopClusters, stopFeatures) : data.stopClusters,
     filter.clusterMaxTransferMinutes,
     stopFeatures,
     sdCache,
@@ -858,6 +897,13 @@ export function applyScenarioResultFilter (
     agencyBufferGeographies: data.agencyBufferGeographies,
     aggregationBufferGeographies: data.aggregationBufferGeographies,
     stopClusters,
+    hiddenDuplicateRoutes: [...hidden.values()].sort((a, b) => a.route.id - b.route.id),
+    // What hiding them took from the stops, counted as the stops' own visits are.
+    hiddenDuplicateStops: removal
+      ? removedRouteStops(removal, data, (stop, cache) => stopVisits(stop, resolveEffectiveWeekdays(selectedDaysValue, selectedWeekdayModeValue), selectedDateRangeValue, startTimeValue, endTimeValue, cache).total.visit_count)
+      : [],
+    loadedStops: data.stops,
+    loadedRoutes: data.routes,
   }
   return result
 }

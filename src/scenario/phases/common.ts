@@ -2,8 +2,10 @@
 // explicit, JSON-serializable config, callable inline by ScenarioFetcher or
 // standalone via its own server endpoint.
 
+import { format } from 'date-fns'
 import { parseCalendarDate, TaskQueue } from '~~/src/core'
 import type { GraphQLClient, RequestFailure } from '~~/src/core'
+import { isoToOrdinal, ordinalToIso } from '~~/src/tl'
 import type { ScenarioProgress } from '../scenario'
 
 // Progress callback for phases. Awaitable so a producer faster than its
@@ -22,12 +24,12 @@ export const PHASE_MAX_CONCURRENT_REQUESTS = 8
 // Phase identities for the progress plan and weights. 'buffers' covers all
 // four buffer passes as one slice; the 'wsdot-*' phases are implemented in
 // src/analysis/wsdot, with only their identity living here.
-export type ScenarioPhaseName = 'feed-versions' | 'stops' | 'stop-census' | 'routes' | 'departures' | 'buffers' | 'stop-clusters' | 'fares' | 'flex-areas' | 'census-values' | 'wsdot-levels' | 'wsdot-geographies'
+export type ScenarioPhaseName = 'feed-versions' | 'stops' | 'stop-census' | 'routes' | 'similar-routes' | 'departures' | 'buffers' | 'stop-clusters' | 'fares' | 'flex-areas' | 'census-values' | 'wsdot-levels' | 'wsdot-geographies'
 
 // Pipeline ordering for phase plans and progress display. Report phases come
 // after the fetch phases they consume.
 export const SCENARIO_PHASE_ORDER: ScenarioPhaseName[] = [
-  'feed-versions', 'stops', 'stop-census', 'routes', 'departures', 'buffers', 'stop-clusters', 'flex-areas', 'fares', 'census-values',
+  'feed-versions', 'stops', 'stop-census', 'routes', 'similar-routes', 'departures', 'buffers', 'stop-clusters', 'flex-areas', 'fares', 'census-values',
   'wsdot-levels', 'wsdot-geographies',
 ]
 
@@ -38,6 +40,7 @@ export const SCENARIO_PHASE_WEIGHTS: Record<ScenarioPhaseName, number> = {
   'stops': 2,
   'stop-census': 1,
   'routes': 1,
+  'similar-routes': 1,
   'departures': 10,
   'buffers': 3,
   'stop-clusters': 2,
@@ -83,6 +86,27 @@ export function phaseQueue<T> (
 export interface FeedVersionRef {
   feedOnestopId: string
   feedVersionSha1: string
+}
+
+// Seconds in a day, as GTFS stop times past 24:00:00 count them.
+export const SECONDS_PER_DAY = 86400
+
+// Calendar dates per request when a phase fetches routes' trips over a date
+// range, which bounds each response's size.
+export const TRIP_DATE_WINDOW_DAYS = 7
+
+// The date `days` after a `yyyy-MM-dd` date.
+export function shiftDate (date: string, days: number): string {
+  return days === 0 ? date : ordinalToIso(isoToOrdinal(date) + days)
+}
+
+// The calendar dates (`yyyy-MM-dd`) a phase fetches: explicit `dates`, else
+// every day from startDate to endDate. `[]` narrows to nothing, rather than
+// meaning the widest range.
+export function requestedDates (config: { dates?: string[], startDate?: Date, endDate?: Date }): string[] {
+  return config.dates
+    ? [...config.dates]
+    : getSelectedDateRange(config).map(d => format(d, 'yyyy-MM-dd'))
 }
 
 // Expands a config's date range into calendar days. Configs cross a JSON

@@ -76,7 +76,15 @@
               <span v-if="fvOverrideCount > 0" class="cal-query-fv-badge">{{ fvOverrideCount }}</span>
             </cat-button>
             <cat-button
-              v-if="fvOverrideCount > 0"
+              v-if="fvidsOnly"
+              variant="ghost"
+              class="cal-query-archive-link"
+              @click="showUnfreeze = true"
+            >
+              Unfreeze…
+            </cat-button>
+            <cat-button
+              v-else-if="fvOverrideCount > 0"
               variant="ghost"
               class="cal-query-archive-link"
               @click="fvids = ''"
@@ -85,8 +93,9 @@
             </cat-button>
           </div>
           <cal-feed-version-override-summary
-            v-if="fvOverrideCount > 0"
+            v-if="fvidsOnly || fvOverrideCount > 0"
             :fvids="fvids"
+            :frozen="fvidsOnly"
             class="mt-2"
           />
         </div>
@@ -149,6 +158,15 @@
                  anchors inside the label slot were keyboard-unreachable and
                  their text polluted the taginput's accessible name. -->
             <div v-if="geographyIds.length > 0" class="cal-boundary-actions">
+              <cat-button
+                v-if="props.savedGeographyAccess?.save"
+                variant="ghost"
+                size="small"
+                :disabled="!adminSaveReady"
+                @click="showSaveModal = true"
+              >
+                Save boundaries…
+              </cat-button>
               <cat-button variant="ghost" size="small" @click="emit('fitToGeographies')">
                 Show on map
               </cat-button>
@@ -177,14 +195,78 @@
               </template>
               <template #option="{ option }">
                 <div class="is-flex is-align-items-center">
-                  <span>{{ option.label }}</span>
-                  <span class="tag is-light is-small ml-2">
-                    {{ option.geographyType }}
+                  <span>{{ option.name }}</span>
+                  <span class="tag is-light ml-2">
+                    {{ option.layerName }}
                   </span>
                 </div>
               </template>
             </cat-taginput>
           </cat-field>
+        </div>
+
+        <div v-if="geomSource === 'custom'" class="container is-max-tablet">
+          <!-- A wizard of sorts: choose saved boundaries or upload a file
+               (Upload a new file adds one with boundaries chosen); review the
+               file's features, with Cancel to discard it; saving returns to
+               the saved boundaries with the new one chosen. -->
+          <cal-saved-geography-picker
+            v-if="props.savedGeographyAccess?.list && !upload && !addingFile"
+            v-model="savedGeographies"
+          />
+          <cal-geography-upload v-if="upload || addingFile || savedGeographies.length === 0" @show-on-map="emit('fitToGeographies')" />
+          <template v-else>
+            <p v-if="props.savedGeographyLoading" class="help">
+              <cat-icon icon="loading" size="small" />
+              Loading the saved boundaries...
+            </p>
+            <p
+              v-for="message of props.savedGeographyMessages || []"
+              :key="message.text"
+              class="help"
+              :class="message.variant === 'danger' ? 'is-danger' : 'has-text-warning-dark'"
+              role="alert"
+            >
+              {{ message.text }}
+            </p>
+          </template>
+          <!-- Left, a way out of or into uploading; right, the step's actions -->
+          <div class="level is-mobile mt-2">
+            <div class="level-left">
+              <cat-button v-if="upload || addingFile" size="small" @click="cancelUpload">
+                Cancel
+              </cat-button>
+              <cat-button v-else-if="savedGeographies.length > 0" size="small" icon-left="cloud-upload" @click="addingFile = true">
+                Upload a new file…
+              </cat-button>
+            </div>
+            <div class="level-right">
+              <cat-button
+                v-if="upload && props.savedGeographyAccess?.save"
+                size="small"
+                :disabled="!upload.result"
+                @click="showSaveModal = true"
+              >
+                Save GeoJSON bounds…
+              </cat-button>
+              <div v-else-if="!upload && !addingFile" class="field is-grouped">
+                <div v-if="props.accountHasSavedBoundaries" class="control">
+                  <!-- A new tab, as leaving this page drops the results -->
+                  <nuxt-link to="/admin/profile#saved-boundaries" target="_blank" rel="noopener" class="button is-small" title="Your saved boundaries, on your account page">
+                    <span>Manage saved boundaries<span class="is-sr-only"> (opens in a new tab)</span></span>
+                    <cat-icon icon="open-in-new" size="small" />
+                  </nuxt-link>
+                </div>
+                <cat-button
+                  v-if="savedGeographies.length > 0 && (props.queryPolygon || (props.censusGeographiesSelected?.length ?? 0) > 0)"
+                  size="small"
+                  @click="emit('fitToGeographies')"
+                >
+                  Show on map
+                </cat-button>
+              </div>
+            </div>
+          </div>
         </div>
       </cat-msg>
 
@@ -212,6 +294,14 @@
                   Include Census Demographics
                 </cat-checkbox>
                 <cat-tooltip text="Census (ACS) demographic values for aggregation areas and stop statistical radius buffers. Uncheck to skip loading demographics; demographic columns and area details will be unavailable.">
+                  <cat-icon size="small" icon="information" />
+                </cat-tooltip>
+              </li>
+              <li>
+                <cat-checkbox v-model="detectDuplicateRoutes">
+                  Detect Duplicate Routes
+                </cat-checkbox>
+                <cat-tooltip text="Compare the trips of routes that more than one feed publishes, so the Filters can hide duplicates. Uncheck to skip the comparison; every feed's routes will show.">
                   <cat-icon size="small" icon="information" />
                 </cat-tooltip>
               </li>
@@ -265,6 +355,9 @@
             <option value="direct">
               From the browser (direct)
             </option>
+            <option value="hybrid">
+              From the browser (hybrid)
+            </option>
           </cat-select>
         </cat-field>
       </cat-msg>
@@ -296,8 +389,35 @@
       :start-date="startDate"
       :end-date="endDate"
       :fvids="fvids"
-      :bbox="bbox"
+      :frozen="fvidsOnly"
+      :bbox="pickerBbox"
       @apply="onModalApply"
+    />
+
+    <cat-modal v-model="showUnfreeze" title="Unfreeze feed versions">
+      <p>
+        This query runs only its saved feed versions. If you unfreeze them,
+        each listed feed keeps its version as a pick, and every other feed in
+        the area runs its active version.
+      </p>
+      <template #footer>
+        <div class="buttons">
+          <cat-button variant="primary" @click="unfreeze">
+            Unfreeze
+          </cat-button>
+          <cat-button @click="showUnfreeze = false">
+            Cancel
+          </cat-button>
+        </div>
+      </template>
+    </cat-modal>
+
+    <cal-user-asset-save-modal
+      v-model:open="showSaveModal"
+      route="geographies"
+      singular="geography"
+      :request="saveRequest"
+      @saved="onGeographySaved"
     />
   </div>
 </template>
@@ -305,34 +425,56 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { useLazyQuery } from '@vue/apollo-composable'
-import type { Point } from '~~/src/core'
 import {
   asDateString,
+  bboxMetadata,
   cannedBboxes,
   fmtDate,
   geomSources,
+  isPolygonal,
+  mergePolygons,
   normalizeDate,
   PANEL_PADDING,
+  polygonBbox,
   QUERY_PANEL_WIDTH,
+  suggestUploadName,
+  summarizeNames,
+  uploadFeatureCollection,
   validEndDate,
   wideMaxAllowedDate,
   wideMinAllowedDate,
+  type Point,
+  type QueryPolygon,
+  type SaveAssetRequest,
+  type SavedGeography,
+  type SavedGeographyContent,
+  type SavedGeographyMetadata,
+  censusGeographyStateName,
 } from '~~/src/core'
 import { type CensusDataset, type CensusGeography, geographySearchQuery, parseFvids } from '~~/src/tl'
 import CalFeedVersionPickerModal from '~/components/cal/feed-version-picker-modal.vue'
 import CalFeedVersionOverrideSummary from '~/components/cal/feed-version-override-summary.vue'
 import CalEndDateField from '~/components/cal/end-date-field.vue'
-import { useFetchMode } from '~/composables/useFetchMode'
+import { useUploadedGeography } from '~/composables/useUploadedGeography'
+import type { UserAssetAccess } from '~/composables/useUserAssets'
+import type { QueryGeographyMessage, SavedSelectionKind } from '~/composables/useQueryGeography'
+import type { ScenarioParams } from '~/composables/scenarioParams'
+import CalGeographyUpload from '~/components/cal/geography-upload.vue'
+import CalSavedGeographyPicker from '~/components/cal/saved-geography/picker.vue'
+import CalUserAssetSaveModal from '~/components/cal/user-asset/save-modal.vue'
 
 const emit = defineEmits([
   'fitToGeographies',
   'clearGeographies',
   'explore',
   'switchToAnalysisTab',
-  'resetScenario'
+  'resetScenario',
+  // A file was saved as a boundary, so its polygon is already in hand
+  'uploadSaved',
 ])
 
 const props = defineProps<{
+  scenarioParams: ScenarioParams
   censusGeographyLayerOptions: { label: string, value: string }[]
   viewportGeographies?: CensusGeography[]
   viewportGeographiesLoading?: boolean
@@ -340,6 +482,19 @@ const props = defineProps<{
   mapExtentCenter?: Point
   censusGeographiesSelected?: CensusGeography[]
   scenarioLoaded?: boolean
+  // The uploaded or saved area a query would run on
+  queryPolygon?: QueryPolygon
+  // What the user's Interline plan allows with saved geographies
+  savedGeographyAccess?: UserAssetAccess
+  savedGeographyLoading?: boolean
+  // The chosen saved boundaries have loaded and can run together
+  savedSelectionRunnable?: boolean
+  // The user has saved boundaries, to manage on their account page
+  accountHasSavedBoundaries?: boolean
+  // What kind of saved boundaries are chosen
+  savedSelectionKind?: SavedSelectionKind
+  // Problems loading the chosen saved geography
+  savedGeographyMessages?: QueryGeographyMessage[]
 }>()
 
 const panelWidthPx = `${QUERY_PANEL_WIDTH}px`
@@ -352,23 +507,37 @@ const {
   endDate,
   geographyIds,
   geomSource,
-  geomLayer,
+  savedGeographies,
   geoDatasetName,
-  includeFixedRoute,
-  includeFlexAreas,
-  includeCensus,
   fvids,
+  fvidsOnly,
+  fetchMode,
   applyDatesAndFvids,
-} = useScenarioInputs()
+} = props.scenarioParams.inputs
+const { upload, clear: clearUpload } = useUploadedGeography()
+// Adding a file with saved boundaries already chosen, before it's read
+const addingFile = ref(false)
+function cancelUpload () {
+  clearUpload()
+  addingFile.value = false
+}
+const { showToast } = useToastNotification()
 
 const showFvPicker = ref(false)
 const fvOverrideCount = computed(() => {
   const parsed = parseFvids(fvids.value)
   return parsed.picks.size + parsed.excluded.size
 })
-const { aggregateLayer } = useScenarioDisplay()
+
+const showUnfreeze = ref(false)
+function unfreeze () {
+  fvidsOnly.value = false
+  showUnfreeze.value = false
+}
+
+const { includeFixedRoute, includeFlexAreas, includeCensus, detectDuplicateRoutes, aggregateLayer } = props.scenarioParams.fetchSettings
+const { geomLayer } = props.scenarioParams.display
 const debugMenu = useDebugMenu()
-const fetchMode = useFetchMode()
 const geomSearch = ref('')
 // Single-day mode is an explicit opt-in: derived from the committed dates on
 // load (a shared single-day link shows single-day mode), defaulting to the
@@ -502,7 +671,7 @@ watch(geomSource, (newValue, oldValue) => {
         searchInput.focus()
       }
     })
-  } else if (oldValue === 'adminBoundary' && newValue !== 'adminBoundary') {
+  } else if (oldValue === 'adminBoundary') {
     // Clear selected geographies when switching away from Administrative Boundary.
     // censusGeographiesSelected upstream is computed from geographyIds so it
     // updates automatically once we clear the IDs.
@@ -510,9 +679,76 @@ watch(geomSource, (newValue, oldValue) => {
     geomSearch.value = ''
     geomResult.value = undefined
   }
+  if (oldValue === 'custom') {
+    savedGeographies.value = []
+  }
 })
 
-const selectedGeographyTagOptions = computed((): { value: number, label: string }[] => {
+// The feed archive picker searches around the uploaded or saved boundary
+const pickerBbox = computed(() => polygonBbox(props.queryPolygon) ?? bbox.value)
+
+// Saving: what the modal saves, from the upload or the selected boundaries
+const showSaveModal = ref(false)
+
+// The selected boundaries' geometry arrives after their ids
+const adminSaveReady = computed(() => {
+  const loaded = new Set((props.censusGeographiesSelected || []).map(g => g.id))
+  return geographyIds.value.length > 0 && geographyIds.value.every(id => loaded.has(id))
+})
+
+// Built only while the modal is open, as it copies the whole upload
+const saveRequest = computed((): SaveAssetRequest<SavedGeographyMetadata, SavedGeographyContent> | null => {
+  if (!showSaveModal.value) {
+    return null
+  }
+  if (geomSource.value === 'custom' && upload.value?.result) {
+    const { filename } = upload.value
+    const { features, polygon, vertexCount } = upload.value.result
+    return {
+      defaultName: suggestUploadName(filename, features),
+      summary: [`${features.length} ${features.length === 1 ? 'feature' : 'features'} from ${filename}, with ${vertexCount.toLocaleString()} points.`],
+      metadata: { source: 'upload', bbox: bboxMetadata(polygonBbox(polygon)), feature_count: features.length, filename },
+      content: uploadFeatureCollection(features),
+      tooLargeAdvice: 'Turn on rounding and simplifying under Simplification options, or choose fewer features.',
+    }
+  }
+  if (geomSource.value === 'adminBoundary' && adminSaveReady.value) {
+    const geos = props.censusGeographiesSelected || []
+    const names = geos.map(censusGeographyStateName)
+    const outlines = geos.map(g => g.geometry).filter(isPolygonal)
+    return {
+      defaultName: summarizeNames(names),
+      summary: [`${geos.length} administrative ${geos.length === 1 ? 'boundary' : 'boundaries'}: ${names.join('; ')}.`],
+      metadata: { source: 'admin_boundary', bbox: bboxMetadata(polygonBbox(mergePolygons(outlines))), feature_count: geos.length, dataset: geoDatasetName.value },
+      content: {
+        type: 'admin_boundaries',
+        dataset: geoDatasetName.value,
+        geographies: geos.map(g => ({ id: g.id, geoid: g.geoid, name: g.name, layer: g.layer?.name ?? '' })),
+      },
+    }
+  }
+  return null
+})
+
+// A saved upload is chosen from the saved list from then on, so the URL can
+// name it. Saved boundaries are already in the URL as their ids.
+function onGeographySaved (saved: SavedGeography) {
+  showToast(`Saved "${saved.name}" to your profile`, 'success')
+  if (geomSource.value === 'custom') {
+    if (upload.value?.result) {
+      emit('uploadSaved', { id: saved.id, name: saved.name, polygon: upload.value.result.polygon })
+    }
+    // Added to chosen uploads; it can't join Census boundary sets, so it
+    // replaces them
+    savedGeographies.value = props.savedSelectionKind === 'upload'
+      ? [...savedGeographies.value, saved.id]
+      : [saved.id]
+    // The upload is saved, so the next upload starts afresh
+    cancelUpload()
+  }
+}
+
+const selectedGeographyTagOptions = computed((): { value: number, label: string, name: string, layerName: string }[] => {
   // Combine selected geographies, viewport geographies, and search results
   const geogs: CensusGeography[] = []
   for (const geo of props.censusGeographiesSelected || []) {
@@ -544,13 +780,18 @@ const selectedGeographyTagOptions = computed((): { value: number, label: string 
     options.set(geo.id, geo)
   }
 
-  // Convert `options` into Array with `value` and `label` props
+  // Convert `options` into Array with `value` and `label` props. The dropdown
+  // shows `name` with `layerName` as a tag; selected tags and screen reader
+  // announcements use `label`, which keeps the layer in parentheses.
+  // Tracts and block groups show a name built from the GEOID, but the server
+  // searches the name TIGER stores ("51.02" for a tract, none for a block
+  // group), so typing the shown name finds nothing. They can still be picked
+  // on the map.
   const results = []
   for (const geo of options.values()) {
-    // for now, generate a id to put after the name
-    const stateDesc = geo.adm1_name ? `, ${geo.adm1_name}` : ''
-    const label = `${geo.name}${stateDesc} (${geo.layer.description || geo.layer.name})`
-    results.push({ value: geo.id, label })
+    const name = censusGeographyStateName(geo)
+    const layerName = geo.layer.description || geo.layer.name
+    results.push({ value: geo.id, label: `${name} (${layerName})`, name, layerName })
   }
   return results
 })
@@ -579,6 +820,17 @@ const queryBlockedReason = computed(() => {
   if (geomSource.value === 'adminBoundary' && (geographyIds.value?.length ?? 0) === 0) {
     return 'Cannot run query: select at least one administrative boundary.'
   }
+  if (geomSource.value === 'custom') {
+    if (upload.value) {
+      return 'Cannot run query: choose at least one feature from the file.'
+    }
+    if (savedGeographies.value.length > 0) {
+      return props.savedGeographyLoading
+        ? 'Cannot run query: the saved boundaries haven\'t loaded.'
+        : 'Cannot run query: the chosen saved boundaries can\'t run together.'
+    }
+    return 'Cannot run query: choose a saved boundary or upload a GeoJSON file.'
+  }
   if (!bbox?.value?.valid) {
     return 'Cannot run query: set the geographic bounds first.'
   }
@@ -602,6 +854,15 @@ const validQueryParams = computed(() => {
   // If using administrative boundaries, must have at least one geography selected
   if (geomSource.value === 'adminBoundary') {
     return hasValidDate && (geographyIds.value?.length ?? 0) > 0
+  }
+
+  // An uploaded area, or a saved one: its polygon, or its boundaries' ids
+  // A file being reviewed is the area, ahead of any chosen saved boundaries
+  if (geomSource.value === 'custom') {
+    if (savedGeographies.value.length > 0 && !upload.value) {
+      return hasValidDate && !!props.savedSelectionRunnable
+    }
+    return hasValidDate && !!props.queryPolygon
   }
 
   // For other modes (bbox, map extent), use existing validation

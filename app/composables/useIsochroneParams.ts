@@ -3,7 +3,7 @@
 // differs from its default, and the defaults follow the scenario: its start
 // date, its filter's start time, and its route type filter.
 
-import { computed, type ComputedRef } from 'vue'
+import { computed, type ComputedRef, type Ref } from 'vue'
 import { fmtDate, fmtTime, parseDate, type RouteType } from '~~/src/core'
 import {
   ISOCHRONE_DEFAULT_CUTOFFS,
@@ -20,9 +20,7 @@ import {
   type IsochroneMode,
   type IsochroneParams,
 } from '~~/src/tl'
-import { useUrlQuery } from './useUrlQuery'
-import { useScenarioInputs } from './useScenarioInputs'
-import { useScenarioFilters } from './useScenarioFilters'
+import type { QuerySource } from './pendingQuery'
 
 const ISOCHRONE_KEYS = ['isoPlace', 'isoArriveBy', 'isoDate', 'isoTime', 'isoCutoffs', 'isoMode', 'isoMaxWalk'] as const
 
@@ -72,10 +70,18 @@ function formatMode (mode: IsochroneMode): string {
   return m.routeTypes ? m.routeTypes.join(',') : 'transit'
 }
 
-export function useIsochroneParams (): IsochroneParamsState {
-  const { query, setQuery } = useUrlQuery()
-  const { startDate } = useScenarioInputs()
-  const { startTime, selectedRouteTypes } = useScenarioFilters()
+// What the defaults follow: the scenario's start date, its filter's start
+// time, and its route type filter.
+export interface IsochroneScenarioDefaults {
+  startDate: Ref<Date>
+  startTime: Ref<Date | undefined>
+  selectedRouteTypes: Ref<RouteType[] | undefined>
+}
+
+// source: the query the settings are kept in, the page's URL.
+export function useIsochroneParams (source: QuerySource, scenario: IsochroneScenarioDefaults): IsochroneParamsState {
+  const { query, setQuery } = source
+  const { startDate, startTime, selectedRouteTypes } = scenario
 
   const defaults = computed(() => ({
     date: fmtDate(startDate.value),

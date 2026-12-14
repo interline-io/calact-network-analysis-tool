@@ -1,0 +1,213 @@
+// Phase 3b: compare each candidate route's trips with those of the routes in
+// other feeds that share its route Onestop ID (route-match.ts). The routes
+// phase picks the candidates; the result filter hides duplicates with the
+// result (duplicate-routes.ts).
+//
+// Each trip's runs are placed by its first stop and its first departure, as
+// moments in its agency's timezone. The dates and the service-window fallback
+// are the departures phase's, so the comparison sees the trips the views draw:
+// a run counts as a trip when it leaves on a requested calendar date, and runs
+// the query also returns for the day before can still match one.
+
+import { chunkArray, groupBy, parseHMS, serviceDayStart, type GraphQLClient } from '~~/src/core'
+import { getFeedOnestopId, routeTripStartsQuery, type RouteTripStartsResponse, type RouteTripStartsTrip } from '~~/src/tl'
+import { compareRoutes, type RouteComparison, type RouteRuns, type TripRun } from '../route-match'
+import { frequencyDepartures } from './departures'
+import { phaseQueue, requestedDates, SECONDS_PER_DAY, shiftDate, TRIP_DATE_WINDOW_DAYS, type PhaseEmit, type PhaseOpts } from './common'
+
+// Candidate routes per GraphQL request. A request returns each trip once with
+// its dates, and only its first stop time, so it stays small.
+const SIMILAR_ROUTE_BATCH_SIZE = 10
+
+export interface SimilarRoutesPhaseConfig {
+  // Routes to compare: those whose route Onestop ID a route from another feed
+  // shares (RoutesPhaseResult.similarRouteCandidateIds).
+  routeIds: number[]
+  // The departures phase's dates: explicit calendar dates (`yyyy-MM-dd`), else
+  // every day from startDate to endDate.
+  startDate?: Date
+  endDate?: Date
+  dates?: string[]
+  routeBatchSize?: number
+}
+
+// How a route compares with one route in another feed sharing its route
+// Onestop ID, from the first route's side, over the compared dates.
+export interface SimilarRoute extends RouteComparison {
+  // The other route.
+  routeId: number
+}
+
+// A trip as the query returns it, its dates merged across date windows.
+type LoadedTrip = Omit<RouteTripStartsTrip, 'service_dates'> & { service_dates: Set<string> }
+
+// One route as the query returns it.
+interface LoadedRoute {
+  id: number
+  onestopId: string
+  feed: string
+  timeZone: string
+  trips: Map<number, LoadedTrip>
+}
+
+// A route's runs: one per trip per service date, or one per start of a
+// frequency-based trip. Trips without a timed first stop (flex trips serving
+// locations or time windows) have none. `dayStarts` caches serviceDayStart by
+// date and timezone, and can be shared across routes.
+export function routeRuns (
+  trips: Iterable<Pick<RouteTripStartsTrip, 'stop_times' | 'frequencies'> & { service_dates: Iterable<string> }>,
+  timeZone: string,
+  requested: ReadonlySet<string>,
+  dayStarts = new Map<string, number>(),
+): RouteRuns {
+  const counted: TripRun[] = []
+  const around: TripRun[] = []
+  for (const trip of trips) {
+    const first = trip.stop_times?.[0]
+    const firstSeconds = parseHMS(first?.departure_time)
+    const firstStop = first?.stop?.geometry?.coordinates
+    if (firstSeconds < 0 || !firstStop) {
+      continue
+    }
+    const frequencies = trip.frequencies || []
+    const starts = frequencies.length > 0 ? frequencyDepartures(frequencies, firstSeconds) : [firstSeconds]
+    for (const serviceDate of trip.service_dates) {
+      const key = `${timeZone}|${serviceDate}`
+      let dayStart = dayStarts.get(key)
+      if (dayStart === undefined) {
+        dayStart = serviceDayStart(serviceDate, timeZone)
+        dayStarts.set(key, dayStart)
+      }
+      for (const t of starts) {
+        if (t < 0) {
+          continue
+        }
+        const run = { start: dayStart + t, firstStop }
+        // Counted on the calendar date it leaves, as the departures phase
+        // files its departures.
+        if (requested.has(shiftDate(serviceDate, Math.floor(t / SECONDS_PER_DAY)))) {
+          counted.push(run)
+        } else {
+          around.push(run)
+        }
+      }
+    }
+  }
+  return { counted, around }
+}
+
+/**
+ * Compare each route with each route in other feeds sharing its route Onestop
+ * ID. Routes without such a route get no entry.
+ */
+export function compareSimilarRoutes (
+  routes: { id: number, onestopId: string, feed: string, runs: RouteRuns }[],
+): [number, SimilarRoute[]][] {
+  const ret: [number, SimilarRoute[]][] = []
+  for (const group of groupBy(routes.filter(r => r.onestopId), r => r.onestopId).values()) {
+    const byFeed = groupBy(group, r => r.feed)
+    if (byFeed.size < 2) {
+      continue
+    }
+    for (const r of group) {
+      const entries: SimilarRoute[] = []
+      for (const o of group) {
+        if (o.feed !== r.feed) {
+          entries.push({ routeId: o.id, ...compareRoutes(r.runs, o.runs) })
+        }
+      }
+      entries.sort((a, b) => a.routeId - b.routeId)
+      ret.push([r.id, entries])
+    }
+  }
+  return ret.sort(([a], [b]) => a - b)
+}
+
+export async function runSimilarRoutesPhase (
+  config: SimilarRoutesPhaseConfig,
+  client: GraphQLClient,
+  emit: PhaseEmit,
+  opts: PhaseOpts = {},
+): Promise<void> {
+  const selectedDates = requestedDates(config)
+  const requested = new Set(selectedDates)
+  const loaded = new Map<number, LoadedRoute>()
+  // Routes a request failed for.
+  const failed = new Set<number>()
+
+  const { queue, progressEvent, done } = phaseQueue<{ routeIds: number[], dates: string[] }>('similar-routes', emit, task => fetchTripStarts(task), opts)
+
+  async function fetchTripStarts ({ routeIds, dates }: { routeIds: number[], dates: string[] }): Promise<void> {
+    let routes: RouteTripStartsResponse[]
+    try {
+      const response = await client.query<{ routes: RouteTripStartsResponse[] }>(routeTripStartsQuery, {
+        ids: routeIds,
+        dates,
+        limit: routeIds.length,
+      })
+      routes = response.data?.routes || []
+    } catch (err) {
+      for (const id of routeIds) {
+        failed.add(id)
+      }
+      throw err
+    }
+    for (const route of routes) {
+      let r = loaded.get(route.id)
+      if (!r) {
+        r = {
+          id: route.id,
+          onestopId: route.onestop_id || '',
+          feed: getFeedOnestopId(route),
+          timeZone: route.agency?.agency_timezone || 'UTC',
+          trips: new Map(),
+        }
+        loaded.set(route.id, r)
+      }
+      // A trip comes back from each window it runs in; its dates are merged.
+      for (const trip of route.trips || []) {
+        const seen = r.trips.get(trip.id)
+        if (seen) {
+          for (const d of trip.service_dates || []) {
+            seen.service_dates.add(d)
+          }
+        } else {
+          r.trips.set(trip.id, { ...trip, service_dates: new Set(trip.service_dates || []) })
+        }
+      }
+    }
+  }
+
+  // One task per (route batch × 7-day window), as the departures phase does.
+  for (const dates of chunkArray(selectedDates, TRIP_DATE_WINDOW_DAYS)) {
+    for (const routeIds of chunkArray(config.routeIds, config.routeBatchSize ?? SIMILAR_ROUTE_BATCH_SIZE)) {
+      queue.enqueueOne({ routeIds, dates })
+    }
+  }
+  await queue.run()
+
+  // A failed request leaves routes compared on part of their trips, or not
+  // loaded at all, so the phase sends nothing: no duplicate is hidden on partial
+  // evidence, and a consumer cannot take it for a run that found none. The
+  // failed requests are reported as every phase reports them.
+  if (failed.size > 0) {
+    console.warn(`[similar-routes] requests failed for ${failed.size} routes, so none are compared`)
+    await done()
+    return
+  }
+
+  const dayStarts = new Map<string, number>()
+  const routes = [...loaded.values()].map(r => ({
+    id: r.id,
+    onestopId: r.onestopId,
+    feed: r.feed,
+    runs: routeRuns(r.trips.values(), r.timeZone, requested, dayStarts),
+  }))
+  const similarRoutes = compareSimilarRoutes(routes)
+  console.log(`[similar-routes] ${similarRoutes.length} routes compared with routes in other feeds sharing their Onestop IDs`)
+
+  // Sent even when empty, so a consumer can tell a run that found no
+  // duplicates from one that has not compared any yet.
+  await emit({ ...progressEvent(), partialData: { similarRoutes } })
+  await done()
+}

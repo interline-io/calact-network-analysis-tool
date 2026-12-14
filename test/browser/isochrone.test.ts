@@ -258,7 +258,8 @@ test.describe('Isochrone panel', () => {
     const requests = await routeIsochrone(page, 'arriving-at')
     await page.goto('/tne')
     await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 15000 })
-    const canvas = page.locator('#mapelem canvas')
+    // The current query's map, the first pane; a comparison adds a second.
+    const canvas = page.locator('.cal-map-pane').first().locator('canvas.maplibregl-canvas')
     await expect(canvas).toBeVisible()
     const box = (await canvas.boundingBox())!
     // Right of the query panel, left of the sidebar.

@@ -1,10 +1,11 @@
 // Shared engine for the incremental "recompute one slice" composables (stop
 // buffers, stop clusters, aggregation demographics): debounce, abort
 // lifecycle, the NDJSON stream into the existing receiver, and loading-modal
-// wiring. Each feature supplies its inputs/endpoint/body.
+// wiring. Each feature supplies its settings, endpoint and request body.
 
-import { markRaw, toValue, watch, onScopeDispose, type MaybeRefOrGetter, type Ref, type ShallowRef, type WatchSource } from 'vue'
-import { useOpenStream, type FetchMode } from './useOpenStream'
+import { markRaw, toValue, watch, onScopeDispose, type ComputedRef, type MaybeRefOrGetter, type Ref, type ShallowRef, type WatchSource } from 'vue'
+import { useOpenStream } from './useOpenStream'
+import type { FetchMode } from './scenarioInputs'
 import {
   ScenarioStreamReceiver,
   type ScenarioConfig,
@@ -20,8 +21,12 @@ export interface StreamingRefetchDeps {
   // Shared with the main fetch path so refetched slices land in the same
   // accumulator. The owner assigns into this after each main scenario fetch.
   scenarioReceiver: ShallowRef<ScenarioDataReceiver | undefined>
+  // The config the loaded run used. A refetch recomputes one slice of that
+  // run, so every field but the refetch's own settings comes from this config.
+  runConfig: ShallowRef<ScenarioConfig | undefined>
   scenarioData: Ref<ScenarioData | undefined>
-  // ComputedRef satisfies Ref for read access; the refetch only reads it.
+  // The current config, the source of each refetch's own settings. A
+  // ComputedRef satisfies Ref for reading, and a refetch only reads the config.
   scenarioConfig: Ref<ScenarioConfig>
   loadingProgress: Ref<ScenarioProgress | undefined>
   showLoadingModal: Ref<boolean>
@@ -29,6 +34,8 @@ export interface StreamingRefetchDeps {
   // Shared with the main run: failures reported by this refetch's requests land
   // here too, and hold the modal open so an incomplete recompute is visible.
   requestErrors: Ref<RequestFailure[]>
+  // Either of the two above, which holds the modal open
+  failed: ComputedRef<boolean>
   // Weighted progress-bar state shared with the loading modal; the refetch
   // installs a single-phase plan so the bar tracks just this pass.
   phasePlan: Ref<ScenarioPhaseName[] | undefined>
@@ -45,18 +52,23 @@ export interface StreamingRefetchDeps {
   fetchMode: MaybeRefOrGetter<FetchMode>
 }
 
-// What a single refetch should do given the current inputs:
+// What a single refetch should do given the current settings:
 //  - an object → the endpoint's request body; its run's result streams into the receiver
 //  - 'clear'   → drop this feature's accumulated slice (it's now disabled); no call
 //  - 'skip'    → do nothing (prerequisites for the feature aren't met)
 export type RefetchPlan = object | 'clear' | 'skip'
 
 export interface StreamingRefetchOptions {
-  // Reactive inputs whose change triggers a debounced refetch.
-  watchSources: WatchSource[]
+  // The fetch settings, as config fields, that define this refetch's slice. A
+  // change to one triggers a debounced refetch, and the plan sees their
+  // current values.
+  settings: (keyof ScenarioConfig)[]
+  // Other sources whose change triggers a debounced refetch
+  watchSources?: WatchSource[]
   endpoint: StreamEndpoint
   loadingMessage: string
-  // Decide what this run should do (see RefetchPlan).
+  // Decide what this run should do (see RefetchPlan). `config` is the run's,
+  // with this refetch's settings at their current values.
   plan: (data: ScenarioData, config: ScenarioConfig) => RefetchPlan
   // Drop this feature's accumulated slice (e.g. clearBufferGeographies /
   // clearStopClusters). Used by the 'clear' plan and, if clearOnError, on failure.
@@ -67,6 +79,8 @@ export interface StreamingRefetchOptions {
   // Clear the stale slice when a recompute fails, so a failed run doesn't strand
   // the previous (now mismatched) results.
   clearOnError?: boolean
+  // Run without the loading modal, which opens only to report a failure
+  quiet?: boolean
 }
 
 // Without debounce a slider drag fires one request per step.
@@ -77,13 +91,13 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
   let abort: AbortController | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  // An input changed while a run was streaming and is waiting for it to finish.
+  // A change arrived mid-run and is waiting for the run to finish.
   let deferred = false
 
   // A new run installs its own receiver, superseding the one a refetch captured
   // when it started. Publishing that one afterwards would put the previous
-  // run's results back on screen, so a superseded refetch accumulates in
-  // private and never reaches the shared data.
+  // run's results back on screen, so a superseded refetch never reaches the
+  // shared data, even one whose stream ended just before the abort below.
   function publish (receiver: ScenarioDataReceiver): void {
     if (deps.scenarioReceiver.value === receiver) {
       deps.scenarioData.value = markRaw(receiver.getCurrentData())
@@ -104,10 +118,14 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
     }
     const receiver = deps.scenarioReceiver.value
     const data = deps.scenarioData.value
-    if (!receiver || !data) {
+    const run = deps.runConfig.value
+    if (!receiver || !data || !run) {
       return
     }
-    const plan = opts.plan(data, deps.scenarioConfig.value)
+    // The loaded data came from the run's inputs, so the recompute keeps
+    // them, even after the query's area or dataset changes, and takes only
+    // this refetch's settings from the current config.
+    const plan = opts.plan(data, withSettings(run, deps.scenarioConfig.value, opts.settings))
     // Prerequisites unmet: leave any in-flight request alone and do nothing.
     if (plan === 'skip') {
       return
@@ -132,15 +150,18 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       deps.error.value = undefined
       deps.requestErrors.value = []
     }
-    deps.showLoadingModal.value = true
-    deps.loadingProgress.value = {
-      currentStage: 'ready',
-      currentStageMessage: opts.loadingMessage,
-    }
     // Cleared now rather than when the endpoint's plan announcement arrives,
-    // so the bar doesn't show the previous run's fractions in the meantime.
+    // so the bar doesn't show the previous run's fractions in the meantime,
+    // nor beside a quiet refetch's failure that came before the announcement.
     deps.phasePlan.value = undefined
     deps.phaseFractions.value = {}
+    if (!opts.quiet) {
+      deps.showLoadingModal.value = true
+      deps.loadingProgress.value = {
+        currentStage: 'ready',
+        currentStageMessage: opts.loadingMessage,
+      }
+    }
 
     const errorBefore = deps.error.value
     try {
@@ -177,12 +198,18 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       }
       // Only the last refetch standing tears down the shared loading state, and
       // the modal closes only when nothing failed: a failure report, fatal or
-      // per-request, has to stay on screen.
-      if (deps.refetchInFlight.value === 0) {
+      // per-request, has to stay on screen. A run streaming now owns the modal.
+      if (deps.refetchInFlight.value === 0 && deps.runInFlight.value === 0) {
         deps.loadingProgress.value = undefined
-        if (!deps.error.value && deps.requestErrors.value.length === 0) {
+        if (!deps.failed.value) {
           deps.showLoadingModal.value = false
         }
+      }
+      // The modal opens on a quiet refetch's failure without having shown the
+      // refetch, so name the recompute that failed.
+      if (opts.quiet && deps.failed.value && !deps.showLoadingModal.value) {
+        deps.loadingProgress.value = { currentStage: 'error', currentStageMessage: opts.loadingMessage }
+        deps.showLoadingModal.value = true
       }
     }
   }
@@ -197,18 +224,19 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
     }, DEBOUNCE_MS)
   }
 
-  // Initial query reads these inputs via `scenarioConfig` directly; this watch
-  // only kicks in once a scenario is loaded.
-  watch(opts.watchSources, () => {
+  // Initial query reads these settings via `scenarioConfig` directly; this
+  // watch only kicks in once a scenario is loaded.
+  const settingSources = opts.settings.map(key => () => deps.scenarioConfig.value[key])
+  watch([...settingSources, ...(opts.watchSources ?? [])], () => {
     // Checked before the receiver/data guard below: on a session's first run
     // there is no data until the first batch arrives, and a change made in that
     // window has to be recorded or it is lost — the run has already captured
-    // the old input and nothing would fire once it finishes.
+    // the old value and nothing would fire once it finishes.
     //
     // Both this refetch and the run's own phases write the same slices of the
     // shared accumulator, and neither can supersede the other's stream — a
     // clear-then-fetch here would be overwritten piecemeal by whatever the run
-    // has left to emit, leaving the slice holding both inputs' results at once.
+    // has left to emit, leaving the slice holding both values' results at once.
     if (deps.runInFlight.value > 0) {
       deferred = true
       return
@@ -217,10 +245,14 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
       return
     }
     schedule()
+  }, {
+    // Judged when the value changes, not at the next flush: a run started in
+    // the same tick has already read the new value, so it isn't deferred.
+    flush: 'sync',
   })
 
   // The run that was in the way has finished; apply what it deferred. The plan
-  // is built at that point, so it reflects the inputs as they stand now.
+  // is built at that point, so it reflects the settings as they stand now.
   watch(deps.runInFlight, (inFlight) => {
     if (inFlight === 0 && deferred) {
       deferred = false
@@ -228,8 +260,30 @@ export function useStreamingRefetch (deps: StreamingRefetchDeps, opts: Streaming
     }
   })
 
+  // A new run or a clear replaces the receiver. A run reads the whole config
+  // as it starts, and a clear leaves nothing to recompute, so drop any pending
+  // or deferred refetch and stop one in flight. Sync, so a failure arriving in
+  // the meantime can't land in the shared error state.
+  watch(deps.scenarioReceiver, () => {
+    if (timer) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+    deferred = false
+    abort?.abort()
+  }, { flush: 'sync' })
+
   onScopeDispose(() => {
     if (timer) { clearTimeout(timer) }
     abort?.abort()
   })
+}
+
+// The run's config, with `settings` taken from the current one
+function withSettings<K extends keyof ScenarioConfig> (run: ScenarioConfig, current: ScenarioConfig, settings: K[]): ScenarioConfig {
+  const config = { ...run }
+  for (const key of settings) {
+    config[key] = current[key]
+  }
+  return config
 }

@@ -1,23 +1,14 @@
-import { computed, type ComputedRef, type WritableComputedRef } from 'vue'
+import { computed, type ComputedRef, type Ref, type WritableComputedRef } from 'vue'
 import {
-  AGG_CLIP_MODE_OPTIONS,
   choroplethDefaultElement,
   type AggClipMode,
   type DataDisplayMode,
   type UnitSystem,
 } from '~~/src/core'
-import { useUrlQuery } from './useUrlQuery'
+import type { QuerySource } from './pendingQuery'
 
-// The overlay is off until asked for, so when it is asked for, answer the
-// question people actually have: what the transit service reaches. The less
-// clipped modes stay available for context.
-const AGG_CLIP_MODE_DEFAULT: AggClipMode = 'buffer'
-
-interface ScenarioDisplay {
-  showAggAreas: WritableComputedRef<boolean>
-  aggClipMode: WritableComputedRef<AggClipMode>
+export interface ScenarioDisplay {
   showStopBuffer: WritableComputedRef<boolean>
-  aggregateLayer: WritableComputedRef<string>
   choroplethElement: WritableComputedRef<string>
   shadeByDensity: WritableComputedRef<boolean>
   onlyWithStops: WritableComputedRef<boolean>
@@ -26,39 +17,19 @@ interface ScenarioDisplay {
   baseMap: WritableComputedRef<string>
   unitSystem: WritableComputedRef<UnitSystem>
   showBbox: WritableComputedRef<boolean>
+  // The census layer the Query tab's boundary search offers
+  geomLayer: WritableComputedRef<string>
   isAllDayMode: ComputedRef<boolean>
 }
 
-// URL-backed display state shared between tne.vue, cal-filter, cal-map and
-// their descendants. Each consumer calls this directly instead of receiving
-// values as props, so adding a new flag is a one-file change.
-export function useScenarioDisplay (): ScenarioDisplay {
-  const { query, setQuery } = useUrlQuery()
-
-  const showAggAreas = computed<boolean>({
-    get: () => query.value.showAggAreas?.toString() === 'true',
-    set: (v) => { setQuery({ showAggAreas: v ? 'true' : undefined }) }
-  })
-
-  // How the overlay measures each geography. Separate from the checkbox above:
-  // whether to draw and what to measure are different questions, and only the
-  // off state of each is worth a URL parameter.
-  const aggClipMode = computed<AggClipMode>({
-    get: () => {
-      const v = query.value.aggClip?.toString()
-      return AGG_CLIP_MODE_OPTIONS.find(o => o.value === v)?.value || AGG_CLIP_MODE_DEFAULT
-    },
-    set: (v) => { setQuery({ aggClip: v === AGG_CLIP_MODE_DEFAULT ? undefined : v }) }
-  })
+// How the map and reports display a scenario, kept in a query. The census
+// overlay's default element follows its clip mode, a fetch setting.
+export function createScenarioDisplay (source: QuerySource, aggClipMode: Ref<AggClipMode>): ScenarioDisplay {
+  const { query, setQuery } = source
 
   const showStopBuffer = computed<boolean>({
     get: () => query.value.showStopBuffer?.toString() === 'true',
     set: (v) => { setQuery({ showStopBuffer: v ? 'true' : undefined }) }
-  })
-
-  const aggregateLayer = computed<string>({
-    get: () => query.value.aggregateLayer?.toString() || 'tract',
-    set: (v) => { setQuery({ aggregateLayer: v }) }
   })
 
   // The default follows the clip, so an explicit pick is always persisted,
@@ -106,14 +77,16 @@ export function useScenarioDisplay (): ScenarioDisplay {
     set: (v) => { setQuery({ showBbox: v ? undefined : 'false' }) }
   })
 
+  const geomLayer = computed<string>({
+    get: () => query.value.geomLayer?.toString() || 'place',
+    set: (v) => { setQuery({ geomLayer: v || undefined }) }
+  })
+
   // Derived from filter state; read-only.
   const isAllDayMode = computed(() => !query.value.startTime && !query.value.endTime)
 
   return {
-    showAggAreas,
-    aggClipMode,
     showStopBuffer,
-    aggregateLayer,
     choroplethElement,
     shadeByDensity,
     onlyWithStops,
@@ -122,6 +95,7 @@ export function useScenarioDisplay (): ScenarioDisplay {
     baseMap,
     unitSystem,
     showBbox,
+    geomLayer,
     isAllDayMode,
   }
 }

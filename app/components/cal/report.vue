@@ -4,7 +4,10 @@
       <cal-title :title="reportHeading">
         {{ reportHeading }}
       </cal-title>
+      <!-- Hidden on the Transfer Analyst, which has its own downloads; the
+           scenario's features say nothing of transfers. -->
       <cal-geojson-download
+        v-if="!isTransfers"
         :data="downloadFeatures"
         variant="primary"
       />
@@ -29,6 +32,7 @@
         <cat-tab-item v-if="fixedRouteEnabled && hasClusterData" value="stop-clusters" label="Stop Clusters" />
         <cat-tab-item v-if="fixedRouteEnabled" value="agencies" label="Agencies" />
         <cat-tab-item v-if="hasFlexData" value="flex" label="Flex Areas" />
+        <cat-tab-item v-if="fixedRouteEnabled && $slots.transfers" value="transfers" label="Transfer Analyst" />
       </cat-tabs>
     </div>
 
@@ -40,9 +44,9 @@
           v-for="option of censusGeographyLayerOptions"
           :key="option.value"
           :value="option.value"
-          :disabled="stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(option.value)"
+          :disabled="layerNeedsNoRadius(option.value, stopBufferRadius)"
         >
-          {{ option.label }}{{ stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(option.value) ? ' (needs radius = 0)' : '' }}
+          {{ option.label }}{{ layerNeedsNoRadius(option.value, stopBufferRadius) ? ' (needs radius = 0)' : '' }}
         </option>
       </cat-select>
       <cat-tooltip text="The selected geography level determines how stop data is grouped. Enable 'Show Agg. Areas' in Map Display to visualize these areas on the map.">
@@ -51,11 +55,11 @@
     </div>
 
     <!-- Buffer apportionment is only rolled up for state/county/tract/bg — for
-         place/cbsa/csa/uac20 we'd need server-side geographic containment
+         place/cbsa/csa/uac20/rural we'd need server-side geographic containment
          that doesn't exist yet. Surface this honestly rather than silently
          showing un-apportioned values. -->
     <cat-msg
-      v-if="activeReportTab === 'stops-aggregated' && stopBufferRadius > 0 && !HIERARCHICAL_TIGER_LAYERS.has(aggregateLayer)"
+      v-if="activeReportTab === 'stops-aggregated' && layerNeedsNoRadius(aggregateLayer, stopBufferRadius)"
       variant="warning"
       title="Buffer apportionment not available for this layer"
       class="mb-4"
@@ -68,9 +72,46 @@
       </p>
     </cat-msg>
 
+    <!-- What hidden duplicate routes took from the stops, which the stops
+         tables no longer show. -->
+    <cat-msg
+      v-if="hiddenDuplicateStopsNote && (activeReportTab === 'stops' || activeReportTab === 'stops-aggregated')"
+      variant="info"
+      title="Stops served by hidden duplicate routes"
+      expandable
+      :open="false"
+      class="mb-4"
+    >
+      <div v-if="activeReportTab === 'stops'" class="content">
+        <p>{{ hiddenDuplicateStopsNote.stopsSummary }}</p>
+        <ul v-if="hiddenDuplicateStopsNote.removed.length > 0">
+          <li v-for="s of hiddenDuplicateStopsNote.removed" :key="s.id">
+            {{ s.name }} ({{ s.stopId }}) from <code>{{ s.feed }}</code>, served by {{ s.routes }}
+          </li>
+        </ul>
+      </div>
+      <p v-else>
+        {{ hiddenDuplicateStopsNote.areasSummary }}
+      </p>
+    </cat-msg>
+
+    <!-- Transfers at one stop or cluster, given by the page. -->
+    <slot v-if="isTransfers" name="transfers" />
+
+    <!-- One per tab, so each keeps its own filter, sort and page. -->
     <cal-datagrid
+      v-else
+      :key="activeReportTab"
+      v-model:view="activeTableView"
       :table-report="activeTableReport"
       :caption="activeReportTabLabel"
+      :row-actions="activeReportTab === 'agencies' ? undefined : rowActions"
+      :row-label="rowLabel"
+      :row-key="rowKey"
+      :sub-rows="activeReportTab === 'routes' ? duplicateRows : undefined"
+      :highlight-row-key="highlightRowKey"
+      :reveal-key="revealKey"
+      @revealed="emit('revealed')"
     >
       <!-- Custom rendering for URLs column (flex areas) -->
       <template #column-urls="{ row }">
@@ -88,13 +129,37 @@
           <span v-if="!row.info_url && !row.booking_url" class="has-text-grey-light">—</span>
         </span>
       </template>
+      <!-- A route's hidden duplicates, revealed as rows under it from its
+           menu. Until then the route says how many it has; once they show,
+           it names its feed, as each of them does. -->
+      <template #column-route_name="{ value, row }">
+        <template v-if="row.hidden_duplicate">
+          <span class="tag mr-1">Hidden duplicate</span>{{ value }}
+          <span class="is-block is-size-7">
+            from <code>{{ getFeedOnestopId(row.hidden_duplicate.route) }}</code>, {{ duplicateTripsLabel(row.hidden_duplicate) }} the route above
+          </span>
+        </template>
+        <template v-else>
+          {{ value }}
+          <template v-if="duplicateCount(row) > 0">
+            <span v-if="isRevealed(row.id)" class="is-block is-size-7">
+              from <code>{{ getFeedOnestopId(routeLookup.get(row.id)!) }}</code>
+            </span>
+            <span v-else class="is-block is-size-7 has-text-grey">
+              {{ duplicateCount(row) }} hidden {{ duplicateCount(row) === 1 ? 'duplicate' : 'duplicates' }}
+            </span>
+          </template>
+        </template>
+      </template>
       <template
         v-for="col of routeDrillColumns"
         :key="col.id"
         #[`column-${col.id}`]="{ value, row }"
       >
+        <!-- A hidden duplicate, which handleRouteDrill can't find among the
+             results, shows its value alone. -->
         <button
-          v-if="value != null && row.id != null"
+          v-if="value != null && row.id != null && !row.hidden_duplicate"
           type="button"
           class="cal-report-cell-button"
           :title="col.title"
@@ -103,6 +168,7 @@
           {{ col.format(value) }}
           <cat-icon icon="arrow-expand" size="small" class="cal-report-drill-icon" />
         </button>
+        <span v-else-if="value != null">{{ col.format(value) }}</span>
         <cat-tooltip
           v-if="col.caveat && (row.frequency_irregular || row.frequency_directions_differ)"
           :text="frequencyCaveatText(row)"
@@ -138,6 +204,15 @@
           <cat-icon icon="arrow-expand" size="small" class="cal-report-drill-icon" />
         </button>
         <span v-else>{{ value }}</span>
+        <button
+          v-if="value && row.id != null"
+          type="button"
+          class="cal-report-cell-button ml-3"
+          title="Open this cluster in Transfer Analyst"
+          @click="emit('openTransfers', { kind: 'cluster', clusterId: row.id })"
+        >
+          Transfer Analyst
+        </button>
       </template>
       <template
         v-for="key of fareAmountColumns"
@@ -152,7 +227,7 @@
         #[`column-${col.id}`]="{ value, row }"
       >
         <button
-          v-if="drillableBufferTab && value != null && row.id != null"
+          v-if="drillableBufferTab && value != null && row.id != null && !row.hidden_duplicate"
           type="button"
           class="cal-report-cell-button"
           :title="`View per-geography derivation for this ${drillableBufferTab}`"
@@ -172,27 +247,123 @@
 
 <script setup lang="ts">
 import type { TripDetailsTab } from './trip-details.vue'
-import { stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
-import { stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv } from '~~/src/scenario'
-import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, SCENARIO_DEFAULTS, type DataDisplayMode, type Feature, type FilterTag, type TableReport } from '~~/src/core'
+import type { DatagridRowAction, DatagridView } from './datagrid.vue'
+import { getFeedOnestopId, stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
+import { duplicateTripsLabel, stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
+import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
+import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const props = defineProps<{
+  scenarioParams: ScenarioParams
   filterTags: FilterTag[]
   censusGeographyLayerOptions: { label: string, value: string }[]
   scenarioFilterResult?: ScenarioFilterResult
   exportFeatures?: Feature[]
   flexDisplayFeatures?: Feature[]
+  // The row the map last pointed at, highlighted in its table.
+  highlight?: CrossrefTarget | null
+  // Changed to bring the highlighted row into view.
+  revealKey?: number
 }>()
 
-const { aggregateLayer, onlyWithStops, dataDisplayMode, isAllDayMode } = useScenarioDisplay()
-const { startDate, endDate, fixedRouteEnabled, stopBufferRadius, stopBufferLayer, geoDatasetName } = useScenarioInputs()
+const { onlyWithStops, dataDisplayMode, isAllDayMode } = props.scenarioParams.display
+const { startDate, endDate, geoDatasetName, tableDatasetName } = props.scenarioParams.inputs
+const { aggregateLayer, stopBufferRadius, stopBufferLayer } = props.scenarioParams.fetchSettings
+const { fixedRouteEnabled } = props.scenarioParams.filters
 
 const emit = defineEmits<{
   openBufferDetails: [payload: BufferDetailsPayload]
   // Every trip behind a row's count, in the full trip table; for a route's
   // frequency, on the tab that shows how it was worked out.
   openTrips: [subject: TripSubject, tab?: TripDetailsTab]
+  // Transfers at a stop or cluster, in the Transfer Analyst tab.
+  openTransfers: [subject: TripSubject]
+  // A row's feature, shown on the map.
+  seeOnMap: [target: CrossrefTarget]
+  // An aggregation area's census details, as its census panel opens them.
+  openCensusDetails: [geoid: string]
+  // The highlighted row, highlighted no more.
+  clearHighlight: []
+  // The highlighted row was brought into view.
+  revealed: []
 }>()
+
+// Each table's filter, sort and page, kept by the page: this component goes
+// whenever the map is shown.
+const tableViews = defineModel<Partial<Record<ReportTab, DatagridView>>>('tableViews', { default: () => ({}) })
+const activeTableView = computed({
+  get: () => tableViews.value[activeReportTab.value],
+  set: (v) => {
+    tableViews.value = { ...tableViews.value, [activeReportTab.value]: v }
+  },
+})
+
+// The highlighted row, when it is in the table shown; the grid reveals
+// nothing without one.
+const highlightRowKey = computed(() => props.highlight && crossrefReportTab(props.highlight) === activeReportTab.value
+  ? crossrefKey(props.highlight)
+  : undefined)
+
+// A row's key and name, as the table shown gives them.
+function rowKey (row: Record<string, any>): string | undefined {
+  return reportRowKey(activeReportTab.value, row)
+}
+function rowLabel (row: Record<string, any>): string | undefined {
+  return reportRowLabel(activeReportTab.value, row)
+}
+
+// A row's menu: "See on map", then what the map popup or census panel offers
+// for the same feature: its trips, its transfers, its census details.
+function rowActions (row: Record<string, any>): DatagridRowAction[] {
+  const target = reportRowTarget(activeReportTab.value, row)
+  if (!target) {
+    return []
+  }
+  // A route without a shape has nothing to show on the map, nor an area
+  // seeded only from stop buffers, which has no census outline.
+  const hasCensus = target.kind === 'geography' && !!props.scenarioFilterResult?.censusGeographies?.has(target.geoid)
+  const onMap = target.kind === 'route'
+    ? !!routeLookup.value.get(target.id)?.geometry
+    : target.kind !== 'geography' || hasCensus
+  const actions: DatagridRowAction[] = onMap
+    ? [{ label: 'See on map', icon: 'map-marker', run: () => emit('seeOnMap', target) }]
+    : []
+  const tripsAction = (run: () => void): DatagridRowAction =>
+    ({ label: 'Show trip information', icon: 'bus-clock', run })
+  const transfersAction = (subject: TripSubject): DatagridRowAction =>
+    ({ label: 'Enter Transfer Analyst', icon: 'transit-transfer', run: () => emit('openTransfers', subject) })
+  switch (target.kind) {
+    case 'route':
+      // Only a route in the current results, as with its drill buttons.
+      actions.push(tripsAction(() => handleRouteDrill(target.id, 'trips')))
+      // Its hidden duplicates, as rows under it.
+      {
+        const reveal = revealAction(row)
+        if (reveal) {
+          actions.push(reveal)
+        }
+      }
+      break
+    case 'stop':
+      actions.push(tripsAction(() => emit('openTrips', { kind: 'stop', stopId: target.id })), transfersAction({ kind: 'stop', stopId: target.id }))
+      break
+    case 'cluster':
+      actions.push(tripsAction(() => emit('openTrips', { kind: 'cluster', clusterId: target.id })), transfersAction({ kind: 'cluster', clusterId: target.id }))
+      break
+    case 'geography':
+      // Rows seeded only from stop buffers may have no census details.
+      if (hasCensus) {
+        actions.push({ label: 'View census details', icon: 'chart-box-outline', run: () => emit('openCensusDetails', target.geoid) })
+      }
+      break
+  }
+  // The highlight stays until the reader is done with it, rather than going
+  // on a timer they may not notice.
+  if (highlightRowKey.value != null && crossrefKey(target) === highlightRowKey.value) {
+    actions.push({ label: 'Remove highlight', icon: 'close', run: () => emit('clearHighlight') })
+  }
+  return actions
+}
 
 // The trips/frequency columns all render a drill button into the route's trip
 // details; they vary only by which tab it opens and how the value is
@@ -284,7 +455,7 @@ function handleOpenBufferDetails (row: { id?: number }) {
     radius: stopBufferRadius.value,
     layer: stopBufferLayer.value,
     geoDatasetName: geoDatasetName.value,
-    tableDatasetName: SCENARIO_DEFAULTS.tableDatasetName!,
+    tableDatasetName: tableDatasetName.value,
   }
   if (kind === 'stop') {
     const stop = filterResult.stops?.find(s => s.id === row.id)
@@ -332,9 +503,10 @@ const reportHeading = computed(() => {
   return `Reports: ${fmtDate(startDate.value, 'dd MMM, yyyy')} - ${fmtDate(endDate.value, 'dd MMM, yyyy')}`
 })
 
-type ReportTab = 'routes' | 'stops' | 'stops-aggregated' | 'stop-clusters' | 'agencies' | 'flex'
-
-const activeReportTab = ref<ReportTab>('routes')
+const activeReportTab = defineModel<ReportTab>('tab', { default: 'routes' })
+// Whether the Transfer Analyst tab is open: it shows the page's slot in place
+// of a table, and has no map display mode.
+const isTransfers = computed(() => activeReportTab.value === 'transfers')
 
 const reportTabLabels: Record<ReportTab, string> = {
   'routes': 'Routes',
@@ -343,6 +515,7 @@ const reportTabLabels: Record<ReportTab, string> = {
   'stop-clusters': 'Stop Clusters',
   'agencies': 'Agencies',
   'flex': 'Flex Areas',
+  'transfers': 'Transfer Analyst',
 }
 
 const activeReportTabLabel = computed(() => reportTabLabels[activeReportTab.value])
@@ -357,34 +530,43 @@ const hasClusterData = computed(() => (props.scenarioFilterResult?.stopClusters?
 // areas shows an empty table instead of hiding the tab.
 const hasFlexData = computed(() => (props.scenarioFilterResult?.flexAreas?.length ?? 0) > 0)
 
-// Sync dataDisplayMode when user switches tabs
-const modeMap: Record<ReportTab, DataDisplayMode> = {
-  'routes': 'Transit mode',
-  'stops': 'Stop visits',
-  'stops-aggregated': 'Stop visits',
-  'stop-clusters': 'Stop visits',
-  'agencies': 'Agency',
-  'flex': 'Service area',
-}
-
+// Sync dataDisplayMode when the user switches tabs. The Transfer Analyst has
+// no display mode of its own, so opening it keeps the current mode, and a mode
+// change doesn't switch away from the Transfer Analyst.
 watch(activeReportTab, (tab) => {
-  dataDisplayMode.value = modeMap[tab]
+  const mode = REPORT_TAB_DISPLAY_MODES[tab]
+  if (mode) {
+    dataDisplayMode.value = mode
+  }
 })
 
+// Immediate, as the tab (a v-model) outlives this component: remounted with
+// its tab gone, the report switches tabs.
 watch(hasAggregateLayer, (has) => {
   if (!has && activeReportTab.value === 'stops-aggregated') {
     activeReportTab.value = 'stops'
   }
-})
+}, { immediate: true })
 
 watch(hasClusterData, (has) => {
   if (!has && activeReportTab.value === 'stop-clusters') {
     activeReportTab.value = 'stops'
   }
-})
+}, { immediate: true })
+
+// Without fixed-route service the Transfer Analyst tab goes, so leave it
+// for Flex Areas, the one tab left.
+watch(fixedRouteEnabled, (enabled) => {
+  if (!enabled && isTransfers.value) {
+    activeReportTab.value = 'flex'
+  }
+}, { immediate: true })
 
 // Keep tab in sync if dataDisplayMode changes externally; immediate to set correct initial tab
 watch(dataDisplayMode, (mode) => {
+  if (isTransfers.value) {
+    return
+  }
   if (mode === 'Transit mode' || mode === 'Route frequency') {
     activeReportTab.value = 'routes'
   } else if (mode === 'Stop visits' && activeReportTab.value !== 'stops-aggregated' && activeReportTab.value !== 'stop-clusters') {
@@ -441,6 +623,13 @@ const routesReportData = computed((): TableReport => {
       .map(r => routeToRouteCsv(r, routeBufferGeographies?.get(r.id))),
     columns: routeColumns.value
   }
+})
+
+// The routes table's hidden duplicates and the stops notes.
+const { duplicateRows, duplicateCount, isRevealed, revealAction, hiddenDuplicateStopsNote } = useDuplicateRouteRows({
+  scenarioFilterResult: toRef(props, 'scenarioFilterResult'),
+  routeRows: computed(() => routesReportData.value.data),
+  areaRows: computed(() => geoReportData.value.data),
 })
 
 const stopsReportData = computed((): TableReport => {
