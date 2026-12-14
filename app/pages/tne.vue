@@ -852,6 +852,16 @@ const advancedReport = computed({
   }
 })
 
+// What each map's clicks go to and how it draws the query area, from the
+// open tab and whether a query has run (mapMode.ts)
+const pageMapMode = computed(() => mapMode({
+  tab: activeTab.value.tab,
+  queryRun: querySubmitted.value,
+  hasResults: !!scenarioFilterResult.value,
+  showQueryArea: showBbox.value,
+}))
+const comparisonMapMode = computed(() => mapMode({ tab: 'map', queryRun: true, hasResults: true, showQueryArea: showBbox.value, comparison: true }))
+
 // Initialize active tab based on advancedReport query parameter
 onMounted(() => {
   if (advancedReport.value) {
@@ -1387,17 +1397,8 @@ watch(tripPanelOpenedSubject, (subject) => {
   }
 })
 
-// What each map's clicks go to and how it draws the query area, from the
-// open tab and whether a query has run (mapMode.ts). Before a query, the
-// query area shows only on the Query tab, and on the Map tab a click sets the
-// isochrone's place: the first opens one, and later ones move it.
-const pageMapMode = computed(() => mapMode({
-  tab: activeTab.value.tab,
-  queryRun: querySubmitted.value,
-  hasResults: !!scenarioFilterResult.value,
-  showQueryArea: showBbox.value,
-}))
-const comparisonMapMode = computed(() => mapMode({ tab: 'map', queryRun: true, hasResults: true, showQueryArea: showBbox.value, comparison: true }))
+// On the Map tab before a query, a click sets the access analysis's place
+// (pageMapMode): the first opens one, and later ones move it.
 function onPlacePicked (point: Point) {
   if (isochroneParams.value) {
     moveIsochrone(point)
