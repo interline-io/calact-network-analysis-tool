@@ -38,7 +38,7 @@ export async function runCensusValuesPhase (
   opts: PhaseOpts = {},
 ): Promise<void> {
   if (!hasSearchArea(config)) {
-    console.warn('[CensusValues] No query area — skipping')
+    console.warn('[census-values] no query area — skipping')
     emit({ currentStage: 'census-values', phaseProgress: phaseDone('census-values') })
     return
   }
@@ -50,7 +50,6 @@ export async function runCensusValuesPhase (
   const radius = config.stopBufferRadius && config.stopBufferRadius > 0
     ? config.stopBufferRadius
     : 0
-  console.log(`[CensusValues] Fetching ${REQUIRED_ACS_TABLES.length} ACS tables for layer=${config.aggregateLayer}`)
   const features = await fetchCensusIntersection({
     client,
     geoDatasetName: config.geoDatasetName,
@@ -96,19 +95,13 @@ export async function runCensusValuesPhase (
         includeGeometry: config.includeIntersectionGeometry,
       })
     } catch (err) {
-      console.warn(`[CensusValues] ${exclude ? 'Outside' : 'Stop buffer'} clip failed; keeping query-area intersections`, err)
+      console.warn(`[census-values] ${exclude ? 'outside' : 'stop buffer'} clip failed — keeping query-area intersections:`, err)
       opts.onError?.(err)
       return null
     }
   }
   const clips = await fetchClip(false)
-  if (clips) {
-    console.log(`[CensusValues] Clipped to query area + stop buffers (radius=${radius}m, ${stopIds.length} stops): ${clips.size}/${features.length} geographies overlap`)
-  }
   const outsideClips = config.includeOutsideClip ? await fetchClip(true) : null
-  if (outsideClips) {
-    console.log(`[CensusValues] Clipped to query area outside stop buffers: ${outsideClips.size}/${features.length} geographies reach outside`)
-  }
 
   const entries: [string, CensusGeographyData][] = features.map((f) => {
     const geometryArea = f.properties.geometry_area
@@ -136,7 +129,14 @@ export async function runCensusValuesPhase (
       },
     ]
   })
-  console.log(`[CensusValues] Fetched values for ${entries.length} geographies`)
+  let summary = `[census-values] ${entries.length} ${config.aggregateLayer} geographies`
+  if (clips) {
+    summary += `, ${clips.size} overlapping the ${radius}m stop buffers`
+  }
+  if (outsideClips) {
+    summary += `, ${outsideClips.size} reaching outside them`
+  }
+  console.log(summary)
   await emit({
     currentStage: 'census-values',
     partialData: { censusGeographies: entries },

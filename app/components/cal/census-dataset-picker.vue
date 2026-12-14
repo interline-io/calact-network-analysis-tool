@@ -9,7 +9,7 @@
         {{ props.label }}
       </template>
     </template>
-    <cat-select v-model="modelValue">
+    <cat-select v-model="modelValue" :disabled="!!props.lockedReason">
       <option v-if="loading && modelValue" :value="modelValue">
         {{ formatDatasetName(modelValue) }}
       </option>
@@ -21,6 +21,9 @@
         {{ ds.description || formatDatasetName(ds.name) }}
       </option>
     </cat-select>
+    <p v-if="props.lockedReason">
+      {{ props.lockedReason }}
+    </p>
   </cat-field>
 </template>
 
@@ -39,6 +42,8 @@ const props = defineProps<{
   // Deprecated: client-side prefix filtering by dataset name is not robust.
   // Replace with a server-side filter or dataset type/category field in the future.
   nameFilter?: string
+  // Why the dataset can't change, if it can't
+  lockedReason?: string
 }>()
 
 const modelValue = defineModel<string>({ required: true })

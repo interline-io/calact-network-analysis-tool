@@ -43,8 +43,8 @@ function operationLabel (query: any): string {
 // full is a variable list you can't reproduce the request from.
 function logTrace (t: Trace): void {
   const retried = t.attempts > 1 ? ` retries=${t.attempts - 1}` : ''
-  const status = t.error ? ` FAILED: ${t.error}` : ''
-  console.log(`[GQL ${t.operation}] ${t.elapsedMs}ms${retried}${status}`)
+  const status = t.error ? ` failed: ${t.error}` : ''
+  console.log(`[gql] ${t.operation} ${t.elapsedMs}ms${retried}${status}`)
   console.log(t.query.trim())
   // Compact, not pretty-printed: a 1000-element id array would otherwise take
   // 1000 lines and bury the query above it.
@@ -147,7 +147,7 @@ export class BasicGraphQLClient implements GraphQLClient {
 
         // Don't retry on the last attempt
         if (attempt < this.maxRetries) {
-          console.warn(`GraphQL request failed (attempt ${attempt + 1}/${this.maxRetries + 1}), retrying in ${this.retryDelay}ms:`, error)
+          console.warn(`[gql] ${operationLabel(query)} failed (attempt ${attempt + 1} of ${this.maxRetries + 1}), retrying in ${this.retryDelay}ms:`, error)
           await this.delay(this.retryDelay)
         } else {
           if (trace) {
@@ -160,7 +160,7 @@ export class BasicGraphQLClient implements GraphQLClient {
               error,
             })
           }
-          console.error('GraphQL request failed after all retry attempts:', error)
+          console.error(`[gql] ${operationLabel(query)} failed after ${attempt + 1} attempts:`, error)
           this.onRequestError?.({
             operation: operationLabel(query),
             variables,

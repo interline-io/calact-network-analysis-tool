@@ -8,13 +8,14 @@ import {
   applyFeedVersionOverrides,
   feedVersionQuery,
   feedVersionsByIdsQuery,
+  unavailableFeedVersionsProblem,
   type FeedGql,
   type FeedVersion,
   type FeedVersionSummaryRow,
   type UnavailableFeedVersion,
 } from '~~/src/tl'
-import { geographyLayerQuery } from '~~/src/tl/census'
-import type { RunRefusal } from '../progress-stream'
+import { geographyLayerQuery, missingGeographiesProblem } from '~~/src/tl/census'
+import { isRunRefusal, type RunRefusal } from '../progress-stream'
 import { phaseDone, type PhaseEmit } from './common'
 
 const FEED_VERSION_PAGE_SIZE = 100
@@ -30,42 +31,44 @@ export interface FeedVersionsPhaseConfig extends QueryArea {
   exactFeedVersions?: boolean
 }
 
-// Why a run can't use the feed versions it lists
+// Why a run can't go on: its census geographies aren't all in its dataset, or
+// feed versions it lists aren't available
 export interface FeedVersionsRefusal extends RunRefusal {
+  // The listed versions it can't use, if any
   unavailable: UnavailableFeedVersion[]
 }
 
 // The feed versions a run uses, or why the run can't go on
 export type FeedVersionsPhaseResult = { feedVersions: FeedVersion[] } | FeedVersionsRefusal
 
-// The bbox to search for feeds: one around the query polygon, or around the
-// selected admin boundaries when they resolve to geometry, or the user's.
+// The bbox to search for feeds: one around the query polygon, around the
+// census geographies, or the user's; or why the run can't go on
 async function resolveSearchBbox (
   config: QueryArea & { geoDatasetName: string },
   client: GraphQLClient,
-): Promise<Bbox | undefined> {
+): Promise<Bbox | FeedVersionsRefusal | undefined> {
   if (config.polygon?.coordinates.length) {
     return polygonBbox(config.polygon)
   }
-  if (!config.geographyIds || config.geographyIds.length === 0) {
+  const ids = config.geographyIds ?? []
+  if (ids.length === 0) {
     return config.bbox
   }
 
-  // First get the geometry for the administrative boundaries
-  const geogResponse = await client.query<{ census_datasets: { geographies: { geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon }[] }[] }>(
+  const geogResponse = await client.query<{ census_datasets: { geographies: { id: number, geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon }[] }[] }>(
     geographyLayerQuery,
     {
-      geography_ids: config.geographyIds,
+      geography_ids: ids,
       include_geographies: true,
       dataset_name: config.geoDatasetName
     }
   )
-  const geometries = (geogResponse.data?.census_datasets?.[0]?.geographies || []).map(g => g.geometry).filter(Boolean)
-  if (geometries.length === 0) {
-    console.warn('No features found in census datasets response')
-    return config.bbox
+  const geographies = geogResponse.data?.census_datasets?.[0]?.geographies || []
+  const problem = missingGeographiesProblem(ids, new Set(geographies.map(g => Number(g.id))), config.geoDatasetName)
+  if (problem) {
+    return { refusal: problem, unavailable: [] }
   }
-  return polygonBbox(mergePolygons(geometries))
+  return polygonBbox(mergePolygons(geographies.map(g => g.geometry).filter(Boolean)))
 }
 
 // The feed versions with these ids, by id. An empty list sends no request,
@@ -107,16 +110,16 @@ async function resolveFeedVersionsForScenario (
   const { feedVersions, missing } = applyFeedVersionOverrides(allFeeds, overrides, excluded, overrideById)
   const warnings: string[] = []
   if (missing.length > 0) {
-    const msg = `Could not resolve ${missing.length} pinned feed version(s): ${missing.map(m => `${m.onestop_id}:${m.fv_id}`).join(', ')}`
-    console.warn(`[Scenario] ${msg}`)
-    warnings.push(msg)
+    const pins = missing.map(m => `${m.onestop_id}:${m.fv_id}`).join(', ')
+    console.warn(`[feed-versions] ${missing.length} pinned feed versions not found: ${pins}`)
+    warnings.push(`Could not resolve ${missing.length} pinned feed version(s): ${pins}`)
   }
   return { feedVersions, warnings }
 }
 
-// The versions an exact run uses: the listed ones, each looked up by id, or
-// why the run can't use them
-async function fetchExactFeedVersions (
+// The feed versions a query lists, each looked up by id, or why a run can't
+// use them
+export async function fetchExactFeedVersions (
   listed: Record<string, number>,
   client: GraphQLClient,
 ): Promise<FeedVersionsPhaseResult> {
@@ -126,12 +129,7 @@ async function fetchExactFeedVersions (
   if (unavailable.length === 0) {
     return { feedVersions }
   }
-  const verb = unavailable.length === 1 ? 'isn\'t' : 'aren\'t'
-  const list = unavailable.map(u => `${u.onestop_id}:${u.fv_id} (${u.reason === 'not-imported' ? 'not imported' : 'not found'})`)
-  return {
-    refusal: `This query runs only the feed versions it lists, and ${unavailable.length} of them ${verb} available: ${list.join(', ')}`,
-    unavailable,
-  }
+  return { refusal: unavailableFeedVersionsProblem(unavailable), unavailable }
 }
 
 // Fetch active feed versions in the specified area, or exactly the listed ones
@@ -149,12 +147,13 @@ export async function runFeedVersionsPhase (
     }
     feedVersions = exact.feedVersions
   } else {
-    ({ feedVersions, warnings } = await searchFeedVersions(config, client))
+    const found = await searchFeedVersions(config, client)
+    if ('refusal' in found) {
+      return found
+    }
+    ({ feedVersions, warnings } = found)
   }
-  console.log(`Found ${feedVersions.length} feed versions`)
-  for (const fv of feedVersions) {
-    console.log(`    ${fv.feed?.onestop_id} ${fv.sha1}`)
-  }
+  console.log(`[feed-versions] ${feedVersions.length} feed versions: ${feedVersions.map(fv => `${fv.feed?.onestop_id}:${fv.sha1}`).join(', ')}`)
 
   await emit({
     currentStage: 'feed-versions',
@@ -170,8 +169,11 @@ export async function runFeedVersionsPhase (
 async function searchFeedVersions (
   config: FeedVersionsPhaseConfig,
   client: GraphQLClient,
-): Promise<{ feedVersions: FeedVersion[], warnings: string[] }> {
+): Promise<{ feedVersions: FeedVersion[], warnings: string[] } | FeedVersionsRefusal> {
   const searchBbox = await resolveSearchBbox(config, client)
+  if (isRunRefusal(searchBbox)) {
+    return searchBbox
+  }
 
   // Fail fast rather than paginate the world: with no bbox the feeds query
   // is unbounded and would return every feed in the system.

@@ -1219,7 +1219,7 @@ function showPopupAtIndex (index: number) {
 
   // Ensure feature has required data for Vue component
   if (!feature.featureType || !feature.data) {
-    console.warn('[Popup] Feature missing featureType or data, skipping:', feature)
+    console.warn('[popup] feature without featureType or data — skipping:', feature)
     return
   }
 

@@ -58,7 +58,6 @@ export async function runStopsPhase (
     }
     const response = await client.query<{ stops: StopGql[] }>(stopQuery, variables)
     const stopData: StopGql[] = response.data?.stops || []
-    console.log(`Fetched ${stopData.length} stops from ${task.feedOnestopId}:${task.feedVersionSha1}`)
 
     // Send progress updates in batches using the generic helper function
     for (const stopBatch of chunkArray(stopData, PROGRESS_LIMIT_STOPS)) {
@@ -96,6 +95,7 @@ export async function runStopsPhase (
     })
   }
   await queue.run()
+  console.log(`[stops] ${stopIds.length} stops from ${config.feedVersions.length} feed versions`)
   done()
 
   return {

@@ -24,6 +24,6 @@ export function logMemory (label: string): void {
     const usage = process.memoryUsage()
     const heapMB = (usage.heapUsed / 1024 / 1024).toFixed(1)
     const rssMB = (usage.rss / 1024 / 1024).toFixed(1)
-    console.log(`[MEM ${label}] heap: ${heapMB}MB, rss: ${rssMB}MB`)
+    console.log(`[memory] ${label}: heap ${heapMB}MB, rss ${rssMB}MB`)
   }
 }

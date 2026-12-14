@@ -21,6 +21,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return streamEnvelopeResponse(event, 'VisionEval run', (client, controller) =>
+  return streamEnvelopeResponse(event, 'visioneval', (client, controller) =>
     runVisionEvalAnalysisStreaming(controller, config, client))
 })

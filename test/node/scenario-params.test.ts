@@ -110,6 +110,17 @@ describe('createScenarioParams', () => {
     expect([...read].filter(key => !shared.includes(key))).toEqual([])
   })
 
+  // A run records its inputs' defaults in the query, which mustn't read as an
+  // edit of the inputs
+  it('reads the same input values before and after a run records them', async () => {
+    const { store, params } = setup({ fvids: 'f-a:1', fvidsOnly: 'true' })
+    const before = params.inputs.inputValues.value
+    params.inputs.pinScenarioInputs()
+    await settle()
+    expect(Object.keys(store.value).length).toBeGreaterThan(2)
+    expect(params.inputs.inputValues.value).toEqual(before)
+  })
+
   // Save compares these keys with the loaded run's inputs, so an input read
   // from any other key could change without blocking the save.
   it('reads the inputs only from SCENARIO_INPUT_KEYS and the session\'s fetch mode', () => {

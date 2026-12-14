@@ -31,7 +31,7 @@ async function copyText (text: string) {
     await navigator.clipboard.writeText(text)
     showToast(`Copied: ${text}`)
   } catch (err) {
-    console.warn('clipboard write failed', err)
+    console.warn('[clipboard] write failed:', err)
   }
 }
 

@@ -4,9 +4,9 @@
 
 import { computed, shallowRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { until } from '@vueuse/core'
-import { useQuery } from '@vue/apollo-composable'
+import { useApolloClient, useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
-import { sameInputValues, type FetchMode } from './scenarioInputs'
+import { sameInputValues, type FetchMode, type ScenarioInputValues } from './scenarioInputs'
 import type { UploadedGeography } from './useUploadedGeography'
 import { useQueryGeography } from './useQueryGeography'
 import { useCensusGeographyLayers } from './useCensusGeographyLayers'
@@ -35,9 +35,12 @@ import {
   censusApportionGeometry,
   censusApportionRatio,
   type FilterTag,
+  type GraphQLClient,
 } from '~~/src/core'
 import {
+  checkInputs,
   getSelectedDateRange,
+  type InputCheck,
   type ScenarioConfig,
   type ScenarioData,
   type ScenarioFilter,
@@ -474,23 +477,54 @@ export function useScenario (deps: UseScenarioDeps) {
     return tags
   })
 
-  // Counts clears, so a run still waiting for its area knows it was cleared
+  // Checks go through Apollo, to the fetch mode's backend
+  const { resolveClient } = useApolloClient()
+  const checkClient: GraphQLClient = {
+    query: (query, variables) => resolveClient().query({ query, variables, fetchPolicy: 'no-cache' }),
+  }
+
+  // The query's preflight: why it can't run as it is. Inputs that change
+  // during the check are checked again, so the result holds for the inputs as
+  // they stand when it resolves.
+  async function preflight (): Promise<InputCheck> {
+    let checked: ScenarioInputValues
+    let check: InputCheck
+    do {
+      checked = inputValues.value
+      check = await checkQuery()
+    } while (!sameInputValues(checked, inputValues.value))
+    return check
+  }
+
+  // Why the query can't run as it is, once its area has loaded: an area it
+  // can't use, or what checkInputs finds
+  async function checkQuery (): Promise<InputCheck> {
+    await until(savedGeographyLoading).toBe(false)
+    if (geomSource.value === 'custom' && !queryPolygon.value && queryGeographyIds.value.length === 0) {
+      const areaProblems = [...new Set(queryGeographyMessages.value.filter(m => m.variant === 'danger').map(m => m.text))]
+      return { problems: areaProblems.length > 0 ? areaProblems : ['The query\'s area is an uploaded file that wasn\'t saved.'] }
+    }
+    return checkInputs(scenarioConfig.value, checkClient)
+  }
+
+  // Counts clears, so a run still being checked knows it was cleared
   let clears = 0
 
-  // Runs the scenario once its query area has loaded. When the area is an
-  // upload or saved boundaries it can't use, it returns why rather than fall
-  // back to the box.
-  async function runQuery (successToast: string): Promise<string | undefined> {
+  // Runs the scenario once its inputs pass preflight, calling onStart as the
+  // run starts. Returns why it can't run, or no problems when it ran or was
+  // cleared first.
+  async function runQuery (successToast: string, onStart?: () => void): Promise<InputCheck> {
     const cleared = clears
-    await until(savedGeographyLoading).toBe(false)
+    const check = await preflight()
     if (clears !== cleared) {
-      return undefined
+      return { problems: [] }
     }
-    if (geomSource.value === 'custom' && !queryPolygon.value && queryGeographyIds.value.length === 0) {
-      return queryGeographyMessages.value[0]?.text ?? 'Its area is an uploaded file that wasn\'t saved.'
+    if ('error' in check || check.problems.length > 0) {
+      return check
     }
+    onStart?.()
     await run.runQuery(successToast)
-    return undefined
+    return { problems: [] }
   }
 
   // Stops the run and its refetches, drops the loaded data and its filtered
@@ -546,6 +580,7 @@ export function useScenario (deps: UseScenarioDeps) {
     stopDepartureCount: run.stopDepartureCount,
     refetchInFlight: run.refetchInFlight,
     runInFlight: run.runInFlight,
+    preflight,
     runQuery,
     clear,
   }

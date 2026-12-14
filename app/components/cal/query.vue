@@ -327,6 +327,14 @@
             name-filter="tiger"
           />
 
+          <!-- Census Demographics Dataset -->
+          <cal-census-dataset-picker
+            v-model="tableDatasetName"
+            label="Census demographics dataset"
+            tooltip="Select which version of ACS demographics data to use for census values."
+            name-filter="acs"
+          />
+
           <!-- Aggregation Section -->
           <cat-field>
             <template #label>
@@ -522,6 +530,7 @@ const {
   geomSource,
   savedGeographies,
   geoDatasetName,
+  tableDatasetName,
   fvids,
   fvidsOnly,
   fetchMode,
