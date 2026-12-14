@@ -273,7 +273,7 @@ test.describe('Isochrone panel', () => {
     await routeIsochrone(page, 'leaving-from')
     await page.goto(`/tne?isoPlace=${PLACE}&isoCutoffs=10,20`)
     await expect(panel(page)).toBeVisible({ timeout: 15000 })
-    const confirm = page.getByRole('dialog', { name: 'Clear the access analysis?' })
+    const confirm = page.getByRole('dialog', { name: 'Clear?' })
     // Cancel leaves it as it was.
     await panel(page).getByRole('button', { name: 'Dismiss message' }).click()
     await expect(confirm).toBeVisible()
