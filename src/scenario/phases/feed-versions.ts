@@ -110,9 +110,9 @@ async function resolveFeedVersionsForScenario (
   const { feedVersions, missing } = applyFeedVersionOverrides(allFeeds, overrides, excluded, overrideById)
   const warnings: string[] = []
   if (missing.length > 0) {
-    const msg = `Could not resolve ${missing.length} pinned feed version(s): ${missing.map(m => `${m.onestop_id}:${m.fv_id}`).join(', ')}`
-    console.warn(`[Scenario] ${msg}`)
-    warnings.push(msg)
+    const pins = missing.map(m => `${m.onestop_id}:${m.fv_id}`).join(', ')
+    console.warn(`[feed-versions] ${missing.length} pinned feed versions not found: ${pins}`)
+    warnings.push(`Could not resolve ${missing.length} pinned feed version(s): ${pins}`)
   }
   return { feedVersions, warnings }
 }
@@ -153,10 +153,7 @@ export async function runFeedVersionsPhase (
     }
     ({ feedVersions, warnings } = found)
   }
-  console.log(`Found ${feedVersions.length} feed versions`)
-  for (const fv of feedVersions) {
-    console.log(`    ${fv.feed?.onestop_id} ${fv.sha1}`)
-  }
+  console.log(`[feed-versions] ${feedVersions.length} feed versions: ${feedVersions.map(fv => `${fv.feed?.onestop_id}:${fv.sha1}`).join(', ')}`)
 
   await emit({
     currentStage: 'feed-versions',

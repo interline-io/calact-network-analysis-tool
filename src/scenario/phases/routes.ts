@@ -70,14 +70,13 @@ export async function runRoutesPhase (
         agencyIds.add(aid)
       }
     }
-
-    console.log(`Fetched ${routeData.length} routes`)
   }
 
   for (const chunk of chunkArray(config.routeIds, config.batchSize ?? ROUTE_FETCH_BATCH_SIZE)) {
     queue.enqueueOne(chunk)
   }
   await queue.run()
+  console.log(`[routes] ${loaded.length} routes from ${agencyIds.size} agencies`)
   done()
 
   return { agencyIds: [...agencyIds], similarRouteCandidateIds: similarRouteCandidates(loaded) }

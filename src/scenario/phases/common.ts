@@ -153,7 +153,7 @@ export function createFailureReporter (
       if (error && typeof error === 'object' && reported.has(error)) {
         return
       }
-      console.warn('[Scenario] task abandoned after error:', error)
+      console.warn(`[${currentStage()}] task abandoned after error:`, error)
       report({
         operation: currentStage(),
         attempts: 1,

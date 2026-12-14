@@ -41,7 +41,7 @@ export async function runStopCensusPhase (
     // truncation would otherwise look like a region with no census at all.
     const stops = response.data?.stops || []
     if (stops.length !== stopIds.length) {
-      console.warn(`[StopCensus] asked for ${stopIds.length} stops, got ${stops.length} — results may be truncated`)
+      console.warn(`[stop-census] asked for ${stopIds.length} stops, got ${stops.length} — results may be truncated`)
     }
     const entries: [number, StopCensusGeography[]][] = stops
       .map(stop => [stop.id, (stop.census_geographies || []).map(g => ({
@@ -53,6 +53,6 @@ export async function runStopCensusPhase (
 
   queue.enqueue(chunkArray(config.stopIds, STOP_ID_BATCH_SIZE))
   await queue.run()
-  console.log(`[StopCensus] Fetched ${config.censusLayer} geographies for ${config.stopIds.length} stops`)
+  console.log(`[stop-census] ${config.censusLayer} geographies for ${config.stopIds.length} stops`)
   await done()
 }

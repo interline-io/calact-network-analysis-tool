@@ -242,17 +242,9 @@ export function processWsdotStopsRoutesReport (currentData: ScenarioData, wsdotR
   // Convert agency map to array
   const agencies = Array.from(agencyMap.values())
 
-  // Debug logging for final agency data
-  console.log('Final agency data:', {
-    totalAgencies: agencies.length,
-    agencies: agencies.map(a => ({ id: a.agencyId, name: a.agencyName, stops: a.stopsCount, routes: a.routesCount })),
-    totalStops: stops.length,
-    stopsWithoutAgency: stops.filter(s => UNRESOLVED_AGENCY.test(s.agencyId)).length,
-    totalRoutes: routes.length,
-    routesWithoutAgency: routes.filter(r => UNRESOLVED_AGENCY.test(r.agencyId)).length,
-    originalStopsCount: currentData.stops.length,
-    filteredOutStops: currentData.stops.length - stops.length
-  })
+  const stopsWithoutAgency = stops.filter(s => UNRESOLVED_AGENCY.test(s.agencyId)).length
+  const routesWithoutAgency = routes.filter(r => UNRESOLVED_AGENCY.test(r.agencyId)).length
+  console.log(`[wsdot-stops-routes] ${agencies.length} agencies, ${stops.length} of ${currentData.stops.length} stops (${stopsWithoutAgency} without an agency), ${routes.length} routes (${routesWithoutAgency} without an agency)`)
 
   return {
     stops,

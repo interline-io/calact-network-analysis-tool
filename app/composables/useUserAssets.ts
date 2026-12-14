@@ -62,7 +62,7 @@ export function useUserAssetAccess () {
       accessError.value = ''
     } catch (e) {
       accessError.value = iwaErrorMessage(e)
-      console.warn('[user-assets] No Interline account access:', accessError.value)
+      console.warn('[user-assets] no Interline account access:', accessError.value)
       access.value = { ...NO_ACCESS }
     }
     return access.value

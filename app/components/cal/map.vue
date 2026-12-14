@@ -940,8 +940,6 @@ function mapClickFeatures (pt: any, features: Feature[]) {
   const seenIds = new Set<string>() // same feature can come from multiple layers
   let clickedClusterId: string | null = null
 
-  console.log(`[MapClick] ${features.length} raw features at point`)
-
   // Whatever was selected before is replaced by this click.
   emit('selectionCleared')
   pendingFocus.value = null
@@ -1007,7 +1005,6 @@ function mapClickFeatures (pt: any, features: Feature[]) {
     }
 
     if (popupFeature) {
-      console.log(`[MapClick] Adding popup feature: featureId=${popupFeature.featureId}, sourceLayer=${popupFeature.sourceLayer}`)
       entries.push({ popupFeature, sortKey })
     }
   }
@@ -1025,7 +1022,6 @@ function mapClickFeatures (pt: any, features: Feature[]) {
   entries.sort((x, y) => x.sortKey[0] - y.sortKey[0] || x.sortKey[1] - y.sortKey[1])
 
   const a = entries.map(e => e.popupFeature)
-  console.log(`[MapClick] ${a.length} unique features after processing`)
   popupFeatures.value = a
 }
 

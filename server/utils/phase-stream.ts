@@ -33,7 +33,7 @@ export async function streamServerResponse (
       try {
         await run(client, controller)
       } catch (e) {
-        console.error('Stream request failed:', e)
+        console.error('[stream] request failed:', e)
         controller.error(e)
       }
     }
@@ -43,16 +43,16 @@ export async function streamServerResponse (
 }
 
 // Response wrapper for envelope-wrapped runs. The envelope reports failures
-// on-stream and closes before rethrowing, so the rethrow is swallowed here —
-// letting it reach the controller.error backstop would discard the queued
-// error frame under backpressure.
+// on-stream and closes before rethrowing, so the rethrow is logged under `tag`
+// and swallowed here — letting it reach the controller.error backstop would
+// discard the queued error frame under backpressure.
 export async function streamEnvelopeResponse (
   event: H3Event,
-  label: string,
+  tag: string,
   run: (client: GraphQLClient, controller: ReadableStreamDefaultController) => Promise<unknown>,
 ) {
   return streamServerResponse(event, (client, controller) =>
-    run(client, controller).catch(err => console.error(`${label} failed:`, err)))
+    run(client, controller).catch(err => console.error(`[${tag}] run failed:`, err)))
 }
 
 // Wraps a bare phase run in the shared envelope for the standalone phase
@@ -63,7 +63,7 @@ export async function streamPhaseResponse (
   startMessage: string,
   run: (client: GraphQLClient, emit: (progress: ScenarioProgress) => void | Promise<void>, onError: (error: any) => void) => Promise<unknown>,
 ) {
-  return streamEnvelopeResponse(event, `Phase run (${phase})`, (client, controller) =>
+  return streamEnvelopeResponse(event, phase, (client, controller) =>
     runProgressStream(requestStream(controller), client, { startMessage, phasePlan: [phase] },
       (emit, onError) => run(client, emit, onError)))
 }
