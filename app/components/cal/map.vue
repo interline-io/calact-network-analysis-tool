@@ -15,15 +15,6 @@
       />
     </div>
 
-    <!-- While a click sets the isochrone's place, as before a query on the
-         Map tab. The button gives the keyboard a way to the same. -->
-    <div v-if="showPlaceHint" class="cal-map-place-hint box py-2 px-4 mb-0" role="status">
-      <span>Click map to set origin point for access analysis.</span>
-      <cat-button size="small" @click="pickMapCenter">
-        Access analysis from map center
-      </cat-button>
-    </div>
-
     <!-- Slotted panels render above the legend; chrome shared via cat-msg. -->
     <div class="cal-map-sidebar">
       <slot name="sidebar-top" />
@@ -97,7 +88,6 @@
       @isochrone-from-stop="handleIsochroneFromStop"
       @isochrone-from-point="(point: Point, arriveBy: boolean) => emit('openIsochrone', point, { arriveBy })"
       @isochrone-origin-moved="(point: Point) => emit('moveIsochrone', point)"
-      @place-picked="(point: Point) => emit('placePicked', point)"
       @open-transfers="handleOpenTransfers"
       @see-in-table="handleSeeInTable"
       @popup-shown="onPopupShown"
@@ -138,9 +128,6 @@ const emit = defineEmits<{
   'openIsochrone': [point: Point, opts: { arriveBy: boolean, stopName?: string }]
   // The open isochrone's marker was dragged here.
   'moveIsochrone': [point: Point]
-  // A click, or the hint's button, set the isochrone's place here: the
-  // mode's place target.
-  'placePicked': [point: Point]
 }>()
 
 const props = defineProps<{
@@ -1200,15 +1187,6 @@ const isochronePlace = computed(() => {
   return props.isochroneArriveBy ? 'destination' : 'origin'
 })
 
-// Until there's a place, a hint says a click sets one.
-const showPlaceHint = computed(() => props.mode.click.includes('place') && !props.isochroneOrigin)
-
-// The center of the view, by its bounding box (arithmetic, not a geometry op)
-function pickMapCenter () {
-  const b = extentBbox.value
-  emit('placePicked', { lon: (b.sw.lon + b.ne.lon) / 2, lat: (b.sw.lat + b.ne.lat) / 2 })
-}
-
 function handleIsochroneFromStop (featureId: string | number) {
   const stop = stopFeatureLookup.value.get(String(featureId))
   const [lon, lat] = stop?.geometry.coordinates || []
@@ -1415,17 +1393,6 @@ const selectedAreaFeatures = computed((): Feature[] => {
 <style scoped lang="scss">
 .cal-map-outer {
   position:relative;
-}
-// Centered across the top of the map, which no panel covers while it shows.
-.cal-map-place-hint {
-  position: absolute;
-  top: 6px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
 }
 .cal-map-share-button {
   position:absolute;

@@ -50,7 +50,6 @@
             @fit-to-geographies="fitToGeographies"
             @clear-geographies="clearGeographies"
             @upload-saved="rememberSavedGeography($event.id, $event.name, $event.polygon)"
-            @close="setTab({ tab: 'map', sub: '' })"
           />
         </div>
 
@@ -195,7 +194,6 @@
               @update:camera="linkedCamera = $event"
               @open-isochrone="openIsochrone"
               @move-isochrone="moveIsochrone"
-              @place-picked="onPlacePicked"
             >
               <template #sidebar-top>
                 <cal-isochrone-panel
@@ -558,6 +556,7 @@ const {
   scenarioFilterResult,
   scenarioConfig,
   inputsMatchRun,
+  runInputs,
   selectedDateRange,
   savedGeographyAccess,
   savedGeographyLoading,
@@ -638,6 +637,8 @@ watch(() => fetchModeBackend(fetchMode.value), () => { clearScenario() })
 // cancel the navigation the guard just allowed.
 function resetScenario () {
   clearScenario()
+  // Its access analysis ran against this query: a new one starts without it.
+  closeIsochrone()
   setQuery({ transferAt: undefined, transferStops: undefined, transferDate: undefined })
   transfers.settings = decodeTransferSettings(undefined)
   transferView.value = 'summary'
@@ -857,22 +858,15 @@ const advancedReport = computed({
 const pageMapMode = computed(() => mapMode({
   tab: activeTab.value.tab,
   queryRun: querySubmitted.value,
-  hasResults: !!scenarioFilterResult.value,
+  queryLoaded: !!runInputs.value,
   showQueryArea: showBbox.value,
 }))
-const comparisonMapMode = computed(() => mapMode({ tab: 'map', queryRun: true, hasResults: true, showQueryArea: showBbox.value, comparison: true }))
+const comparisonMapMode = computed(() => mapMode({ tab: 'map', queryRun: true, queryLoaded: true, showQueryArea: showBbox.value, comparison: true }))
 
 // Initialize active tab based on advancedReport query parameter
 onMounted(() => {
   if (advancedReport.value) {
     activeTab.value = { tab: 'analysis', sub: '' }
-  }
-  // The home page's "Start an Access Analysis" opens the map, ready for
-  // a click. Read once and dropped, so a reload or a saved query doesn't keep
-  // it.
-  if (query.value.start === 'accessAnalysis') {
-    activeTab.value = { tab: 'map', sub: '' }
-    setQuery({ start: undefined })
   }
 })
 
@@ -1331,16 +1325,19 @@ function onTripPanelClose () {
   mapSelectionClearKey.value++
 }
 
-// Isochrone (#486): what a rider reaches from a point, or what reaches it,
-// opened from a stop's popup or the map's right-click menu. Its settings live
-// in the URL; it needs no scenario, but takes its defaults from one.
+// Access analysis (#486): what a rider reaches from a point, or what reaches
+// it, opened from a stop's popup or the map's right-click menu while a browse
+// query is loaded, and run against that query's start date. Its other
+// settings live in the URL, so a link reopens it once its query runs.
 const {
   params: isochroneParams,
   defaultMode: isochroneDefaultMode,
   update: updateIsochroneParams,
   close: closeIsochroneParams,
 } = useIsochroneParams(urlQuery, {
-  startDate,
+  // Against the loaded query's start date: an analysis runs only while one
+  // is loaded, and a link's waits for its query to run.
+  date: computed(() => runInputs.value?.startDate),
   startTime,
   selectedRouteTypes: scenarioParams.filters.selectedRouteTypes,
 })
@@ -1396,16 +1393,6 @@ watch(tripPanelOpenedSubject, (subject) => {
     closeIsochrone()
   }
 })
-
-// On the Map tab before a query, a click sets the access analysis's place
-// (pageMapMode): the first opens one, and later ones move it.
-function onPlacePicked (point: Point) {
-  if (isochroneParams.value) {
-    moveIsochrone(point)
-  } else {
-    openIsochrone(point, { arriveBy: false })
-  }
-}
 
 // Cross-referencing the map and the Reports tables (#44). Each table's filter,
 // sort and page, kept here because the Reports tab unmounts while the map is
@@ -1692,8 +1679,7 @@ interface RailItem { tab: string, icon: string, label: string, requiresScenario:
 const menuRailItems: RailItem[] = [
   { tab: 'query', icon: 'magnify', label: 'Query', requiresScenario: false },
   { tab: 'filter', icon: 'filter', label: 'Filter', requiresScenario: true },
-  // Before a query, the map picks a place for an access analysis.
-  { tab: 'map', icon: 'map', label: 'Map', requiresScenario: false },
+  { tab: 'map', icon: 'map', label: 'Map', requiresScenario: true },
   { tab: 'report', icon: 'file-chart', label: 'Report', requiresScenario: true },
   { tab: 'analysis', icon: 'chart-scatter-plot', label: 'Analysis', requiresScenario: false },
 ]

@@ -19,10 +19,5 @@
     <nuxt-link class="button is-primary is-large is-fullwidth" :to="{ name: 'tne' }">
       Start Building a Query
     </nuxt-link>
-    <!-- The explorer opens on the map, where a click sets the place: tne.vue
-         reads start=accessAnalysis once. -->
-    <nuxt-link class="button is-primary is-outlined is-large is-fullwidth mt-3" :to="{ name: 'tne', query: { start: 'accessAnalysis' } }">
-      Start an Access Analysis
-    </nuxt-link>
   </div>
 </template>

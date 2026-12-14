@@ -1,10 +1,11 @@
-// The open isochrone's settings (#486), kept in the URL so a link reopens it.
-// isoPlace is set while one is open. Every other key is written only when it
-// differs from its default, and the defaults follow the scenario: its start
-// date, its filter's start time, and its route type filter.
+// The open access analysis's settings (#486), kept in the URL so a link
+// reopens it once its browse query has run. isoPlace is set while one is
+// open. Every other key is written only when it differs from its default,
+// and the defaults follow the scenario: its filter's start time and its route
+// type filter. The date is the loaded query's start date, never the URL's.
 
 import { computed, type ComputedRef, type Ref } from 'vue'
-import { fmtDate, fmtTime, parseDate, type RouteType } from '~~/src/core'
+import { fmtTime, type RouteType } from '~~/src/core'
 import {
   ISOCHRONE_DEFAULT_CUTOFFS,
   ISOCHRONE_DEFAULT_MAX_WALK,
@@ -22,10 +23,11 @@ import {
 } from '~~/src/tl'
 import type { QuerySource } from './pendingQuery'
 
-const ISOCHRONE_KEYS = ['isoPlace', 'isoArriveBy', 'isoDate', 'isoTime', 'isoCutoffs', 'isoMode', 'isoMaxWalk'] as const
+const ISOCHRONE_KEYS = ['isoPlace', 'isoArriveBy', 'isoTime', 'isoCutoffs', 'isoMode', 'isoMaxWalk'] as const
 
 export interface IsochroneParamsState {
-  // undefined while no isochrone is open; set isoPlace through update to open one.
+  // undefined while no analysis is open, or no query is loaded to run it
+  // against; set isoPlace through update to open one.
   params: ComputedRef<IsochroneParams | undefined>
   // What the scenario's route type filter rides, which Transit returns to.
   defaultMode: ComputedRef<IsochroneMode>
@@ -70,10 +72,12 @@ function formatMode (mode: IsochroneMode): string {
   return m.routeTypes ? m.routeTypes.join(',') : 'transit'
 }
 
-// What the defaults follow: the scenario's start date, its filter's start
-// time, and its route type filter.
+// What the settings follow: the loaded query's start date, and the defaults
+// from its filter's start time and its route type filter.
 export interface IsochroneScenarioDefaults {
-  startDate: Ref<Date>
+  // The loaded query's start date (yyyy-MM-dd); undefined while none is
+  // loaded, when there's no analysis to run
+  date: Ref<string | undefined>
   startTime: Ref<Date | undefined>
   selectedRouteTypes: Ref<RouteType[] | undefined>
 }
@@ -81,10 +85,9 @@ export interface IsochroneScenarioDefaults {
 // source: the query the settings are kept in, the page's URL.
 export function useIsochroneParams (source: QuerySource, scenario: IsochroneScenarioDefaults): IsochroneParamsState {
   const { query, setQuery } = source
-  const { startDate, startTime, selectedRouteTypes } = scenario
+  const { date, startTime, selectedRouteTypes } = scenario
 
   const defaults = computed(() => ({
-    date: fmtDate(startDate.value),
     time: startTime.value ? fmtTime(startTime.value, 'HH:mm') : ISOCHRONE_DEFAULT_TIME,
     cutoffs: ISOCHRONE_DEFAULT_CUTOFFS,
     mode: isochroneModeFromRouteTypes(selectedRouteTypes.value),
@@ -94,17 +97,16 @@ export function useIsochroneParams (source: QuerySource, scenario: IsochroneScen
   const params = computed((): IsochroneParams | undefined => {
     const q = query.value
     const place = parseIsochronePlace(q.isoPlace?.toString())
-    if (!place) {
+    if (!place || !date.value) {
       return undefined
     }
     const d = defaults.value
-    const date = parseDate(q.isoDate?.toString())
     const time = q.isoTime?.toString()
     const maxWalk = Number(q.isoMaxWalk)
     return {
       place,
       arriveBy: q.isoArriveBy === 'true',
-      date: date ? fmtDate(date) : d.date,
+      date: date.value,
       time: time && timePattern.test(time) ? time : d.time,
       cutoffs: parseCutoffs(q.isoCutoffs?.toString()) ?? d.cutoffs,
       mode: parseMode(q.isoMode?.toString()) ?? d.mode,
@@ -121,9 +123,6 @@ export function useIsochroneParams (source: QuerySource, scenario: IsochroneScen
     }
     if (next.arriveBy !== undefined) {
       out.isoArriveBy = next.arriveBy ? 'true' : undefined
-    }
-    if (next.date !== undefined) {
-      out.isoDate = next.date === d.date ? undefined : next.date
     }
     if (next.time !== undefined) {
       out.isoTime = next.time === d.time ? undefined : next.time

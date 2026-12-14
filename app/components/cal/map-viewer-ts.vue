@@ -1,5 +1,5 @@
 <template>
-  <div ref="mapelem" :class="[mapClass, { 'cal-map-picking': picksPlace }]" />
+  <div ref="mapelem" :class="mapClass" />
 </template>
 
 <script setup lang="ts">
@@ -41,8 +41,6 @@ const emit = defineEmits([
   'isochroneFromStop',
   'isochroneFromPoint',
   'isochroneOriginMoved',
-  // A click set the isochrone's place (the interaction's place target).
-  'placePicked',
   'seeInTable',
 ])
 
@@ -106,9 +104,6 @@ const props = withDefaults(defineProps<{
   isAllDayMode: true,
   interaction: () => NO_MAP_INTERACTION,
 })
-
-// A click sets the isochrone's place, so the cursor marks the spot.
-const picksPlace = computed(() => props.interaction.click.includes('place'))
 
 // Stages during which we should skip expensive map updates
 const skipUpdateStages = new Set(['departures'])
@@ -332,7 +327,6 @@ onBeforeUnmount(() => {
   isochroneMenu = undefined
   isochroneOriginMarker?.remove()
   isochroneOriginMarker = undefined
-  cancelPlacePick()
   map?.remove()
   map = undefined
 })
@@ -358,8 +352,6 @@ function initMap () {
   // each target looks only at layers that exist.
   map.on('click', mapClick)
   map.on('contextmenu', mapContextMenu)
-  // A double-click zooms; its clicks don't set a place.
-  map.on('dblclick', cancelPlacePick)
   // A move from the user carries the DOM event, as mapMove notes
   map.on('move', (e) => {
     if (props.camera && e.originalEvent) {
@@ -1420,35 +1412,7 @@ const clickTargets: Record<MapClickTarget, (e: maplibre.MapMouseEvent) => boolea
     }
     return true
   },
-  // The isochrone's place, once it's clear the click isn't half of a
-  // double-click, which zooms
-  place (e) {
-    // A click on the place's marker or a popup is theirs.
-    if (e.originalEvent.target !== map?.getCanvas()) {
-      return true
-    }
-    cancelPlacePick()
-    const point: Point = { lon: e.lngLat.lng, lat: e.lngLat.lat }
-    placePickTimer = setTimeout(() => {
-      placePickTimer = undefined
-      emit('placePicked', point)
-    }, PLACE_PICK_DELAY_MS)
-    return true
-  },
 }
-
-// A double-click's two clicks come within this, and its zoom drops them.
-const PLACE_PICK_DELAY_MS = 300
-let placePickTimer: ReturnType<typeof setTimeout> | undefined
-function cancelPlacePick () {
-  clearTimeout(placePickTimer)
-  placePickTimer = undefined
-}
-watch(picksPlace, (picks) => {
-  if (!picks) {
-    cancelPlacePick()
-  }
-})
 
 function selectableGeographyAt (point: maplibre.PointLike): maplibre.MapGeoJSONFeature | undefined {
   return map?.getLayer('selectable-geo-fill') ? map.queryRenderedFeatures(point, { layers: ['selectable-geo-fill'] })[0] : undefined
@@ -1612,11 +1576,6 @@ function mapMouseMove (e: maplibre.MapMouseEvent) {
     /* cal-build-banner and the comparison drawer publish their heights; 0px
        when not shown. */
     height: calc(100vh - var(--cal-build-banner-height, 0px) - var(--cal-compare-drawer-height, 0px));
-  }
-
-  /* While a click sets the isochrone's place */
-  .cal-map-picking .maplibregl-canvas-container.maplibregl-interactive {
-    cursor: crosshair;
   }
 
   /* MapLibre popup container styles (component styles are in map-popup.vue) */

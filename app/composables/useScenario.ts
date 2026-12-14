@@ -542,6 +542,9 @@ export function useScenario (deps: UseScenarioDeps) {
     scenarioFilterResult,
     scenarioConfig,
     inputsMatchRun,
+    // The inputs the loaded run used, pinned: its start date and feed
+    // versions among them. Undefined until a run has loaded.
+    runInputs: run.runInputs,
     selectedDateRange,
     // Query area
     savedGeographyAccess,

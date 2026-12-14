@@ -8,8 +8,7 @@
 //   the Query tab)
 // - features: stops, routes, clusters, flex areas and census areas, whose
 //   popup opens; a click on none of them clears the selection
-// - place: the access analysis's place, set or moved
-export type MapClickTarget = 'geographies' | 'features' | 'place'
+export type MapClickTarget = 'geographies' | 'features'
 
 // What a right-click can go to:
 // - geographies: a selected boundary, deselected
@@ -21,13 +20,12 @@ export type MapContextMenuTarget = 'geographies' | 'accessMenu'
 // - edit: with what changes it, the box's corner handles or the boundaries to
 //   pick from (the Query tab before a query)
 // - show: as the area a query runs on
-// - hide: not at all. Before a query, it shows only while the Query panel is
-//   open; the selection stays in the URL for when it opens again.
+// - hide: not at all
 export type MapQueryArea = 'edit' | 'show' | 'hide'
 
 // Each list is in order of precedence. A click goes to the first target that
-// has something under the pointer; features, place and accessMenu take any
-// click that reaches them. One that no target takes is left to the browser.
+// has something under the pointer; features and accessMenu take any click
+// that reaches them. One that no target takes is left to the browser.
 export interface MapInteraction {
   click: readonly MapClickTarget[]
   contextMenu: readonly MapContextMenuTarget[]
@@ -45,9 +43,9 @@ export interface MapModeState {
   tab: string
   // A query has run, or is running, and its inputs stay as it ran them
   queryRun: boolean
-  // A query's results are loaded. They stay when the inputs reopen, as a
-  // preset box picked from the debug menu does.
-  hasResults: boolean
+  // A browse query has loaded. An access analysis runs against it, so only
+  // a loaded query offers one.
+  queryLoaded: boolean
   // The Map Display setting "Show query area"
   showQueryArea: boolean
   // The comparison's map, beside the page's own
@@ -61,20 +59,15 @@ export function mapMode (s: MapModeState): MapMode {
   if (s.comparison) {
     return { click: ['features'], contextMenu: [], queryArea: settingArea }
   }
+  const access: MapContextMenuTarget[] = s.queryLoaded ? ['accessMenu'] : []
   // Boundaries are picked on the Query tab, until a query runs. After one,
   // the Query tab still shows the area its inputs describe.
   if (s.tab === 'query') {
     return {
       click: ['geographies', 'features'],
-      contextMenu: ['geographies', 'accessMenu'],
+      contextMenu: ['geographies', ...access],
       queryArea: s.queryRun ? 'show' : 'edit',
     }
   }
-  if (!s.queryRun && !s.hasResults) {
-    // Before a query, the Map tab has nothing to select, so a click sets the
-    // access analysis's place.
-    const click: MapClickTarget[] = s.tab === 'map' ? ['place'] : ['features']
-    return { click, contextMenu: ['accessMenu'], queryArea: 'hide' }
-  }
-  return { click: ['features'], contextMenu: ['accessMenu'], queryArea: settingArea }
+  return { click: ['features'], contextMenu: access, queryArea: settingArea }
 }

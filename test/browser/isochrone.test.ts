@@ -3,10 +3,10 @@ import { test, expect, type Download, type Page, type Route } from '@playwright/
 import { isochroneRecording } from '../isochrone-recordings'
 import { PORTLAND_BBOX } from './helpers'
 
-// Isochrones (#486). tlrouter can't run in the test stack, so its one
-// endpoint answers with responses recorded from the real router
-// (scripts/record-isochrone-fixtures.ts). No scenario is needed: the panel
-// opens from the URL, or from the map.
+// Access analysis (#486). It runs only against a loaded browse query, so
+// each test runs one on the local tlserver test database. tlrouter can't run
+// in the test stack, so its one endpoint answers with responses recorded from
+// the real router (scripts/record-isochrone-fixtures.ts).
 
 const PLACE = '45.518898,-122.679303'
 
@@ -22,25 +22,50 @@ async function routeIsochrone (page: Page, name: string): Promise<URL[]> {
   return requests
 }
 
-const panel = (page: Page) => page.locator('.cal-isochrone-panel')
-const legend = (page: Page) => page.locator('.cal-map-legend')
+// Opens /tne on downtown Portland with `params` (an access analysis's, say)
+// and runs the browse query. Resolves to the query's start date, which the
+// run pins into the URL.
+async function runQuery (page: Page, params = ''): Promise<string> {
+  await page.goto(`/tne?bbox=${PORTLAND_BBOX}${params ? `&${params}` : ''}`)
+  await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 30000 })
+  await page.getByRole('button', { name: 'Run Browse Query' }).click()
+  await expect(page.getByText('Browsing query data loaded successfully')).toBeVisible({ timeout: 120000 })
+  await expect(page).toHaveURL(/startDate=/)
+  return new URL(page.url()).searchParams.get('startDate')!
+}
 
-test.describe('Isochrone panel', () => {
-  test('opens from the URL and shows the bands', async ({ page }) => {
+const panel = (page: Page) => page.locator('.cal-isochrone-panel')
+const legend = (page: Page) => page.locator('.cal-map-pane').first().locator('.cal-map-legend')
+const map = (page: Page) => page.locator('.cal-map-pane').first().locator('canvas.maplibregl-canvas')
+const menu = (page: Page) => page.locator('.cal-isochrone-menu-popup')
+
+// Each test runs a browse query first.
+test.describe.configure({ timeout: 150000 })
+
+test.describe('Access analysis panel', () => {
+  test('opens from a link once its query has run, against the query\'s start date', async ({ page }) => {
     const requests = await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoDate=2026-10-27`)
+    await page.goto(`/tne?bbox=${PORTLAND_BBOX}&isoPlace=${PLACE}`)
+    await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 30000 })
+    // Nothing to run against yet.
+    await expect(panel(page)).toHaveCount(0)
+    expect(requests).toHaveLength(0)
+    const startDate = await runQuery(page, `isoPlace=${PLACE}`)
     // Coordinates go in the place box, not the heading.
-    await expect(panel(page).getByLabel('Latitude, longitude')).toHaveValue(PLACE, { timeout: 15000 })
+    await expect(panel(page).getByLabel('Latitude, longitude')).toHaveValue(PLACE)
     await expect(panel(page)).not.toContainText('Access analysis: 45')
+    // The date is the query's, shown and not chosen.
+    const date = panel(page).getByLabel('Date, the browse query\'s start date')
+    await expect(date).toHaveValue(startDate)
+    await expect(date).toHaveAttribute('readonly', '')
     // The bands arrived; the travel time buttons key them, darkest first, and
     // the legend keys only the place.
     await expect(panel(page).getByRole('button', { name: 'Zoom to access extent' })).toBeEnabled()
     await expect(panel(page).getByRole('button', { name: '15 minutes' })).toHaveCSS('background-color', 'rgb(0, 68, 27)')
     await expect(legend(page).getByText('Origin point')).toBeVisible()
-    await expect(legend(page)).not.toContainText('Within')
     const q = requests.at(-1)!.searchParams
     expect(q.get('fromPlace')).toBe(PLACE)
-    expect(q.get('date')).toBe('2026-10-27')
+    expect(q.get('date')).toBe(startDate)
     expect(q.getAll('cutoff')).toEqual(['15m', '30m', '45m'])
     expect(q.get('ignoreRealtimeUpdates')).toBe('true')
     expect(q.has('walkingSpeed')).toBe(false)
@@ -48,7 +73,7 @@ test.describe('Isochrone panel', () => {
 
   test('settings change the request and the URL', async ({ page }) => {
     const requests = await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoDate=2026-10-27`)
+    await runQuery(page, `isoPlace=${PLACE}`)
     await expect(panel(page).getByRole('button', { name: 'Zoom to access extent' })).toBeEnabled({ timeout: 15000 })
 
     await panel(page).getByRole('button', { name: '60 minutes' }).click()
@@ -79,13 +104,13 @@ test.describe('Isochrone panel', () => {
 
   test('downloads the bands and place from the panel and from the Share panel', async ({ page }) => {
     await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoDate=2026-10-27`)
+    const startDate = await runQuery(page, `isoPlace=${PLACE}`)
     const actions = panel(page).locator('.cal-isochrone-actions')
     await expect(actions.getByRole('button', { name: 'Zoom to access extent' })).toBeEnabled({ timeout: 15000 })
     const fromPanel = page.waitForEvent('download')
     await actions.getByRole('button', { name: 'GeoJSON' }).click()
     const panelFile = await fromPanel
-    expect(panelFile.suggestedFilename()).toBe('access-analysis-2026-10-27-0800.geojson')
+    expect(panelFile.suggestedFilename()).toBe(`access-analysis-${startDate}-0800.geojson`)
     await page.getByRole('button', { name: 'Share' }).click()
     const fromShare = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Download access analysis as GeoJSON' }).click()
@@ -96,12 +121,12 @@ test.describe('Isochrone panel', () => {
     expect(shared).toEqual(await read(panelFile))
     const place = shared.features.at(-1)
     expect(place.geometry.coordinates).toEqual([-122.679303, 45.518898])
-    expect(place.properties).toMatchObject({ date: '2026-10-27', time: '08:00' })
+    expect(place.properties).toMatchObject({ date: startDate, time: '08:00' })
   })
 
   test('moves to typed coordinates, and refuses ones that do not parse', async ({ page }) => {
     const requests = await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}`)
+    await runQuery(page, `isoPlace=${PLACE}`)
     const input = panel(page).getByLabel('Latitude, longitude')
     await expect(input).toBeVisible({ timeout: 15000 })
     await input.fill('45.53, -122.66')
@@ -115,7 +140,7 @@ test.describe('Isochrone panel', () => {
 
   test('adds a typed travel time, colored as its band', async ({ page }) => {
     const requests = await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}`)
+    await runQuery(page, `isoPlace=${PLACE}`)
     await panel(page).getByRole('button', { name: 'Add a travel time' }).click({ timeout: 15000 })
     const input = panel(page).getByLabel('Travel time to add')
     await input.fill('soon')
@@ -134,7 +159,7 @@ test.describe('Isochrone panel', () => {
 
   test('never drops a travel time for another, at the router\'s limit of eight', async ({ page }) => {
     await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoCutoffs=10,15,30,45,60,100,120,240`)
+    await runQuery(page, `isoPlace=${PLACE}&isoCutoffs=10,15,30,45,60,100,120,240`)
     await expect(panel(page).getByRole('button', { name: '240 minutes' })).toHaveAttribute('aria-pressed', 'true', { timeout: 15000 })
     await expect(panel(page).getByRole('button', { name: '90 minutes' })).toBeDisabled()
     await expect(panel(page).getByRole('button', { name: 'Add a travel time' })).toBeDisabled()
@@ -152,7 +177,7 @@ test.describe('Isochrone panel', () => {
   test('returns to the scenario\'s route types from walking alone', async ({ page }) => {
     const requests = await routeIsochrone(page, 'bus-only')
     // The scenario is filtered to buses.
-    await page.goto(`/tne?isoPlace=${PLACE}&selectedRouteTypes=3`)
+    await runQuery(page, `isoPlace=${PLACE}&selectedRouteTypes=3`)
     await expect.poll(() => requests.at(-1)?.searchParams.get('mode'), { timeout: 15000 }).toBe('TRANSIT,bus')
     await panel(page).getByRole('button', { name: 'Walk only' }).click()
     await expect.poll(() => requests.at(-1)?.searchParams.get('mode')).toBe('WALK')
@@ -161,26 +186,26 @@ test.describe('Isochrone panel', () => {
     await expect(page).not.toHaveURL(/isoMode/)
   })
 
-  test('shows the date in use again when the date is cleared', async ({ page }) => {
-    await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoDate=2026-10-27`)
-    const date = panel(page).getByPlaceholder('YYYY-MM-DD')
-    await expect(date).toHaveValue('2026-10-27', { timeout: 15000 })
-    await date.fill('')
-    await date.blur()
-    await expect(date).toHaveValue('2026-10-27')
-  })
-
   test('falls back from a time a clock can\'t show', async ({ page }) => {
     const requests = await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoTime=99:99`)
+    await runQuery(page, `isoPlace=${PLACE}&isoTime=99:99`)
     await expect(panel(page).locator('input[type="time"]')).toHaveValue('08:00', { timeout: 15000 })
     await expect.poll(() => requests.at(-1)?.searchParams.get('time')).toBe('08:00:00')
   })
 
+  test('shows the time in use again when the time is cleared', async ({ page }) => {
+    await routeIsochrone(page, 'leaving-from')
+    await runQuery(page, `isoPlace=${PLACE}&isoTime=09:15`)
+    const time = panel(page).locator('input[type="time"]')
+    await expect(time).toHaveValue('09:15', { timeout: 15000 })
+    await time.fill('')
+    await time.blur()
+    await expect(time).toHaveValue('09:15')
+  })
+
   test('keeps flagging unreadable coordinates through other changes', async ({ page }) => {
     await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}`)
+    await runQuery(page, `isoPlace=${PLACE}`)
     const input = panel(page).getByLabel('Latitude, longitude')
     await expect(input).toBeVisible({ timeout: 15000 })
     await input.fill('45.5,')
@@ -194,7 +219,7 @@ test.describe('Isochrone panel', () => {
 
   test('closes the typed travel time once there\'s no room for it', async ({ page }) => {
     await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoCutoffs=10,15,30,45,60,100,120`)
+    await runQuery(page, `isoPlace=${PLACE}&isoCutoffs=10,15,30,45,60,100,120`)
     await panel(page).getByRole('button', { name: 'Add a travel time' }).click({ timeout: 15000 })
     await expect(panel(page).getByLabel('Travel time to add')).toBeVisible()
     await panel(page).getByRole('button', { name: '90 minutes' }).click()
@@ -210,7 +235,7 @@ test.describe('Isochrone panel', () => {
         features: [{ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [] }, properties: { contour: 15, time: 900 } }],
       }),
     }))
-    await page.goto(`/tne?isoPlace=${PLACE}&isoCutoffs=15`)
+    await runQuery(page, `isoPlace=${PLACE}&isoCutoffs=15`)
     await expect(panel(page).getByText('Nothing reachable within these settings.')).toBeVisible({ timeout: 15000 })
     await expect(panel(page).getByRole('button', { name: 'Zoom to access extent' })).toBeDisabled()
   })
@@ -224,7 +249,7 @@ test.describe('Isochrone panel', () => {
       }
       await route.fulfill({ status, contentType: 'application/json', body }).catch(() => {})
     })
-    await page.goto(`/tne?isoPlace=${PLACE}`)
+    await runQuery(page, `isoPlace=${PLACE}`)
     const overlay = panel(page).locator('.cat-loading')
     await expect(overlay).toBeVisible({ timeout: 15000 })
     // Settings stay clickable under a running request.
@@ -239,39 +264,15 @@ test.describe('Isochrone panel', () => {
     await expect(panel(page).getByText('Calculation cancelled.')).toHaveCount(0)
   })
 
-  test('shows the whole calendar when the date picker opens', async ({ page }) => {
-    await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}`)
-    await panel(page).getByRole('button', { name: /Choose date/ }).click({ timeout: 15000 })
-    const calendar = panel(page).getByRole('dialog', { name: 'Choose date' })
-    await expect(calendar).toBeVisible()
-    // Not clipped by the panel's scrolling body: its last row is on screen.
-    await expect(calendar.getByRole('row').last()).toBeInViewport()
-    const body = panel(page).locator('.message-body')
-    await expect(body).toHaveCSS('overflow-y', 'visible')
-    await page.keyboard.press('Escape')
-    await expect(body).toHaveCSS('overflow-y', 'auto')
-  })
-
-  test('shows the time in use again when the time is cleared', async ({ page }) => {
-    await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoTime=09:15`)
-    const time = panel(page).locator('input[type="time"]')
-    await expect(time).toHaveValue('09:15', { timeout: 15000 })
-    await time.fill('')
-    await time.blur()
-    await expect(time).toHaveValue('09:15')
-  })
-
   test('shows the router error', async ({ page }) => {
     await routeIsochrone(page, 'bad-date')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoDate=2026-10-27`)
+    await runQuery(page, `isoPlace=${PLACE}`)
     await expect(panel(page).getByText(/Could not run the access analysis/)).toBeVisible({ timeout: 15000 })
   })
 
   test('closes once confirmed, clearing the URL', async ({ page }) => {
     await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?isoPlace=${PLACE}&isoCutoffs=10,20`)
+    await runQuery(page, `isoPlace=${PLACE}&isoCutoffs=10,20`)
     await expect(panel(page)).toBeVisible({ timeout: 15000 })
     const confirm = page.getByRole('dialog', { name: 'Clear?' })
     // Cancel leaves it as it was.
@@ -286,109 +287,36 @@ test.describe('Isochrone panel', () => {
     await expect(panel(page)).toHaveCount(0)
     await expect(page).not.toHaveURL(/isoPlace|isoCutoffs/)
   })
+})
 
-  test('opens from the map\'s right-click menu', async ({ page }) => {
+test.describe('Starting an access analysis', () => {
+  test('is offered by the map\'s right-click menu once a query has loaded, not before', async ({ page }) => {
     const requests = await routeIsochrone(page, 'arriving-at')
-    await page.goto('/tne')
-    await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 15000 })
-    // The current query's map, the first pane; a comparison adds a second.
-    const canvas = page.locator('.cal-map-pane').first().locator('canvas.maplibregl-canvas')
-    await expect(canvas).toBeVisible()
-    const box = (await canvas.boundingBox())!
-    // Right of the query panel, left of the sidebar.
-    await canvas.click({ button: 'right', position: { x: box.width * 0.55, y: box.height * 0.5 } })
-    await expect(page.locator('.cal-isochrone-menu-popup .dropdown-item')).toHaveCount(2)
+    await page.goto(`/tne?bbox=${PORTLAND_BBOX}`)
+    await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 30000 })
+    await expect(map(page)).toBeVisible()
+    let box = (await map(page).boundingBox())!
+    // Right of the query panel.
+    await map(page).click({ button: 'right', position: { x: box.width * 0.75, y: box.height * 0.5 } })
+    await expect(menu(page)).toHaveCount(0)
+    await runQuery(page)
+    box = (await map(page).boundingBox())!
+    // Left of the sidebar; a run opens the Map tab.
+    await map(page).click({ button: 'right', position: { x: box.width * 0.35, y: box.height * 0.5 } })
+    await expect(menu(page).locator('.dropdown-item')).toHaveCount(2)
     await page.getByRole('menuitem', { name: 'Access analysis to here' }).click()
     await expect(panel(page)).toBeVisible()
     await expect(page).toHaveURL(/isoPlace=.*isoArriveBy=true|isoArriveBy=true.*isoPlace=/)
     await expect.poll(() => requests.at(-1)?.searchParams.has('toPlace')).toBe(true)
   })
-})
 
-// Before a query, the Map tab's clicks set the place (mapInteraction.ts):
-// reached from the home page, or by closing the Query panel.
-test.describe('Access analysis from the map, before a query', () => {
-  const map = (page: Page) => page.locator('.cal-map-pane').first().locator('canvas.maplibregl-canvas')
-  const hint = (page: Page) => page.locator('.cal-map-place-hint')
-  const isoPlace = (page: Page) => new URL(page.url()).searchParams.get('isoPlace')
-
-  test('opens on the map from the home page, where clicks set and move the place', async ({ page }) => {
-    const requests = await routeIsochrone(page, 'leaving-from')
-    await page.goto('/')
-    await page.getByRole('link', { name: 'Start an Access Analysis' }).click()
-    await expect(hint(page)).toBeVisible({ timeout: 15000 })
-    await expect(page.locator('.cal-query')).toHaveCount(0)
-    // Read once and dropped.
-    await expect(page).not.toHaveURL(/start=/)
-    const box = (await map(page).boundingBox())!
-    await map(page).click({ position: { x: box.width * 0.3, y: box.height * 0.5 } })
-    await expect(panel(page)).toBeVisible()
-    await expect(hint(page)).toHaveCount(0)
-    await expect.poll(() => requests.length).toBeGreaterThan(0)
-    // The URL can follow the panel by a moment.
-    await expect(page).toHaveURL(/isoPlace=/)
-    const first = isoPlace(page)
-    await map(page).click({ position: { x: box.width * 0.4, y: box.height * 0.6 } })
-    await expect.poll(() => isoPlace(page)).not.toBe(first)
-  })
-
-  test('closes the Query panel for the map, by its close button or the rail', async ({ page }) => {
+  test('ends with its query: a reset closes it and clears its settings', async ({ page }) => {
     await routeIsochrone(page, 'leaving-from')
-    await page.goto('/tne')
-    await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 15000 })
-    await page.getByRole('button', { name: 'Close the Query panel' }).click()
-    await expect(page.locator('.cal-query')).toHaveCount(0)
-    await expect(hint(page)).toBeVisible()
-    // The Map tab is open before a query; Query reopens the panel, and
-    // closes it again.
-    const rail = page.getByRole('button', { name: 'Query', exact: true })
-    await rail.click()
-    await expect(hint(page)).toHaveCount(0)
-    await rail.click()
-    await expect(hint(page)).toBeVisible()
-  })
-
-  test('hides the query area off the Query tab, and keeps it for when the panel opens again', async ({ page }) => {
-    const mapLegend = page.locator('.cal-map-pane').first().locator('.cal-map-legend')
-    await page.goto(`/tne?bbox=${PORTLAND_BBOX}`)
-    await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 15000 })
-    await expect(mapLegend).toContainText('Bounding Box for Query')
-    await expect(mapLegend).toContainText('SW Bounding Box Corner')
-    await page.getByRole('button', { name: 'Close the Query panel' }).click()
-    await expect(hint(page)).toBeVisible()
-    await expect(mapLegend).not.toContainText('Bounding Box for Query')
-    await expect(page).toHaveURL(new RegExp(`bbox=${PORTLAND_BBOX.replaceAll(',', '(,|%2C)')}`))
+    await runQuery(page, `isoPlace=${PLACE}&isoCutoffs=10,20`)
+    await expect(panel(page)).toBeVisible({ timeout: 15000 })
     await page.getByRole('button', { name: 'Query', exact: true }).click()
-    await expect(mapLegend).toContainText('Bounding Box for Query')
-  })
-
-  test('starts from the map\'s center by keyboard', async ({ page }) => {
-    await routeIsochrone(page, 'leaving-from')
-    await page.goto('/tne')
-    await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 15000 })
-    await page.getByRole('button', { name: 'Close the Query panel' }).click()
-    const center = hint(page).getByRole('button', { name: 'Access analysis from map center' })
-    await center.focus()
-    await page.keyboard.press('Enter')
-    await expect(panel(page)).toBeVisible()
-    await expect(page).toHaveURL(/isoPlace=/)
-  })
-
-  test('leaves clicks to stops and routes once a query has run', async ({ page }) => {
-    test.setTimeout(180000)
-    await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?bbox=${PORTLAND_BBOX}`)
-    await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 30000 })
-    await page.getByRole('button', { name: 'Run Browse Query' }).click()
-    await expect(page.getByText('Browsing query data loaded successfully')).toBeVisible({ timeout: 120000 })
-    // A run opens the Map tab.
-    await expect(page.locator('.cal-query')).toHaveCount(0)
-    await expect(hint(page)).toHaveCount(0)
-    const box = (await map(page).boundingBox())!
-    await map(page).click({ position: { x: box.width * 0.3, y: box.height * 0.5 } })
-    // Longer than a place pick waits for a double-click.
-    await page.waitForTimeout(800)
+    await page.getByRole('button', { name: 'Reset and start a new query' }).click()
     await expect(panel(page)).toHaveCount(0)
-    expect(isoPlace(page)).toBeNull()
+    await expect(page).not.toHaveURL(/isoPlace|isoCutoffs/)
   })
 })

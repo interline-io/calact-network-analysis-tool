@@ -43,13 +43,20 @@
       </div>
 
       <div class="cal-isochrone-row">
-        <cat-field label="Date" label-size="small" class="cal-isochrone-date">
-          <!-- Typing nothing, or a date it can't read, it shows the one in
-                 use again itself. -->
-          <cat-datepicker
+        <!-- The loaded browse query's start date, which the analysis runs
+             against: shown, not chosen. -->
+        <cat-field label-size="small" class="cal-isochrone-date">
+          <template #label>
+            Date
+            <cat-tooltip text="The browse query's start date, which the analysis runs against." position="right">
+              <i class="mdi mdi-information-outline" />
+            </cat-tooltip>
+          </template>
+          <cat-input
             size="small"
-            :date-string="params.date"
-            @update:date-string="update({ date: $event })"
+            readonly
+            :model-value="params.date"
+            v-bind="{ ariaLabel: 'Date, the browse query\'s start date' }"
           />
         </cat-field>
         <!-- A time left blank shows the one in use again once the field
@@ -499,14 +506,6 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
   > .field {
     margin-bottom: 0;
   }
-}
-
-// While the date picker's calendar is open, it shows over the panel's edge
-// rather than being clipped by the scrolling body, as main.scss lets query
-// panels' pickers. Only then: otherwise a panel the sidebar squeezes would
-// spill over the legend instead of scrolling.
-.cal-isochrone-panel :deep(.message-body:has(.cat-datepicker-dropdown.is-active)) {
-  overflow: visible;
 }
 
 // The loading cover sits over these, tall enough for its spinner.

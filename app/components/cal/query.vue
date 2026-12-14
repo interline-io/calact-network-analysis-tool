@@ -1,19 +1,8 @@
 <template>
   <div class="cal-query">
-    <div class="cal-query-header">
-      <cal-title title="Home">
-        Transit Network Explorer
-      </cal-title>
-      <!-- Closing shows the whole map, where a click before a query sets a
-           place for an access analysis. -->
-      <button
-        type="button"
-        class="delete is-large"
-        aria-label="Close the Query panel"
-        title="Close the Query panel"
-        @click="emit('close')"
-      />
-    </div>
+    <cal-title title="Home">
+      Transit Network Explorer
+    </cal-title>
 
     <cat-msg v-if="props.scenarioLoaded" variant="warning">
       <p>A browse query is currently loaded.</p>
@@ -21,9 +10,9 @@
         Reset and start a new query
       </cat-button>
     </cat-msg>
-    <p v-else class="content">
-      To explore stops, routes, and frequencies on the map and in tabular view, start by specifying your desired date range and geographic bounds, then click <em>Run Browse Query</em>. For more specialized analysis, click <em>Run Advanced Analysis</em>. Or to explore where riders can travel from a place, close this panel.
-    </p>
+    <cat-msg v-else variant="info">
+      <p>Start by specifying your desired date range and geographic bounds. To explore stops, routes, and frequencies on the map and in tabular view click <em>Run Browse Query</em>. Or for more specialized analysis, click <em>Run Advanced Analysis</em>.</p>
+    </cat-msg>
 
     <!-- A named form makes the query controls a landmark screen reader
          users can jump to. All buttons inside are type=button and the
@@ -490,8 +479,6 @@ const emit = defineEmits([
   'resetScenario',
   // A file was saved as a boundary, so its polygon is already in hand
   'uploadSaved',
-  // Close the panel, for the map
-  'close',
 ])
 
 const props = defineProps<{
@@ -893,12 +880,6 @@ const validQueryParams = computed(() => {
 </script>
 
 <style scoped lang="scss">
-  .cal-query-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
   .cal-boundary-actions {
     display: flex;
     justify-content: flex-end;

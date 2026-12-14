@@ -1,68 +1,52 @@
 import { describe, it, expect } from 'vitest'
 import { mapMode } from '../../app/composables/mapMode'
 
-const before = { queryRun: false, hasResults: false, showQueryArea: true }
-const after = { queryRun: true, hasResults: true, showQueryArea: true }
+const before = { queryRun: false, queryLoaded: false, showQueryArea: true }
+const after = { queryRun: true, queryLoaded: true, showQueryArea: true }
 
 describe('mapMode', () => {
-  describe('before a query', () => {
-    it('edits the query area on the Query tab, where clicks pick boundaries ahead of features', () => {
+  describe('on the Query tab', () => {
+    it('edits the query area before a query, where clicks pick boundaries ahead of features', () => {
       expect(mapMode({ tab: 'query', ...before })).toEqual({
         click: ['geographies', 'features'],
-        contextMenu: ['geographies', 'accessMenu'],
+        contextMenu: ['geographies'],
         queryArea: 'edit',
       })
     })
 
-    it('hides the query area on the Map tab, where a click sets the isochrone\'s place', () => {
-      expect(mapMode({ tab: 'map', ...before })).toEqual({
-        click: ['place'],
-        contextMenu: ['accessMenu'],
-        queryArea: 'hide',
-      })
-    })
-
-    it('hides the query area whatever the Show query area setting', () => {
-      for (const tab of ['map', 'analysis']) {
-        expect(mapMode({ tab, ...before }).queryArea).toBe('hide')
-      }
-    })
-  })
-
-  describe('once a query has run', () => {
-    it('shows the area on the Query tab, even with Show query area off', () => {
+    it('shows the area once a query has run, even with Show query area off', () => {
       expect(mapMode({ tab: 'query', ...after, showQueryArea: false }).queryArea).toBe('show')
     })
 
-    it('selects features on the Map tab, and shows the area as the setting says', () => {
-      expect(mapMode({ tab: 'map', ...after })).toEqual({
-        click: ['features'],
-        contextMenu: ['accessMenu'],
-        queryArea: 'show',
-      })
-      expect(mapMode({ tab: 'map', ...after, showQueryArea: false }).queryArea).toBe('hide')
+    it('offers an access analysis on right-click once a query has loaded', () => {
+      expect(mapMode({ tab: 'query', ...after }).contextMenu).toEqual(['geographies', 'accessMenu'])
+    })
+  })
+
+  describe('on the other tabs', () => {
+    it('selects features, and shows the area as the setting says', () => {
+      for (const s of [before, after]) {
+        expect(mapMode({ tab: 'map', ...s }).click).toEqual(['features'])
+        expect(mapMode({ tab: 'map', ...s }).queryArea).toBe('show')
+        expect(mapMode({ tab: 'map', ...s, showQueryArea: false }).queryArea).toBe('hide')
+      }
     })
 
-    it('keeps a loaded map selecting features when its inputs reopen', () => {
-      // As a preset box picked from the debug menu does: results stay loaded.
-      const reopened = { queryRun: false, hasResults: true, showQueryArea: true }
-      expect(mapMode({ tab: 'map', ...reopened })).toEqual({
-        click: ['features'],
-        contextMenu: ['accessMenu'],
-        queryArea: 'show',
-      })
-      // The Query tab edits the area again, as it did before mapMode.
-      expect(mapMode({ tab: 'query', ...reopened }).queryArea).toBe('edit')
+    it('offers an access analysis only once a query has loaded', () => {
+      expect(mapMode({ tab: 'map', ...before }).contextMenu).toEqual([])
+      expect(mapMode({ tab: 'map', ...after }).contextMenu).toEqual(['accessMenu'])
+      // A run still loading has no query yet to run against.
+      expect(mapMode({ tab: 'map', ...after, queryLoaded: false }).contextMenu).toEqual([])
     })
 
-    it('selects features from the other tabs', () => {
-      for (const tab of ['filter', 'report', 'analysis']) {
+    it('selects features from every tab but the Query tab', () => {
+      for (const tab of ['filter', 'map', 'report', 'analysis']) {
         expect(mapMode({ tab, ...after }).click).toEqual(['features'])
       }
     })
   })
 
-  it('leaves access analysis to the page\'s map, not the comparison\'s, and follows the setting', () => {
+  it('gives the comparison\'s map features only, and follows the setting', () => {
     expect(mapMode({ tab: 'map', ...after, comparison: true })).toEqual({
       click: ['features'],
       contextMenu: [],
