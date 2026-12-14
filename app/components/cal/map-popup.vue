@@ -226,7 +226,7 @@ defineEmits<{
   prev: []
   next: []
   showTrips: [featureType: PopupFeatureData['featureType'], featureId: string | number]
-  // Open an isochrone from this stop.
+  // An access analysis from this stop.
   accessAnalysis: [featureId: string | number]
   // A stop's or cluster's transfers, in the Reports tab.
   openTransfers: [featureType: PopupFeatureData['featureType'], featureId: string | number]

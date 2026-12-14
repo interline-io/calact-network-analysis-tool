@@ -34,10 +34,10 @@ async function runQuery (page: Page, params = ''): Promise<string> {
   return new URL(page.url()).searchParams.get('startDate')!
 }
 
-const panel = (page: Page) => page.locator('.cal-isochrone-panel')
+const panel = (page: Page) => page.locator('.cal-access-panel')
 const legend = (page: Page) => page.locator('.cal-map-pane').first().locator('.cal-map-legend')
 const map = (page: Page) => page.locator('.cal-map-pane').first().locator('canvas.maplibregl-canvas')
-const menu = (page: Page) => page.locator('.cal-isochrone-menu-popup')
+const menu = (page: Page) => page.locator('.cal-access-menu-popup')
 
 // Each test runs a browse query first.
 test.describe.configure({ timeout: 150000 })
@@ -58,10 +58,12 @@ test.describe('Access analysis panel', () => {
     const date = panel(page).getByLabel('Date, the browse query\'s start date')
     await expect(date).toHaveValue(startDate)
     await expect(date).toHaveAttribute('readonly', '')
-    // The bands arrived; the travel time buttons key them, darkest first, and
-    // the legend keys only the place.
+    // The bands arrived; the travel time buttons key them, darkest first.
     await expect(panel(page).getByRole('button', { name: 'Zoom to access extent' })).toBeEnabled()
     await expect(panel(page).getByRole('button', { name: '15 minutes' })).toHaveCSS('background-color', 'rgb(0, 68, 27)')
+    // The legend steps aside for the panel; opened, it keys the place.
+    await expect(legend(page).getByText('Origin point')).toBeHidden()
+    await legend(page).getByRole('button', { name: 'Legend' }).click()
     await expect(legend(page).getByText('Origin point')).toBeVisible()
     const q = requests.at(-1)!.searchParams
     expect(q.get('fromPlace')).toBe(PLACE)
@@ -75,6 +77,8 @@ test.describe('Access analysis panel', () => {
     const requests = await routeIsochrone(page, 'leaving-from')
     await runQuery(page, `isoPlace=${PLACE}`)
     await expect(panel(page).getByRole('button', { name: 'Zoom to access extent' })).toBeEnabled({ timeout: 15000 })
+    // Open the legend, which steps aside for the panel, to read its place key.
+    await legend(page).getByRole('button', { name: 'Legend' }).click()
 
     await panel(page).getByRole('button', { name: '60 minutes' }).click()
     await expect(page).toHaveURL(/isoCutoffs=15%2C30%2C45%2C60|isoCutoffs=15,30,45,60/)
@@ -105,7 +109,7 @@ test.describe('Access analysis panel', () => {
   test('downloads the bands and place from the panel and from the Share panel', async ({ page }) => {
     await routeIsochrone(page, 'leaving-from')
     const startDate = await runQuery(page, `isoPlace=${PLACE}`)
-    const actions = panel(page).locator('.cal-isochrone-actions')
+    const actions = panel(page).locator('.cal-access-actions')
     await expect(actions.getByRole('button', { name: 'Zoom to access extent' })).toBeEnabled({ timeout: 15000 })
     const fromPanel = page.waitForEvent('download')
     await actions.getByRole('button', { name: 'GeoJSON' }).click()

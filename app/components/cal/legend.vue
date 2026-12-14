@@ -7,10 +7,9 @@
       variant="dark"
     >
       <div class="cal-map-legend-box">
-        <!-- Admin Boundary selection. Unselected boundaries are drawn only
-             while they can be picked. -->
-        <div v-if="geomSource === 'adminBoundary' && queryAreaShown" class="cal-map-legend-section">
-          <div v-if="editingArea">
+        <!-- Admin Boundary selection -->
+        <div v-if="geomSource === 'adminBoundary'" class="cal-map-legend-section">
+          <div>
             <div class="legend-item legend-marker-square cal-legend-geo-unselected" />
             <div>Unselected boundary</div>
           </div>
@@ -26,39 +25,37 @@
             <div>Boundary for Query</div>
           </div>
         </div>
-        <!-- BBOX. Its corners are drawn only while it can be dragged. -->
-        <div v-else-if="queryAreaShown" class="cal-map-legend-section">
+        <!-- BBOX -->
+        <div v-else-if="props.displayEditBboxMode || props.showBbox" class="cal-map-legend-section">
           <div>
             <div class="legend-item legend-marker-square" style="border:solid red 1px;" />
             <div>Bounding Box for Query</div>
           </div>
-          <template v-if="editingArea && geomSource === 'bbox'">
-            <div>
-              <div class="legend-item legend-marker-round">
-                <i class="mdi mdi-arrow-bottom-left" />
-              </div>
-              <div>SW Bounding Box Corner</div>
+          <div>
+            <div class="legend-item legend-marker-round">
+              <i class="mdi mdi-arrow-bottom-left" />
             </div>
-            <div>
-              <div class="legend-item legend-marker-round">
-                <i class="mdi mdi-arrow-top-right" />
-              </div>
-              <div>NE Bounding Box Corner</div>
+            <div>SW Bounding Box Corner</div>
+          </div>
+          <div>
+            <div class="legend-item legend-marker-round">
+              <i class="mdi mdi-arrow-top-right" />
             </div>
-          </template>
+            <div>NE Bounding Box Corner</div>
+          </div>
         </div>
 
-        <!-- Isochrone: its place. The panel's travel time buttons key its
-             bands. -->
-        <div v-if="props.isochronePlace" class="cal-map-legend-section">
+        <!-- Access analysis: its place. The panel's travel time buttons key
+             its bands. -->
+        <div v-if="props.accessPlace" class="cal-map-legend-section">
           <div class="legend-heading">
             Access analysis:
           </div>
           <div>
-            <div class="legend-item cal-isochrone-glyph cal-isochrone-glyph-small" :class="props.isochronePlace === 'destination' ? 'cal-isochrone-glyph-destination' : 'cal-isochrone-glyph-origin'">
-              <i v-if="props.isochronePlace === 'destination'" class="mdi mdi-flag-checkered" />
+            <div class="legend-item cal-access-glyph cal-access-glyph-small" :class="props.accessPlace === 'destination' ? 'cal-access-glyph-destination' : 'cal-access-glyph-origin'">
+              <i v-if="props.accessPlace === 'destination'" class="mdi mdi-flag-checkered" />
             </div>
-            <div>{{ props.isochronePlace === 'destination' ? 'Destination point' : 'Origin point' }}</div>
+            <div>{{ props.accessPlace === 'destination' ? 'Destination point' : 'Origin point' }}</div>
           </div>
         </div>
 
@@ -203,7 +200,6 @@ import {
   type DataDisplayMode,
   type UnitSystem,
 } from '~~/src/core'
-import type { MapQueryArea } from '~/composables/mapMode'
 
 interface StyleItem {
   label: string
@@ -217,9 +213,10 @@ const props = defineProps<{
   hideUnmarked: boolean
   isAllDayMode: boolean
   unitSystem: UnitSystem
-  // How the query area was chosen, and how the map draws it
+  // How the query area was chosen
   geomSource: string
-  queryArea: MapQueryArea
+  displayEditBboxMode?: boolean
+  showBbox?: boolean
   // A saved or uploaded boundary (or saved boundaries) is drawn
   hasBoundary?: boolean
   // Flex Services props
@@ -233,9 +230,10 @@ const props = defineProps<{
   choroplethClassification?: ChoroplethClassification
   // Stop clusters
   hasClusterData?: boolean
-  // The open isochrone's place: one to leave from or to arrive at, while one
-  // is open. Not a boolean: Vue casts an absent boolean prop to false.
-  isochronePlace?: 'origin' | 'destination'
+  // The open access analysis's place: one to leave from or to arrive at,
+  // while one is open. Not a boolean: Vue casts an absent boolean prop to
+  // false.
+  accessPlace?: 'origin' | 'destination'
 }>()
 
 defineEmits<{
@@ -247,12 +245,13 @@ const open = defineModel<boolean>('open', { default: true })
 
 const showChoropleth = computed(() => props.showAggAreas && props.hasChoroplethData)
 
-// The query area's rows follow what the map draws of it. In the saved or
-// uploaded boundary mode, there's an area only once there's a boundary.
-const editingArea = computed(() => props.queryArea === 'edit')
-const queryAreaShown = computed(() => props.queryArea !== 'hide' && (props.geomSource !== 'custom' || !!props.hasBoundary))
+// In the saved or uploaded boundary mode, the query area shows only once
+// there's a boundary
+const queryAreaShown = computed(() => props.geomSource === 'custom'
+  ? !!(props.showBbox && props.hasBoundary)
+  : props.displayEditBboxMode || props.showBbox || props.geomSource === 'adminBoundary')
 
-const shouldShowLegend = computed(() => !!props.isochronePlace || props.hasData || props.hasFlexData || props.hasClusterData || queryAreaShown.value || showChoropleth.value)
+const shouldShowLegend = computed(() => !!props.accessPlace || props.hasData || props.hasFlexData || props.hasClusterData || queryAreaShown.value || showChoropleth.value)
 
 function bucketLabel (i: number): string {
   const c = props.choroplethClassification

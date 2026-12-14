@@ -164,6 +164,8 @@
               :query-polygon="queryPolygon"
               :viewport-geographies="viewportGeographies"
               :scenario-filter-result="scenarioFilterResult"
+              :display-edit-bbox-mode="displayEditBboxMode"
+              :show-bbox="showBboxOnMap"
               :choropleth-features="choroplethFeatures"
               :stop-buffer-features="stopBufferFeatures"
               :choropleth-classification="choroplethClassification"
@@ -171,17 +173,12 @@
               :loading-stage="loadingProgress?.currentStage"
               :panel-width="activeTabPanelWidth"
               :fit-overlay-key="fitOverlayKey"
-              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row"
+              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row || !!access.params"
               :clear-selection-key="mapSelectionClearKey"
               :focus="mapFocus"
               :selected-geoid="selectedAggregationGeoid"
               :camera="comparing ? linkedCamera : undefined"
-              :isochrone-features="isochroneFeatures"
-              :isochrone-origin="isochroneParams?.place"
-              :isochrone-arrive-by="isochroneParams?.arriveBy"
-              :fit-isochrone-key="fitIsochroneKey"
-              :access-download="accessDownload"
-              :mode="pageMapMode"
+              :access="access.mapState"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
               @toggle-geography="toggleGeography"
@@ -192,30 +189,29 @@
               @see-in-table="seeInTable"
               @selection-cleared="closeTripPanel"
               @update:camera="linkedCamera = $event"
-              @open-isochrone="openIsochrone"
-              @move-isochrone="moveIsochrone"
+              @access="access.request"
             >
               <template #sidebar-top>
-                <cal-isochrone-panel
-                  v-if="isochroneParams"
-                  :params="isochroneParams"
-                  :stop-name="isochroneStopName"
-                  :default-mode="isochroneDefaultMode"
+                <cal-access-panel
+                  v-if="access.params"
+                  :params="access.params"
+                  :stop-name="access.stopName"
+                  :default-mode="access.defaultMode"
                   :unit-system="unitSystem"
-                  :bands="isochroneBands"
-                  :loading="isochroneShowLoading"
-                  :error="isochroneError"
-                  :empty="isochroneEmpty"
-                  :cancelled="isochroneCancelled"
-                  :render="isochroneRender"
-                  :download="accessDownload"
-                  @update="updateIsochroneParams"
-                  @move="moveIsochrone"
-                  @update:render="Object.assign(isochroneRender, $event)"
-                  @zoom="fitIsochroneKey++"
-                  @cancel="cancelIsochrone"
-                  @retry="retryIsochrone"
-                  @close="closeIsochrone"
+                  :bands="access.bands"
+                  :loading="access.showLoading"
+                  :error="access.error"
+                  :empty="access.empty"
+                  :cancelled="access.cancelled"
+                  :render="access.render"
+                  :download="access.download"
+                  @update="access.update"
+                  @move="(place: Point) => access.request({ kind: 'move', place })"
+                  @update:render="Object.assign(access.render, $event)"
+                  @zoom="access.zoom()"
+                  @cancel="access.cancel()"
+                  @retry="access.retry()"
+                  @close="access.close()"
                 />
                 <!-- Keyed by subject, so each feature opens fresh. -->
                 <cal-trip-panel
@@ -263,6 +259,7 @@
               :census-geographies-selected="comparison.censusGeographiesSelected"
               :query-polygon="comparison.queryPolygon"
               :scenario-filter-result="comparison.scenarioFilterResult"
+              :show-bbox="showBbox"
               :choropleth-features="comparison.choroplethFeatures"
               :stop-buffer-features="comparison.stopBufferFeatures"
               :choropleth-classification="comparison.choroplethClassification"
@@ -270,7 +267,6 @@
               :loading-stage="comparison.loadingProgress?.currentStage"
               :sidebar-panel-open="comparisonPanelOpen"
               :selected-geoid="selectedAggregationGeoid"
-              :mode="comparisonMapMode"
               @select-aggregation="onSelectAggregation"
             >
               <template #sidebar-top>
@@ -466,10 +462,9 @@ import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scen
 import { fetchModeBackend, sameInputValues } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
-import { useIsochroneParams } from '~/composables/useIsochroneParams'
-import { isochroneFetcher, useIsochrone } from '~/composables/useIsochrone'
-import { mapMode } from '~/composables/mapMode'
-import { formatIsochronePlace, fvidsForVersions, geographyBboxQuery, isochroneDownload, isochroneMapFeatures } from '~~/src/tl'
+import { useAccessAnalysis } from '~/composables/useAccessAnalysis'
+import { isochroneFetcher } from '~/composables/useIsochrone'
+import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
   CensusGeography,
@@ -638,7 +633,7 @@ watch(() => fetchModeBackend(fetchMode.value), () => { clearScenario() })
 function resetScenario () {
   clearScenario()
   // Its access analysis ran against this query: a new one starts without it.
-  closeIsochrone()
+  access.close()
   setQuery({ transferAt: undefined, transferStops: undefined, transferDate: undefined })
   transfers.settings = decodeTransferSettings(undefined)
   transferView.value = 'summary'
@@ -853,15 +848,15 @@ const advancedReport = computed({
   }
 })
 
-// What each map's clicks go to and how it draws the query area, from the
-// open tab and whether a query has run (mapMode.ts)
-const pageMapMode = computed(() => mapMode({
-  tab: activeTab.value.tab,
-  queryRun: querySubmitted.value,
-  queryLoaded: !!runInputs.value,
-  showQueryArea: showBbox.value,
-}))
-const comparisonMapMode = computed(() => mapMode({ tab: 'map', queryRun: true, queryLoaded: true, showQueryArea: showBbox.value, comparison: true }))
+// showBboxOnMap controls the bbox outline — visible when the filter toggle is on or on the query tab
+const showBboxOnMap = computed(() => showBbox.value || activeTab.value.tab === 'query')
+
+// displayEditBboxMode controls drag handles — only on query tab before query submission
+watch([activeTab, geomSource, querySubmitted], () => {
+  displayEditBboxMode.value = activeTab.value.tab === 'query' && geomSource.value === 'bbox' && !querySubmitted.value
+})
+
+const displayEditBboxMode = ref(activeTab.value.tab === 'query' && (query.value.geomSource?.toString() || 'bbox') === 'bbox')
 
 // Initialize active tab based on advancedReport query parameter
 onMounted(() => {
@@ -1325,72 +1320,25 @@ function onTripPanelClose () {
   mapSelectionClearKey.value++
 }
 
-// Access analysis (#486): what a rider reaches from a point, or what reaches
-// it, opened from a stop's popup or the map's right-click menu while a browse
-// query is loaded, and run against that query's start date. Its other
-// settings live in the URL, so a link reopens it once its query runs.
-const {
-  params: isochroneParams,
-  defaultMode: isochroneDefaultMode,
-  update: updateIsochroneParams,
-  close: closeIsochroneParams,
-} = useIsochroneParams(urlQuery, {
-  // Against the loaded query's start date: an analysis runs only while one
-  // is loaded, and a link's waits for its query to run.
+// Access analysis (#486): what a rider reaches from a place, or what reaches
+// it, run against the loaded browse query's start date, and opened from a
+// stop's popup or the map's right-click menu (useAccessAnalysis.ts). It
+// shares the sidebar with the trip panel: opening one closes the other.
+const access = reactive(useAccessAnalysis({
+  source: urlQuery,
   date: computed(() => runInputs.value?.startDate),
   startTime,
   selectedRouteTypes: scenarioParams.filters.selectedRouteTypes,
-})
-const {
-  bands: isochroneBands,
-  answered: isochroneAnswered,
-  showLoading: isochroneShowLoading,
-  error: isochroneError,
-  empty: isochroneEmpty,
-  render: isochroneRender,
-  cancelled: isochroneCancelled,
-  cancel: cancelIsochrone,
-  retry: retryIsochrone,
-} = useIsochrone(isochroneParams, isochroneFetcher(useApiEndpoint('/routing/isochrone', 'default')))
-const isochroneFeatures = computed(() => isochroneMapFeatures(isochroneBands.value))
-// Its bands and place to download, from the panel or the map's Share panel:
-// described by the settings the bands answer, which lag changed settings
-// until the new bands arrive. The stop's name goes with its own place only.
-const accessDownload = computed(() => {
-  const answered = isochroneAnswered.value
-  if (!answered || !isochroneBands.value.length || isochroneEmpty.value) {
-    return undefined
-  }
-  const current = isochroneParams.value?.place
-  const atStop = current && formatIsochronePlace(current) === formatIsochronePlace(answered.place)
-  return isochroneDownload(answered, isochroneBands.value, atStop ? isochroneStopName.value : undefined)
-})
-const fitIsochroneKey = ref(0)
-// The stop it was opened from, until the place moves off it. Not in the URL:
-// a link reopens it by its coordinates.
-const isochroneStopName = ref<string | undefined>(undefined)
-
-// The isochrone panel and the trip panel share the sidebar: opening one
-// closes the other.
-function openIsochrone (point: Point, opts: { arriveBy: boolean, stopName?: string }) {
-  if (tripPanelOpenedSubject.value) {
-    onTripPanelClose()
-  }
-  isochroneStopName.value = opts.stopName
-  // Other settings stay, so opening from another stop compares like with like.
-  updateIsochroneParams({ place: point, arriveBy: opts.arriveBy })
-}
-function moveIsochrone (point: Point) {
-  isochroneStopName.value = undefined
-  updateIsochroneParams({ place: point })
-}
-function closeIsochrone () {
-  isochroneStopName.value = undefined
-  closeIsochroneParams()
-}
+  fetcher: isochroneFetcher(useApiEndpoint('/routing/isochrone', 'default')),
+  beforeOpen: () => {
+    if (tripPanelOpenedSubject.value) {
+      onTripPanelClose()
+    }
+  },
+}))
 watch(tripPanelOpenedSubject, (subject) => {
-  if (subject && isochroneParams.value) {
-    closeIsochrone()
+  if (subject && access.params) {
+    access.close()
   }
 })
 

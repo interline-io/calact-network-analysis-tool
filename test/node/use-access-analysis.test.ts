@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { effectScope, nextTick, ref } from 'vue'
+import type { LocationQuery } from 'vue-router'
+import { memoryQuery, querySource } from '../../app/composables/pendingQuery'
+import { useAccessAnalysis } from '../../app/composables/useAccessAnalysis'
+import type { IsochroneFetcher } from '../../app/composables/useIsochrone'
+import { isochroneRecording } from '../isochrone-recordings'
+
+// The router can't run in the test stack, so its one fetch is answered with
+// recorded responses.
+
+const PLACE = { lat: 45.518898, lon: -122.679303 }
+const ELSEWHERE = { lat: 45.53, lon: -122.66 }
+
+// date: the loaded query's start date; null while none is loaded
+function setup (initial: LocationQuery = {}, date: string | null = '2026-12-14') {
+  const { store, pending } = memoryQuery(initial)
+  const queries: URLSearchParams[] = []
+  const fetcher: IsochroneFetcher = async (query) => {
+    queries.push(query)
+    const { status, body } = isochroneRecording('leaving-from')
+    return { status, body }
+  }
+  const loadedDate = ref<string | undefined>(date ?? undefined)
+  const beforeOpen = vi.fn()
+  const scope = effectScope()
+  const access = scope.run(() => useAccessAnalysis({
+    source: querySource(pending),
+    date: loadedDate,
+    startTime: ref(undefined),
+    selectedRouteTypes: ref(undefined),
+    fetcher,
+    beforeOpen,
+  }))!
+  return { store, queries, loadedDate, beforeOpen, scope, access }
+}
+
+async function settle () {
+  await vi.advanceTimersByTimeAsync(400)
+  await nextTick()
+}
+
+describe('useAccessAnalysis', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('offers and runs nothing until a query has loaded, then runs a link\'s on its date', async () => {
+    const { queries, loadedDate, scope, access } = setup({ isoPlace: '45.518898,-122.679303' }, null)
+    await settle()
+    expect(access.mapState.value.offered).toBe(false)
+    expect(access.params.value).toBeUndefined()
+    expect(queries).toHaveLength(0)
+    loadedDate.value = '2026-12-14'
+    await settle()
+    expect(access.mapState.value.offered).toBe(true)
+    expect(access.params.value?.date).toBe('2026-12-14')
+    expect(queries.at(-1)?.get('date')).toBe('2026-12-14')
+    scope.stop()
+  })
+
+  it('opens at a place, giving the sidebar way first', async () => {
+    const { store, beforeOpen, scope, access } = setup()
+    access.request({ kind: 'open', place: PLACE, arriveBy: true, stopName: 'Main St & 1st Ave' })
+    await settle()
+    expect(beforeOpen).toHaveBeenCalledOnce()
+    expect(store.value.isoPlace).toBe('45.518898,-122.679303')
+    expect(store.value.isoArriveBy).toBe('true')
+    expect(access.stopName.value).toBe('Main St & 1st Ave')
+    expect(access.mapState.value.place).toEqual(PLACE)
+    expect(access.mapState.value.arriveBy).toBe(true)
+    scope.stop()
+  })
+
+  it('names the download for its stop only while the bands answer that stop\'s place', async () => {
+    const { scope, access } = setup()
+    access.request({ kind: 'open', place: PLACE, arriveBy: false, stopName: 'Main St & 1st Ave' })
+    await settle()
+    expect(access.download.value?.features.at(-1)?.properties.name).toBe('Main St & 1st Ave')
+    expect(access.mapState.value.download).toBe(access.download.value)
+    access.request({ kind: 'move', place: ELSEWHERE })
+    await nextTick()
+    // The bands still answer the stop's place until the new ones arrive, and
+    // the name has gone with the move.
+    expect(access.download.value?.features.at(-1)?.properties.name).toBe('45.518898,-122.679303')
+    await settle()
+    expect(access.download.value?.features.at(-1)?.properties.name).toBe('45.530000,-122.660000')
+    scope.stop()
+  })
+
+  it('counts zoom requests for the map', () => {
+    const { scope, access } = setup()
+    const before = access.mapState.value.zoomKey
+    access.zoom()
+    expect(access.mapState.value.zoomKey).toBe(before + 1)
+    scope.stop()
+  })
+
+  it('closes, clearing its settings', async () => {
+    const { store, scope, access } = setup({ isoPlace: '45.518898,-122.679303', isoCutoffs: '10,20' })
+    await settle()
+    expect(access.params.value).toBeDefined()
+    access.close()
+    await settle()
+    expect(store.value.isoPlace).toBeUndefined()
+    expect(store.value.isoCutoffs).toBeUndefined()
+    expect(access.params.value).toBeUndefined()
+    expect(access.mapState.value.place).toBeUndefined()
+    scope.stop()
+  })
+})

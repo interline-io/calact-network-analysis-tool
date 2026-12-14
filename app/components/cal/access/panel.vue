@@ -1,5 +1,5 @@
 <template>
-  <div class="cal-sidebar-panel cal-isochrone-panel">
+  <div class="cal-sidebar-panel cal-access-panel">
     <cat-msg
       :title="stopName ? `Access analysis: ${stopName}` : 'Access analysis'"
       expandable
@@ -10,7 +10,7 @@
     >
       <!-- Toggle buttons bind ariaPressed and ariaLabel in an object: vue-tsc
              reads the hyphenated attributes lint asks for as native ones. -->
-      <div class="cal-isochrone-row">
+      <div class="cal-access-row">
         <div role="group" aria-label="Direction">
           <cat-field addons>
             <div v-for="d of directions" :key="d.label" class="control">
@@ -27,7 +27,7 @@
         </div>
         <!-- Typed, pasted or copied; the icon is the marker's shape. -->
         <cat-input
-          class="cal-isochrone-place"
+          class="cal-access-place"
           size="small"
           :model-value="placeText"
           :model-modifiers="{ lazy: true, trim: true }"
@@ -42,10 +42,10 @@
         />
       </div>
 
-      <div class="cal-isochrone-row">
+      <div class="cal-access-row">
         <!-- The loaded browse query's start date, which the analysis runs
              against: shown, not chosen. -->
-        <cat-field label-size="small" class="cal-isochrone-date">
+        <cat-field label-size="small" class="cal-access-date">
           <template #label>
             Date
             <cat-tooltip text="The browse query's start date, which the analysis runs against." position="right">
@@ -61,7 +61,7 @@
         </cat-field>
         <!-- A time left blank shows the one in use again once the field
                loses focus. -->
-        <div class="cal-isochrone-time" @focusout="restoreTime">
+        <div class="cal-access-time" @focusout="restoreTime">
           <cat-field :label="params.arriveBy ? 'Arrive by' : 'Leave at'" label-size="small">
             <cal-timepicker
               :key="timeKey"
@@ -72,7 +72,7 @@
             />
           </cat-field>
         </div>
-        <cat-field label-size="small" class="cal-isochrone-walk">
+        <cat-field label-size="small" class="cal-access-walk">
           <template #label>
             Max walk
             <cat-tooltip text="The farthest walk to the first stop, or from the last." position="left">
@@ -92,7 +92,7 @@
       </div>
 
       <div role="group" aria-label="Travel time">
-        <cat-field label="Travel time" label-size="small" addons class="cal-isochrone-cutoffs">
+        <cat-field label="Travel time" label-size="small" addons class="cal-access-cutoffs">
           <div v-for="m of cutoffChoices" :key="m" class="control is-expanded">
             <cat-button
               size="small"
@@ -129,7 +129,7 @@
           @update:model-value="addCutoff"
         />
       </cat-field>
-      <p v-if="cutoffInvalid" class="cal-isochrone-error">
+      <p v-if="cutoffInvalid" class="cal-access-error">
         A time from 1 minute to 4 hours, such as 90, 1h30m or 2h.
       </p>
 
@@ -170,10 +170,10 @@
       <!-- The result's status and actions. While a request runs, once it
              has taken a while, they're covered; a click on the cover cancels
              the request, and a change to a setting replaces it. -->
-      <div class="cal-isochrone-results">
+      <div class="cal-access-results">
         <cat-loading :active="loading" can-cancel @cancel="$emit('cancel')" />
-        <p class="cal-isochrone-status" aria-live="polite">
-          <span v-if="error" class="cal-isochrone-error">Could not run the access analysis: {{ error }}</span>
+        <p class="cal-access-status" aria-live="polite">
+          <span v-if="error" class="cal-access-error">Could not run the access analysis: {{ error }}</span>
           <span v-else-if="empty">Nothing reachable within these settings.</span>
           <template v-else-if="cancelled">
             Calculation cancelled.
@@ -185,7 +185,7 @@
         </p>
 
         <!-- The result's actions -->
-        <div class="buttons cal-isochrone-actions">
+        <div class="buttons cal-access-actions">
           <cat-button
             size="small"
             icon-left="image-filter-center-focus"
@@ -496,7 +496,7 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
 
 <style scoped lang="scss">
 // Fields side by side; Bulma spaces fields one under another.
-.cal-isochrone-row {
+.cal-access-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -509,48 +509,48 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
 }
 
 // The loading cover sits over these, tall enough for its spinner.
-.cal-isochrone-results {
+.cal-access-results {
   position: relative;
   min-height: 3.5rem;
 }
 
 // Holds the status line, empty while there's nothing to say.
-.cal-isochrone-status:empty {
+.cal-access-status:empty {
   display: none;
 }
 
 // Presets, typed-in times and +: as many as 15 buttons, so they wrap onto
 // more lines rather than run off the panel.
-.cal-isochrone-cutoffs :deep(.field.has-addons) {
+.cal-access-cutoffs :deep(.field.has-addons) {
   flex-wrap: wrap;
   row-gap: 4px;
 }
 
-.cal-isochrone-place {
+.cal-access-place {
   flex: 1;
   min-width: 0;
 }
 
-.cal-isochrone-date {
+.cal-access-date {
   flex: 1.3;
 }
 
-.cal-isochrone-time {
+.cal-access-time {
   flex: 1;
 }
 
-.cal-isochrone-walk {
+.cal-access-walk {
   flex: 0.9;
 }
 
 // As the trip panel's empty and error notes.
-.cal-isochrone-status,
-.cal-isochrone-error {
+.cal-access-status,
+.cal-access-error {
   font-size: 12px;
   margin: 6px 0;
 }
 
-.cal-isochrone-error {
+.cal-access-error {
   color: var(--bulma-danger);
 }
 </style>
