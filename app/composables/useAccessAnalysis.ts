@@ -51,7 +51,7 @@ export interface UseAccessAnalysisDeps {
 }
 
 export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
-  const { params, defaultMode, update, close: closeParams } = useIsochroneParams(deps.source, deps)
+  const { params, kept, defaultMode, update, close: closeParams } = useIsochroneParams(deps.source, deps)
   const { bands, answered, showLoading, error, empty, cancelled, render, cancel, retry } = useIsochrone(params, deps.fetcher)
 
   // The stop it was opened from, until the place moves off it. Not in the
@@ -84,6 +84,11 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
   }))
 
   function request (r: AccessRequest) {
+    // Only against a loaded query: a menu or popup still open from before a
+    // reset, or from a run being replaced, asks for nothing.
+    if (!deps.date.value) {
+      return
+    }
     if (r.kind === 'open') {
       deps.beforeOpen?.()
       stopName.value = r.stopName
@@ -106,6 +111,8 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
     // The open analysis's settings; undefined while none is open, or no
     // query is loaded to run it against
     params,
+    // An analysis is kept in the URL, shown or not: what closing clears
+    kept,
     defaultMode,
     stopName,
     // Shortest time first, as the panel lists them

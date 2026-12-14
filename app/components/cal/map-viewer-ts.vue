@@ -149,6 +149,14 @@ watch(() => props.access?.place && `${props.access.place.lon},${props.access.pla
   drawAccessPlace()
 })
 
+// A map that stops offering an analysis, as on a reset, closes its menu.
+watch(() => !!props.access?.offered, (offered) => {
+  if (!offered) {
+    accessMenu?.remove()
+    accessMenu = undefined
+  }
+})
+
 watch(() => props.access?.zoomKey, () => {
   const bands = props.access?.bands
   if (map && bands?.length) {

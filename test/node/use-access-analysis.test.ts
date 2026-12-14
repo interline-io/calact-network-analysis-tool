@@ -91,6 +91,31 @@ describe('useAccessAnalysis', () => {
     scope.stop()
   })
 
+  it('asks for nothing while no query is loaded, as from a menu left open across a reset', async () => {
+    const { store, beforeOpen, scope, access } = setup({}, null)
+    access.request({ kind: 'open', place: PLACE, arriveBy: false })
+    access.request({ kind: 'move', place: ELSEWHERE })
+    await settle()
+    expect(beforeOpen).not.toHaveBeenCalled()
+    expect(store.value.isoPlace).toBeUndefined()
+    scope.stop()
+  })
+
+  it('keeps an analysis in the URL while no loaded query runs it, until closed', async () => {
+    const { loadedDate, scope, access } = setup({ isoPlace: '45.518898,-122.679303' })
+    await settle()
+    expect(access.kept.value).toBe(true)
+    // A run replacing the loaded one clears its inputs while it loads.
+    loadedDate.value = undefined
+    await settle()
+    expect(access.params.value).toBeUndefined()
+    expect(access.kept.value).toBe(true)
+    access.close()
+    await settle()
+    expect(access.kept.value).toBe(false)
+    scope.stop()
+  })
+
   it('counts zoom requests for the map', () => {
     const { scope, access } = setup()
     const before = access.mapState.value.zoomKey

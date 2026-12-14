@@ -1336,8 +1336,10 @@ const access = reactive(useAccessAnalysis({
     }
   },
 }))
+// Kept, not only shown: one hidden while a run loads, or after one fails,
+// would come back beside the trip panel with the next run.
 watch(tripPanelOpenedSubject, (subject) => {
-  if (subject && access.params) {
+  if (subject && access.kept) {
     access.close()
   }
 })

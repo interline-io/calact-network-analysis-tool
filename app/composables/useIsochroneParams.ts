@@ -29,6 +29,10 @@ export interface IsochroneParamsState {
   // undefined while no analysis is open, or no query is loaded to run it
   // against; set isoPlace through update to open one.
   params: ComputedRef<IsochroneParams | undefined>
+  // An analysis is kept in the URL, whether or not a loaded query runs it
+  // now: while a run loads, or after one fails, there are no params, but
+  // the analysis returns with the next run that loads.
+  kept: ComputedRef<boolean>
   // What the scenario's route type filter rides, which Transit returns to.
   defaultMode: ComputedRef<IsochroneMode>
   update: (next: Partial<IsochroneParams>) => Promise<void>
@@ -144,5 +148,7 @@ export function useIsochroneParams (source: QuerySource, scenario: IsochroneScen
     return setQuery(Object.fromEntries(ISOCHRONE_KEYS.map(k => [k, undefined])))
   }
 
-  return { params, defaultMode: computed(() => defaults.value.mode), update, close }
+  const kept = computed(() => !!parseIsochronePlace(query.value.isoPlace?.toString()))
+
+  return { params, kept, defaultMode: computed(() => defaults.value.mode), update, close }
 }
