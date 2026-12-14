@@ -164,8 +164,6 @@
               :query-polygon="queryPolygon"
               :viewport-geographies="viewportGeographies"
               :scenario-filter-result="scenarioFilterResult"
-              :display-edit-bbox-mode="displayEditBboxMode"
-              :show-bbox="showBboxOnMap"
               :choropleth-features="choroplethFeatures"
               :stop-buffer-features="stopBufferFeatures"
               :choropleth-classification="choroplethClassification"
@@ -178,6 +176,7 @@
               :focus="mapFocus"
               :selected-geoid="selectedAggregationGeoid"
               :camera="comparing ? linkedCamera : undefined"
+              :mode="pageMapMode"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
               @toggle-geography="toggleGeography"
@@ -236,7 +235,6 @@
               :census-geographies-selected="comparison.censusGeographiesSelected"
               :query-polygon="comparison.queryPolygon"
               :scenario-filter-result="comparison.scenarioFilterResult"
-              :show-bbox="showBbox"
               :choropleth-features="comparison.choroplethFeatures"
               :stop-buffer-features="comparison.stopBufferFeatures"
               :choropleth-classification="comparison.choroplethClassification"
@@ -244,6 +242,7 @@
               :loading-stage="comparison.loadingProgress?.currentStage"
               :sidebar-panel-open="comparisonPanelOpen"
               :selected-geoid="selectedAggregationGeoid"
+              :mode="comparisonMapMode"
               @select-aggregation="onSelectAggregation"
             >
               <template #sidebar-top>
@@ -439,6 +438,7 @@ import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scen
 import { fetchModeBackend, sameInputValues } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
+import { mapMode } from '~/composables/mapMode'
 import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
@@ -820,15 +820,14 @@ const advancedReport = computed({
   }
 })
 
-// showBboxOnMap controls the bbox outline — visible when the filter toggle is on or on the query tab
-const showBboxOnMap = computed(() => showBbox.value || activeTab.value.tab === 'query')
-
-// displayEditBboxMode controls drag handles — only on query tab before query submission
-watch([activeTab, geomSource, querySubmitted], () => {
-  displayEditBboxMode.value = activeTab.value.tab === 'query' && geomSource.value === 'bbox' && !querySubmitted.value
-})
-
-const displayEditBboxMode = ref(activeTab.value.tab === 'query' && (query.value.geomSource?.toString() || 'bbox') === 'bbox')
+// What each map's clicks go to and how it draws the query area, from the
+// open tab and whether a query has run (mapMode.ts)
+const pageMapMode = computed(() => mapMode({
+  tab: activeTab.value.tab,
+  queryRun: querySubmitted.value,
+  showQueryArea: showBbox.value,
+}))
+const comparisonMapMode = computed(() => mapMode({ tab: 'map', queryRun: true, showQueryArea: showBbox.value, comparison: true }))
 
 // Initialize active tab based on advancedReport query parameter
 onMounted(() => {

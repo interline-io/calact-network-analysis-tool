@@ -10,6 +10,7 @@ import { useRuntimeConfig } from '#imports'
 import type { CensusFormat, Feature, MapCamera, PopupFeature, Point, MarkerFeature, UnitSystem } from '~~/src/core'
 import { STOP_AGG_ELEMENT_IDS, STOP_CLUSTER_COLOR, densityUnitLabel, formatCensusValue } from '~~/src/core'
 import CalMapPopup from './map-popup.vue'
+import { NO_MAP_INTERACTION, type MapClickTarget, type MapContextMenuTarget, type MapInteraction } from '~/composables/mapMode'
 
 //////////////////////
 // Component setup
@@ -83,9 +84,12 @@ const props = withDefaults(defineProps<{
   // and follows each change. Every map reports its view when a move ends,
   // and a linked map also reports each move the user makes.
   camera?: MapCamera
+  // What a click and a right-click on the map go to: see mapMode.ts.
+  interaction?: MapInteraction
 }>(), {
   unitSystem: 'us',
   isAllDayMode: true,
+  interaction: () => NO_MAP_INTERACTION,
 })
 
 // Stages during which we should skip expensive map updates
@@ -304,6 +308,10 @@ function initMap () {
   map = new maplibre.Map(opts)
   map.addControl(new maplibre.FullscreenControl())
   map.addControl(new maplibre.NavigationControl())
+  // Clicks need no layers, so they work while the basemap is still loading:
+  // each target looks only at layers that exist.
+  map.on('click', mapClick)
+  map.on('contextmenu', mapContextMenu)
   // A move from the user carries the DOM event, as mapMove notes
   map.on('move', (e) => {
     if (props.camera && e.originalEvent) {
@@ -352,7 +360,6 @@ function initMap () {
     updateClusterLines(clusterLineFeatures.value)
     drawClusterMarkers(clusterMarkers.value)
     map?.on('mousemove', mapMouseMove)
-    map?.on('click', mapClick)
     map?.on('zoom', mapZoom)
     map?.on('moveend', mapMove)
     map?.resize()
@@ -467,33 +474,15 @@ function initMap () {
       }
     })
 
-    // Selectable geography interactions
-    // Left-click to add to selection
-    map?.on('click', 'selectable-geo-fill', (e: maplibre.MapLayerMouseEvent) => {
-      const feature = e.features?.[0]
-      if (feature) {
-        const geoId = feature.properties?.['geography-id']
-        if (geoId != null) {
-          emit('selectableGeoClick', geoId.toString())
-        }
-      }
-    })
-    // Right-click to remove from selection
-    map?.on('contextmenu', 'selectable-geo-fill', (e: maplibre.MapLayerMouseEvent) => {
-      e.preventDefault()
-      const feature = e.features?.[0]
-      if (feature) {
-        const geoId = feature.properties?.['geography-id']
-        if (geoId != null) {
-          emit('selectableGeoRightClick', geoId.toString())
-        }
-      }
-    })
-    // Hover: show feature name tooltip and pointer cursor (pointer only for clickable)
+    // Selectable geography interactions. A click toggles one, and a
+    // right-click deselects one, where the interaction lets them: see
+    // mapClick and mapContextMenu.
+    // Hover: show feature name tooltip and pointer cursor (pointer only where
+    // a click toggles it)
     // geoHoverPopup is declared at module scope so onBeforeUnmount can clean it up
     map?.on('mousemove', 'selectable-geo-fill', (e: maplibre.MapLayerMouseEvent) => {
-      const isClickable = e.features?.[0]?.properties?.clickable
-      map!.getCanvas().style.cursor = isClickable ? 'pointer' : 'default'
+      const isClickable = props.interaction.click.includes('geographies') && e.features?.[0]?.properties?.clickable
+      map!.getCanvas().style.cursor = isClickable ? 'pointer' : ''
       const feature = e.features?.[0]
       const name = feature?.properties?.['geography-name']
       if (name) {
@@ -1294,18 +1283,72 @@ function drawMarkers (markers: MarkerFeature[]) {
 //////////////////////
 // Map events
 
+// A click goes to the first of the interaction's targets that takes it.
 function mapClick (e: maplibre.MapMouseEvent) {
-  // 'clusters' first so a cluster marker click is recognized even when it sits
-  // over a stop dot.
-  const layersToQuery = ['clusters', 'points', 'lines', 'flex-polygons', 'flex-polygons-outline-solid', 'flex-polygons-outline-dashed', 'choropleth-fill']
-    .filter(layerId => map?.getLayer(layerId)) // Only query layers that exist
-
-  if (layersToQuery.length === 0) { return }
-
-  const features = map?.queryRenderedFeatures(e.point, { layers: layersToQuery })
-  if (features) {
-    emit('mapClickFeatures', e.lngLat, features)
+  for (const target of props.interaction.click) {
+    if (clickTargets[target](e)) {
+      return
+    }
   }
+}
+
+// Each returns whether it took the click.
+const clickTargets: Record<MapClickTarget, (e: maplibre.MapMouseEvent) => boolean> = {
+  // A boundary the Query tab can toggle, if one is under the pointer
+  geographies (e) {
+    const geo = selectableGeographyAt(e.point)
+    const geoId = geo?.properties?.clickable ? geo.properties['geography-id'] : undefined
+    if (geoId == null) {
+      return false
+    }
+    emit('selectableGeoClick', geoId.toString())
+    return true
+  },
+  // Whatever is under the pointer, even nothing, which clears the selection
+  features (e) {
+    // 'clusters' first so a cluster marker click is recognized even when it
+    // sits over a stop dot.
+    const layersToQuery = ['clusters', 'points', 'lines', 'flex-polygons', 'flex-polygons-outline-solid', 'flex-polygons-outline-dashed', 'choropleth-fill']
+      .filter(layerId => map?.getLayer(layerId)) // Only query layers that exist
+    const features = layersToQuery.length ? map?.queryRenderedFeatures(e.point, { layers: layersToQuery }) : undefined
+    if (features) {
+      emit('mapClickFeatures', e.lngLat, features)
+    }
+    return true
+  },
+}
+
+function selectableGeographyAt (point: maplibre.PointLike): maplibre.MapGeoJSONFeature | undefined {
+  return map?.getLayer('selectable-geo-fill') ? map.queryRenderedFeatures(point, { layers: ['selectable-geo-fill'] })[0] : undefined
+}
+
+// A right-click goes to the first of the interaction's targets that takes it.
+// One that none take is left to the browser.
+function mapContextMenu (e: maplibre.MapMouseEvent) {
+  for (const target of props.interaction.contextMenu) {
+    if (contextMenuTargets[target](e)) {
+      e.preventDefault()
+      return
+    }
+  }
+}
+
+// Each returns whether it took the right-click.
+const contextMenuTargets: Record<MapContextMenuTarget, (e: maplibre.MapMouseEvent) => boolean> = {
+  // A selected boundary, of any layer, deselected. An unselected one leaves
+  // the right-click to the next target: they cover the map while boundaries
+  // are picked.
+  geographies (e) {
+    const selected = map?.getLayer('selectable-geo-fill')
+      ? map.queryRenderedFeatures(e.point, { layers: ['selectable-geo-fill'] }).find(f => f.properties?.selected)
+      : undefined
+    const geoId = selected?.properties?.['geography-id']
+    if (geoId == null) {
+      return false
+    }
+    emit('selectableGeoRightClick', geoId.toString())
+    return true
+  },
 }
 
 function mapZoom () {
