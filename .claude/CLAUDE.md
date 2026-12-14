@@ -65,9 +65,10 @@ To use local copies of dependencies: run `pnpm link ../catenary` or `pnpm link .
 - `src/scenario/` — Scenario data fetching, filtering (by agency, route type, date, time), route headway/frequency calculations
 - `src/analysis/` — Analysis modules: `wsdot/` (service levels 1–6), `wsdot-stops-routes/`, `visioneval/`, `ntd/`
 - `src/cli/` — CLI entry points for running scenarios and analyses outside the browser
-- `server/api/` — Nitro endpoints: `scenario.post.ts`, `wsdot.post.ts`, `visioneval.post.ts`, `examples.get.ts`
+- `server/api/` — Nitro endpoints: `scenario.post.ts` for a whole run, a route for each scenario phase (`scenario/`), the buffer and cluster refetches' routes (`buffer-geographies.post.ts`, `stop-clusters.post.ts`), `wsdot.post.ts` and `wsdot-level-geometry.post.ts`, `visioneval.post.ts`, and the saved-asset routes (`iwa/`)
 - `testdata/` — Test fixtures (GTFS feeds, WSDOT scenario data)
 - `public/examples/` — Canned example queries
+- `docs/` — Design notes, and Mermaid diagrams of the key flows: `query-flow.md` (from a blank page or a saved query to a run), `query-area.md` (how a query's area resolves), `scenario-parameters.md` (what changing each parameter does), `refetches.md` (how a loaded scenario reloads one slice) and `data-flow.md` (a run, from the browser to the server and back). A change to a drawn flow updates its diagram in the same PR.
 
 ### Analysis Types
 - **Scenario (Browse)**: Explore stops, routes, and schedules within a bounding box and date range
