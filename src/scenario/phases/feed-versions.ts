@@ -1,15 +1,21 @@
-// Phase 1: the active feed versions in the query area. Everything downstream
-// takes feed version sha1s (stops, flex) as input.
+// Phase 1: the feed versions a run uses, the active ones in the query area or
+// exactly those a query lists. Everything downstream takes feed version sha1s
+// (stops, flex) as input.
 
 import { convertBbox, mergePolygons, polygonBbox, type Bbox, type GraphQLClient, type QueryArea } from '~~/src/core'
 import {
+  applyExactFeedVersions,
   applyFeedVersionOverrides,
   feedVersionQuery,
   feedVersionsByIdsQuery,
+  unavailableFeedVersionsProblem,
   type FeedGql,
   type FeedVersion,
+  type FeedVersionSummaryRow,
+  type UnavailableFeedVersion,
 } from '~~/src/tl'
-import { geographyLayerQuery } from '~~/src/tl/census'
+import { geographyLayerQuery, missingGeographiesProblem } from '~~/src/tl/census'
+import { isRunRefusal, type RunRefusal } from '../progress-stream'
 import { phaseDone, type PhaseEmit } from './common'
 
 const FEED_VERSION_PAGE_SIZE = 100
@@ -20,36 +26,64 @@ export interface FeedVersionsPhaseConfig extends QueryArea {
   feedVersionOverrides?: Record<string, number>
   // Picker-excluded onestop_ids. Dropped before any stop/route fetch.
   excludedFeeds?: string[]
+  // Run the versions in feedVersionOverrides and no others, without
+  // searching the area for feeds.
+  exactFeedVersions?: boolean
 }
 
-// The bbox to search for feeds: one around the query polygon, or around the
-// selected admin boundaries when they resolve to geometry, or the user's.
+// Why a run can't go on: its census geographies aren't all in its dataset, or
+// feed versions it lists aren't available
+export interface FeedVersionsRefusal extends RunRefusal {
+  // The listed versions it can't use, if any
+  unavailable: UnavailableFeedVersion[]
+}
+
+// The feed versions a run uses, or why the run can't go on
+export type FeedVersionsPhaseResult = { feedVersions: FeedVersion[] } | FeedVersionsRefusal
+
+// The bbox to search for feeds: one around the query polygon, around the
+// census geographies, or the user's; or why the run can't go on
 async function resolveSearchBbox (
   config: QueryArea & { geoDatasetName: string },
   client: GraphQLClient,
-): Promise<Bbox | undefined> {
+): Promise<Bbox | FeedVersionsRefusal | undefined> {
   if (config.polygon?.coordinates.length) {
     return polygonBbox(config.polygon)
   }
-  if (!config.geographyIds || config.geographyIds.length === 0) {
+  const ids = config.geographyIds ?? []
+  if (ids.length === 0) {
     return config.bbox
   }
 
-  // First get the geometry for the administrative boundaries
-  const geogResponse = await client.query<{ census_datasets: { geographies: { geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon }[] }[] }>(
+  const geogResponse = await client.query<{ census_datasets: { geographies: { id: number, geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon }[] }[] }>(
     geographyLayerQuery,
     {
-      geography_ids: config.geographyIds,
+      geography_ids: ids,
       include_geographies: true,
       dataset_name: config.geoDatasetName
     }
   )
-  const geometries = (geogResponse.data?.census_datasets?.[0]?.geographies || []).map(g => g.geometry).filter(Boolean)
-  if (geometries.length === 0) {
-    console.warn('[feed-versions] the geography ids resolved to no geometry — falling back to the bbox')
-    return config.bbox
+  const geographies = geogResponse.data?.census_datasets?.[0]?.geographies || []
+  const problem = missingGeographiesProblem(ids, new Set(geographies.map(g => Number(g.id))), config.geoDatasetName)
+  if (problem) {
+    return { refusal: problem, unavailable: [] }
   }
-  return polygonBbox(mergePolygons(geometries))
+  return polygonBbox(mergePolygons(geographies.map(g => g.geometry).filter(Boolean)))
+}
+
+// The feed versions with these ids, by id. An empty list sends no request,
+// since the query would then return arbitrary versions.
+async function feedVersionsById (ids: number[], client: GraphQLClient): Promise<Map<number, FeedVersionSummaryRow>> {
+  const byId = new Map<number, FeedVersionSummaryRow>()
+  if (ids.length === 0) {
+    return byId
+  }
+  const resp = await client.query<{ feed_versions: FeedVersionSummaryRow[] }>(feedVersionsByIdsQuery, { ids })
+  for (const fv of resp.data?.feed_versions || []) {
+    // fv.id arrives as a string from GraphQL
+    byId.set(Number(fv.id), fv)
+  }
+  return byId
 }
 
 // GraphQL lookup + warning surfacing wrapped around applyFeedVersionOverrides
@@ -65,26 +99,13 @@ async function resolveFeedVersionsForScenario (
   )
   const excluded = new Set<string>(config.excludedFeeds || [])
 
-  const overrideById = new Map<number, FeedVersion>()
-  if (overrides.size > 0) {
-    const needed: number[] = []
-    for (const f of allFeeds) {
-      if (excluded.has(f.onestop_id)) { continue }
-      const id = overrides.get(f.onestop_id)
-      if (id != null) { needed.push(id) }
-    }
-    if (needed.length > 0) {
-      const resp = await client.query<{ feed_versions: FeedVersion[] }>(
-        feedVersionsByIdsQuery,
-        { ids: needed }
-      )
-      for (const fv of resp.data?.feed_versions || []) {
-        // fv.id arrives as a string from GraphQL — coerce for Map key parity.
-        const idNum = typeof fv.id === 'string' ? parseInt(fv.id, 10) : fv.id
-        if (Number.isFinite(idNum)) { overrideById.set(idNum, fv) }
-      }
-    }
+  const needed: number[] = []
+  for (const f of allFeeds) {
+    if (excluded.has(f.onestop_id)) { continue }
+    const id = overrides.get(f.onestop_id)
+    if (id != null) { needed.push(id) }
   }
+  const overrideById = await feedVersionsById(needed, client)
 
   const { feedVersions, missing } = applyFeedVersionOverrides(allFeeds, overrides, excluded, overrideById)
   const warnings: string[] = []
@@ -96,13 +117,63 @@ async function resolveFeedVersionsForScenario (
   return { feedVersions, warnings }
 }
 
-// Fetch active feed versions in the specified area
+// The feed versions a query lists, each looked up by id, or why a run can't
+// use them
+export async function fetchExactFeedVersions (
+  listed: Record<string, number>,
+  client: GraphQLClient,
+): Promise<FeedVersionsPhaseResult> {
+  const picks = new Map(Object.entries(listed))
+  const byId = await feedVersionsById([...picks.values()], client)
+  const { feedVersions, unavailable } = applyExactFeedVersions(picks, byId)
+  if (unavailable.length === 0) {
+    return { feedVersions }
+  }
+  return { refusal: unavailableFeedVersionsProblem(unavailable), unavailable }
+}
+
+// Fetch active feed versions in the specified area, or exactly the listed ones
 export async function runFeedVersionsPhase (
   config: FeedVersionsPhaseConfig,
   client: GraphQLClient,
   emit: PhaseEmit,
-): Promise<FeedVersion[]> {
+): Promise<FeedVersionsPhaseResult> {
+  let feedVersions: FeedVersion[]
+  let warnings: string[] = []
+  if (config.exactFeedVersions) {
+    const exact = await fetchExactFeedVersions(config.feedVersionOverrides ?? {}, client)
+    if ('refusal' in exact) {
+      return exact
+    }
+    feedVersions = exact.feedVersions
+  } else {
+    const found = await searchFeedVersions(config, client)
+    if ('refusal' in found) {
+      return found
+    }
+    ({ feedVersions, warnings } = found)
+  }
+  console.log(`[feed-versions] ${feedVersions.length} feed versions: ${feedVersions.map(fv => `${fv.feed?.onestop_id}:${fv.sha1}`).join(', ')}`)
+
+  await emit({
+    currentStage: 'feed-versions',
+    partialData: { feedVersions },
+    warnings: warnings.length > 0 ? warnings : undefined,
+    phaseProgress: phaseDone('feed-versions'),
+  })
+
+  return { feedVersions }
+}
+
+// Fetch active feed versions in the specified area
+async function searchFeedVersions (
+  config: FeedVersionsPhaseConfig,
+  client: GraphQLClient,
+): Promise<{ feedVersions: FeedVersion[], warnings: string[] } | FeedVersionsRefusal> {
   const searchBbox = await resolveSearchBbox(config, client)
+  if (isRunRefusal(searchBbox)) {
+    return searchBbox
+  }
 
   // Fail fast rather than paginate the world: with no bbox the feeds query
   // is unbounded and would return every feed in the system.
@@ -131,15 +202,5 @@ export async function runFeedVersionsPhase (
     after = nextAfter
   }
 
-  const { feedVersions, warnings } = await resolveFeedVersionsForScenario(config, allFeeds, client)
-  console.log(`[feed-versions] ${feedVersions.length} feed versions: ${feedVersions.map(fv => `${fv.feed?.onestop_id}:${fv.sha1}`).join(', ')}`)
-
-  await emit({
-    currentStage: 'feed-versions',
-    partialData: { feedVersions },
-    warnings: warnings.length > 0 ? warnings : undefined,
-    phaseProgress: phaseDone('feed-versions'),
-  })
-
-  return feedVersions
+  return resolveFeedVersionsForScenario(config, allFeeds, client)
 }

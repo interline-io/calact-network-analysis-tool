@@ -1,5 +1,9 @@
 <template>
-  <div v-if="overrideCount > 0" class="cal-fv-override-summary">
+  <div v-if="props.frozen || overrideCount > 0" class="cal-fv-override-summary">
+    <p v-if="props.frozen">
+      Frozen: this query runs only the feed versions listed here, and leaves
+      out every other feed.
+    </p>
     <ul v-if="pickItems.length > 0" class="cal-fv-override-summary-list">
       <li v-for="item in pickItems" :key="item.onestopId">
         <strong>{{ item.feedLabel }}</strong>
@@ -38,6 +42,8 @@ import { fmtDate } from '~~/src/core'
 const props = defineProps<{
   // fvids CSV — see parseFvids for the encoding.
   fvids: string
+  // Whether fvids lists every feed version the query runs
+  frozen?: boolean
 }>()
 
 const parsed = computed(() => parseFvids(props.fvids))

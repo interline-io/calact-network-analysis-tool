@@ -66,10 +66,13 @@
             :census-geography-layer-options="censusGeographyLayerOptions"
             :aggregate-geo-count="aggregateGeoCount"
             :aggregate-layer-label="aggregateLayerLabel"
+            :can-save-query="!!savedGeographyAccess?.save"
+            :save-query-blocker="saveQueryBlocker"
             :active-tab="activeTab.sub"
             @reset-filters="resetFilters"
             @show-query="activeTab = { tab: 'query', sub: '' }"
             @load-comparison="showComparisonPicker = true"
+            @save-query="showSaveQueryModal = true"
           />
         </div>
 
@@ -145,12 +148,13 @@
             :scenario-data="scenarioData"
             :scenario-config="scenarioConfig"
             :fetch-mode="fetchMode"
+            :preflight="preflightReport"
             @cancel="setTab({ tab: 'query', sub: '' })"
             @run="pinScenarioInputs"
           />
         </div>
 
-        <!-- The map and its legend; while comparing, the linked query's map
+        <!-- The map and its legend; while comparing, the other query's map
              beside the current one, moving in step -->
         <div class="cal-map-panes">
           <div class="cal-map-pane">
@@ -259,7 +263,7 @@
               </template>
             </cal-map>
             <div class="cal-map-pane-label">
-              Linked query
+              {{ comparisonName }}
             </div>
           </div>
         </div>
@@ -297,7 +301,7 @@
         </template>
         <template v-if="comparison.showLoadingModal">
           <p>
-            <strong>Linked query</strong>
+            <strong>{{ comparisonName }}</strong>
           </p>
           <cal-scenario-loading
             :progress="comparison.loadingProgress"
@@ -314,6 +318,43 @@
       <cal-compare-picker
         v-model:open="showComparisonPicker"
         @load="compareQuery"
+      />
+
+      <!-- Why a query can't run as it is, or a heads-up about an edit -->
+      <cat-modal
+        :model-value="!!queryNotice"
+        :title="queryNotice?.title ?? ''"
+        @update:model-value="!$event && (queryNotice = null)"
+      >
+        <template v-if="queryNotice">
+          <p>{{ queryNotice.message }}</p>
+          <ul v-if="queryNotice.problems?.length">
+            <li v-for="problem of queryNotice.problems" :key="problem">
+              {{ problem }}
+            </li>
+          </ul>
+          <p v-if="queryNotice.detail" class="mt-2">
+            {{ queryNotice.detail }}
+          </p>
+        </template>
+        <template #footer>
+          <div class="buttons">
+            <cat-button v-if="queryNotice?.action" variant="primary" @click="runNoticeAction">
+              {{ queryNotice.action.label }}
+            </cat-button>
+            <cat-button @click="queryNotice = null">
+              Close
+            </cat-button>
+          </div>
+        </template>
+      </cat-modal>
+
+      <cal-user-asset-save-modal
+        v-model:open="showSaveQueryModal"
+        route="queries"
+        singular="query"
+        :request="saveQueryRequest"
+        @saved="onQuerySaved"
       />
 
       <!-- Every trip behind the trip panel, or behind a Reports row, at full
@@ -392,13 +433,13 @@ import type { TransferReportSection, TransferReportView } from '~/components/cal
 import type { DatagridView } from '~/components/cal/datagrid.vue'
 import { transferSubjectFromKey, transferSubjectKey, useSubjectTransfers, type TransferStopEdits } from '~/composables/useSubjectTransfers'
 import { useUrlQuery } from '~/composables/useUrlQuery'
+import { useUploadedGeography } from '~/composables/useUploadedGeography'
 import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendingQuery'
-import { createScenarioParams } from '~/composables/scenarioParams'
-import { fetchModeBackend } from '~/composables/scenarioInputs'
-import { SCENARIO_DISPLAY_KEYS } from '~/composables/scenarioDisplay'
+import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scenarioParams'
+import { fetchModeBackend, sameInputValues } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
-import { geographyBboxQuery } from '~~/src/tl'
+import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
   CensusGeography,
@@ -411,7 +452,6 @@ import {
   type AgencyFilterItem,
   type MapCamera,
   convertBbox,
-  SCENARIO_DEFAULTS,
   formatAcsDatasetLabel,
   censusPanelAnalysisArea,
   censusPanelGeography,
@@ -421,40 +461,57 @@ import {
   FILTER_COLLAPSED_WIDTH,
   FILTER_EXPANDED_WIDTH,
   STOP_CLUSTER_DEFAULT_DISTANCE,
+  fmtDate,
+  fmtDateRange,
+  queryAreaLabel,
+  savedQueryDocument,
+  type SaveAssetRequest,
+  type SavedQuery,
+  type SavedQueryDocument,
+  type SavedQueryMetadata,
 } from '~~/src/core'
 import { useRouter } from '#imports'
-import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
+import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type InputCheck, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
 
 // The URL's query, and the scenario parameters it holds. Components and
 // composables below the page take the parameters they use from here.
 const urlQuery = useUrlQuery()
 const { query, setQuery } = urlQuery
 const scenarioParams = createScenarioParams(urlQuery)
+// The file being uploaded on the Query tab, which the URL can't hold
+const { upload: sessionUpload } = useUploadedGeography()
 const {
-  showAggAreas,
-  aggClipMode,
   choroplethElement,
   showBbox,
   unitSystem,
   dataDisplayMode,
+  geomLayer,
 } = scenarioParams.display
 const {
   bbox,
   cannedBbox,
+  startDate,
+  endDate,
   geographyIds,
   geomSource,
-  geomLayer,
   geoDatasetName,
+  tableDatasetName,
+  savedGeographies,
+  inputValues,
+  pinScenarioInputs,
+} = scenarioParams.inputs
+const {
+  showAggAreas,
+  aggClipMode,
   stopBufferRadius,
   clusterDistance,
-  pinScenarioInputs,
-  fixedRouteEnabled,
-} = scenarioParams.inputs
+} = scenarioParams.fetchSettings
 const {
   startTime,
   endTime,
   selectedWeekdays,
   selectedWeekdayMode,
+  fixedRouteEnabled,
   flexServicesEnabled,
 } = scenarioParams.filters
 
@@ -468,6 +525,7 @@ const {
   scenarioData,
   scenarioFilterResult,
   scenarioConfig,
+  inputsMatchRun,
   selectedDateRange,
   savedGeographyAccess,
   savedGeographyLoading,
@@ -503,19 +561,18 @@ const {
   stopDepartureCount,
   refetchInFlight,
   runInFlight,
+  preflight: preflightScenario,
   runQuery: runScenarioQuery,
   clear: clearScenarioData,
-} = useScenario({ scenarioParams, fetchMode })
+} = useScenario({ scenarioParams, fetchMode, upload: sessionUpload })
 
 // Another query, loaded beside the URL's to compare. Its parameters are held
-// in memory, and it shares the URL's display settings, so both maps display
-// alike. Its scenario sits idle until a comparison loads.
+// in memory, and it takes the settings in COMPARISON_SHARED_KEYS from the URL,
+// so both maps display alike. Its scenario sits idle until a comparison loads.
 const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
-const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, SCENARIO_DISPLAY_KEYS))
-const {
-  stopBufferRadius: comparisonStopBufferRadius,
-  fixedRouteEnabled: comparisonFixedRouteEnabled,
-} = comparisonParams.inputs
+const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, COMPARISON_SHARED_KEYS))
+const { stopBufferRadius: comparisonStopBufferRadius } = comparisonParams.fetchSettings
+const { fixedRouteEnabled: comparisonFixedRouteEnabled } = comparisonParams.filters
 const comparison = reactive(useScenario({ scenarioParams: comparisonParams, fetchMode }))
 
 definePageMeta({
@@ -595,13 +652,72 @@ const querySubmitted = ref(false)
 watch(cannedBbox, () => { querySubmitted.value = false })
 
 // Runs on explore event from query (when user clicks "Run Query"). The
-// modal/toast lifecycle is the shared one in useScenarioStream.
+// modal/toast lifecycle is the shared one in useScenarioStream. A query that
+// can't run stays on the Query tab, with a notice that says why.
 const runQuery = async () => {
-  querySubmitted.value = true
-  resetCrossref()
-  activeTab.value = { tab: 'map', sub: '' }
-  await runScenarioQuery('Browsing query data loaded successfully!')
+  reportCheck(await runScenarioQuery('Browsing query data loaded successfully!', () => {
+    querySubmitted.value = true
+    resetCrossref()
+    activeTab.value = { tab: 'map', sub: '' }
+  }))
 }
+
+// Preflights the page's query for a report run. Resolves to whether the
+// report may run.
+async function preflightReport (): Promise<boolean> {
+  return reportCheck(await preflightScenario())
+}
+
+// Shows a failed check's error or problems. Returns whether the check passed.
+function reportCheck (check: InputCheck): boolean {
+  if ('error' in check) {
+    showToast(check.error, 'danger')
+    return false
+  }
+  if (check.problems.length > 0) {
+    queryNotice.value = {
+      title: 'This query can\'t run as it is',
+      message: 'Change these on the Query tab before you run the query:',
+      problems: check.problems,
+    }
+    return false
+  }
+  return true
+}
+
+// Why a query can't run as it is, or a heads-up about an edit to the page's
+// query
+interface QueryNotice {
+  title: string
+  message: string
+  problems?: string[]
+  detail?: string
+  action?: { label: string, run: () => void }
+}
+const queryNotice = shallowRef<QueryNotice | null>(null)
+
+function runNoticeAction () {
+  const action = queryNotice.value?.action
+  queryNotice.value = null
+  action?.run()
+}
+
+// A frozen query's feed versions match its area and dates as saved, so the
+// first edit to those or another input gets a heads-up. A change to the
+// versions themselves, as when another query opens, isn't such an edit.
+let headsUpShownFor: string | null = null
+watch(inputValues, (now, before) => {
+  const frozenSet = now.fvids ?? ''
+  if (now.fvidsOnly !== 'true' || before.fvidsOnly !== 'true' || now.fvids !== before.fvids
+    || frozenSet === headsUpShownFor || sameInputValues(now, before)) {
+    return
+  }
+  headsUpShownFor = frozenSet
+  queryNotice.value = {
+    title: 'Feed versions stay frozen',
+    message: 'This query runs only the feed versions frozen when it was saved, which match the area and dates it had then. After this change, the query may need other versions. To choose them, use Unfreeze… on the Query tab, then the Feed Archive.',
+  }
+})
 
 // Agency filter items with metadata about service types
 // Uses raw scenarioData (not filtered scenarioFilterResult) so ALL agencies appear
@@ -636,7 +752,7 @@ const agencyFilterItems = computed((): AgencyFilterItem[] => {
 // Census panel
 /////////////////
 
-const acsDatasetLabel = computed(() => formatAcsDatasetLabel(SCENARIO_DEFAULTS.tableDatasetName))
+const acsDatasetLabel = computed(() => formatAcsDatasetLabel(tableDatasetName.value))
 
 // The aggregation area selected on the map, which the census panel describes.
 const selectedAggregationGeoid = ref<string | null>(null)
@@ -1249,7 +1365,9 @@ function resetCrossref () {
 // Once the scenario finishes loading, drop a Transfer Analyst subject it
 // lacks (from a link for another area or older data, say), with its stop
 // edits. Check the stops and clusters as loaded, not as filtered, so a
-// subject that a filter leaves without service stays.
+// subject that a filter leaves without service stays. So does a stop that
+// leaves with a hidden duplicate route: the analyst shows it with no stops
+// picked, and it comes back with its stop edits once that route shows again.
 watch(() => [scenarioData.value, scenarioData.value?.stops.length, scenarioData.value?.stopClusters?.length, runInFlight.value, refetchInFlight.value] as const, ([data, _stops, _clusters, running, refetching]) => {
   const subject = transferSubjectFromKey(transferSubject.value)
   if (!subject || !data || running > 0 || refetching > 0) {
@@ -1267,28 +1385,52 @@ watch(() => [scenarioData.value, scenarioData.value?.stops.length, scenarioData.
 // Comparison
 //////////////////////
 
-// Whether a linked query shows on the right-hand map
-const comparing = ref(false)
+// The query on the right-hand map, while comparing
+const comparisonName = ref<string>()
+const comparing = computed(() => comparisonName.value !== undefined)
 const showComparisonPicker = ref(false)
 
 // The view both maps share while comparing: the current map's last view
 // until then, so the comparison's map opens on the current view.
 const linkedCamera = shallowRef<MapCamera>()
 
-// Loads a query beside the URL's, and runs the comparison
-async function compareQuery (query: LocationQuery) {
+// Loads a query beside the URL's, and runs the comparison. A query that
+// can't run gets a notice that offers to open the query in a new tab.
+async function compareQuery (name: string, query: LocationQuery) {
   showComparisonPicker.value = false
+  // The previous comparison goes, rather than stay on the map while this
+  // one's area loads
+  comparison.clear()
   comparisonStore.value = query
-  comparing.value = true
+  comparisonName.value = name
   activeTab.value = { tab: 'map', sub: '' }
-  await comparison.runQuery('Loaded the linked query to compare')
+  const check = await comparison.runQuery(`Loaded "${name}" to compare`)
+  if ('error' in check) {
+    showToast(`Couldn't compare "${name}". ${check.error}`, 'danger')
+    exitComparison()
+  } else if (check.problems.length > 0) {
+    exitComparison()
+    queryNotice.value = {
+      title: `"${name}" can't run as it is`,
+      message: `These keep "${name}" from running:`,
+      problems: check.problems,
+      detail: 'To change them, open it in a new tab. Your query and its results stay on this page.',
+      action: { label: 'Open it in a new tab', run: () => openQuery(query) },
+    }
+  }
+}
+
+// Opens a query in a new tab, which starts from a fresh state. The tab keeps
+// the session's fetch mode.
+function openQuery (opened: LocationQuery) {
+  window.open(router.resolve({ path: '/tne', query: { ...opened, fetchMode: query.value.fetchMode } }).href, '_blank', 'noopener')
 }
 
 function exitComparison () {
   comparison.clear()
   comparisonQuery.discard()
   comparisonStore.value = {}
-  comparing.value = false
+  comparisonName.value = undefined
 }
 
 // Closable once a scenario reports a failure, which stays on screen
@@ -1304,7 +1446,75 @@ function closeLoadingModal () {
   }
   if (comparison.failed) {
     comparison.showLoadingModal = false
+    // A comparison whose run loaded nothing closes with its failure report,
+    // rather than stay open on an empty map
+    if (!comparison.scenarioData && comparison.runInFlight === 0) {
+      exitComparison()
+    }
   }
+}
+
+//////////////////////
+// Saved queries
+//////////////////////
+
+const showSaveQueryModal = ref(false)
+
+// Why Save query can't save the query, or empty if it can. A custom area must
+// be saved boundaries: the URL can't hold a file being uploaded.
+const saveQueryBlocker = computed((): string => {
+  if (geomSource.value === 'custom' && sessionUpload.value?.result) {
+    return 'save its uploaded boundary first'
+  }
+  if (geomSource.value === 'custom' && savedGeographies.value.length === 0) {
+    return 'choose its area first'
+  }
+  return inputsMatchRun.value ? '' : 'run the query again'
+})
+
+// What Save query saves: the page's URL query, listed with its area and dates.
+// Built only while the modal is open.
+const saveQueryRequest = computed((): SaveAssetRequest<SavedQueryMetadata, SavedQueryDocument> | null => {
+  if (!showSaveQueryModal.value) {
+    return null
+  }
+  const areaLabel = queryAreaLabel({
+    geomSource: geomSource.value,
+    queryAreaName: queryAreaName.value,
+    censusGeographies: censusGeographiesSelected.value,
+  })
+  const dates = fmtDateRange(startDate.value, endDate.value)
+  // The filters that are on, each with its values
+  const filters = new Map<string, string[]>()
+  for (const tag of filterTags.value) {
+    if (tag.active && tag.label !== 'Dates') {
+      filters.set(tag.label, [...(filters.get(tag.label) || []), tag.value])
+    }
+  }
+  // A name from what sets the query apart: its area, unless it's only a box,
+  // and its first filter
+  const namedArea = geomSource.value === 'custom' || geomSource.value === 'adminBoundary' ? areaLabel : ''
+  const firstFilter = [...filters.values()][0]?.join(', ') ?? ''
+  const runVersions = scenarioData.value?.feedVersions ?? []
+  return {
+    defaultName: [namedArea, firstFilter, dates].filter(Boolean).join(', '),
+    summary: [
+      `Area: ${areaLabel}`,
+      `Dates: ${dates}`,
+      `Feed versions: frozen to the ${runVersions.length} this run used`,
+      ...[...filters].map(([label, values]) => `${label}: ${values.join(', ')}`),
+    ],
+    metadata: {
+      start_date: fmtDate(startDate.value) || undefined,
+      end_date: fmtDate(endDate.value) || undefined,
+      area_label: areaLabel,
+    },
+    content: savedQueryDocument(query.value, fvidsForVersions(runVersions)),
+  }
+})
+
+function onQuerySaved (saved: SavedQuery) {
+  showToast(`Saved "${saved.name}" to your profile`, 'success')
 }
 
 //////////////////////
@@ -1323,6 +1533,7 @@ async function resetFilters () {
     frequencyOver: undefined,
     stopVisitsUnder: undefined,
     stopVisitsOver: undefined,
+    hideDuplicateRoutes: undefined,
     // Retired with the "single routes" toggle; cleared so it does not linger
     // in bookmarked or shared URLs.
     calculateFrequencyMode: undefined,
@@ -1345,8 +1556,8 @@ async function resetFilters () {
     flexColorBy: undefined,
     stopBufferRadius: undefined,
     stopBufferLayer: undefined,
-    // Map Display panel — every key createScenarioDisplay owns, so a cleared
-    // scenario doesn't inherit an overlay configured for the last one.
+    // The Map Display panel, so a cleared scenario doesn't inherit an overlay
+    // configured for the last one.
     showAggAreas: undefined,
     aggClip: undefined,
     aggregateLayer: undefined,

@@ -1,4 +1,4 @@
-import { computed, type WritableComputedRef } from 'vue'
+import { computed, type ComputedRef, type WritableComputedRef } from 'vue'
 import {
   asDateString,
   bboxString,
@@ -8,8 +8,6 @@ import {
   parseBbox,
   parseDate,
   SCENARIO_DEFAULTS,
-  STOP_BUFFER_DEFAULT_LAYER,
-  STOP_BUFFER_DEFAULT_RADIUS,
   type Bbox,
 } from '~~/src/core'
 import type { QuerySource } from './pendingQuery'
@@ -30,6 +28,30 @@ export function fetchModeBackend (mode: FetchMode): 'default' | 'hybrid' {
   return mode === 'hybrid' ? 'hybrid' : 'default'
 }
 
+// The URL keys a scenario's inputs keep in a query, all but the session's
+// fetchMode
+export const SCENARIO_INPUT_KEYS = [
+  'example',
+  'bbox',
+  'geomSource',
+  'geographyIds',
+  'savedGeographies',
+  'startDate',
+  'endDate',
+  'geoDatasetName',
+  'tableDatasetName',
+  'fvids',
+  'fvidsOnly',
+] as const
+
+// The inputs' values in a query, by URL key
+export type ScenarioInputValues = Partial<Record<typeof SCENARIO_INPUT_KEYS[number], string>>
+
+// Whether two queries hold the same input values
+export function sameInputValues (a: ScenarioInputValues, b: ScenarioInputValues): boolean {
+  return SCENARIO_INPUT_KEYS.every(key => a[key] === b[key])
+}
+
 export interface ScenarioInputs {
   bbox: WritableComputedRef<Bbox>
   cannedBbox: WritableComputedRef<string>
@@ -37,34 +59,32 @@ export interface ScenarioInputs {
   endDate: WritableComputedRef<Date>
   geographyIds: WritableComputedRef<number[]>
   geomSource: WritableComputedRef<string>
-  geomLayer: WritableComputedRef<string>
   // The saved boundaries (IWA asset ids) the 'custom' geomSource combines into
   // one area; none means an uploaded file
   savedGeographies: WritableComputedRef<string[]>
   geoDatasetName: WritableComputedRef<string>
-  includeFixedRoute: WritableComputedRef<boolean | undefined>
-  includeFlexAreas: WritableComputedRef<boolean | undefined>
-  includeCensus: WritableComputedRef<boolean | undefined>
-  fixedRouteEnabled: WritableComputedRef<boolean | undefined>
+  // The ACS dataset that holds the census values
+  tableDatasetName: WritableComputedRef<string>
   // fvids CSV — see parseFvids/serializeFvids for the encoding.
   fvids: WritableComputedRef<string>
-  // 0 disables the feature.
-  stopBufferRadius: WritableComputedRef<number>
-  stopBufferLayer: WritableComputedRef<string>
-  // Stop clustering — distance in meters; 0 disables the feature (drives
-  // the stop-clusters fetch phase). The enable checkbox derives from this.
-  clusterDistance: WritableComputedRef<number>
-  // Debug only; useOpenStream reads it.
+  // Whether fvids lists every feed version a run uses
+  fvidsOnly: WritableComputedRef<boolean>
+  // Debug only, and never saved. Kept with the inputs because the hybrid
+  // backend can answer with different data.
   fetchMode: WritableComputedRef<FetchMode>
   // Atomic commit of the "Dates & feed versions" modal's staged state —
   // setQuery is only race-safe within a single call, so the three params
   // must land in one navigation.
   applyDatesAndFvids: (v: { startDate: Date, endDate: Date, fvids: string }) => void
-  // Writes the area and dates a run uses to the query, defaults included.
-  pinScenarioInputs: () => void
+  // The inputs' values in the query, including the defaults a run records
+  inputValues: ComputedRef<ScenarioInputValues>
+  // Writes the inputs a run uses to the query, defaults included, and returns
+  // the query's input values.
+  pinScenarioInputs: () => ScenarioInputValues
 }
 
-// Inputs that drive scenario fetching, kept in a query.
+// What data a scenario uses, kept in a query: its area, dates, census datasets
+// and feed versions. A change makes a different scenario.
 export function createScenarioInputs (source: QuerySource): ScenarioInputs {
   const { query, setQuery, getArrayParam } = source
 
@@ -102,11 +122,6 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     set: (v) => { setQuery({ geomSource: v }) }
   })
 
-  const geomLayer = computed<string>({
-    get: () => query.value.geomLayer?.toString() || 'place',
-    set: (v) => { setQuery({ geomLayer: v || undefined }) }
-  })
-
   const savedGeographies = computed<string[]>({
     get: () => getArrayParam('savedGeographies') || [],
     set: (v) => { setQuery({ savedGeographies: v.length > 0 ? v.join(',') : undefined }) }
@@ -118,26 +133,10 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     set: (v) => { setQuery({ geoDatasetName: v }) }
   })
 
-  const includeFixedRoute = computed<boolean | undefined>({
-    get: () => query.value.includeFixedRoute?.toString() !== 'false',
-    set: (v) => { setQuery({ includeFixedRoute: v ? undefined : 'false' }) }
-  })
-
-  const includeFlexAreas = computed<boolean | undefined>({
-    get: () => query.value.includeFlexAreas?.toString() !== 'false',
-    set: (v) => { setQuery({ includeFlexAreas: v ? undefined : 'false' }) }
-  })
-
-  // Census demographics: aggregation-layer ACS values + stop-buffer passes.
-  const includeCensus = computed<boolean | undefined>({
-    get: () => query.value.includeCensus?.toString() !== 'false',
-    set: (v) => { setQuery({ includeCensus: v ? undefined : 'false' }) }
-  })
-
-  // Display toggle that filters fixed-route features out of the map; on by default.
-  const fixedRouteEnabled = computed<boolean | undefined>({
-    get: () => query.value.fixedRouteEnabled?.toString() !== 'false',
-    set: (v) => { setQuery({ fixedRouteEnabled: v ? undefined : 'false' }) }
+  const tableDatasetName = computed<string>({
+    get: () => query.value.tableDatasetName?.toString() || SCENARIO_DEFAULTS.tableDatasetName,
+    // Written even when it's the default, as a run records defaults too (see scenarioInputsToPin).
+    set: (v) => { setQuery({ tableDatasetName: v }) }
   })
 
   const fvids = computed<string>({
@@ -145,48 +144,9 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     set: (v) => { setQuery({ fvids: v || undefined }) }
   })
 
-  // Omit URL param when at default to keep shared links short.
-  const stopBufferRadius = computed<number>({
-    get: () => {
-      const raw = query.value.stopBufferRadius?.toString()
-      if (raw == null || raw === '') {
-        return STOP_BUFFER_DEFAULT_RADIUS
-      }
-      const n = Number.parseFloat(raw)
-      return Number.isFinite(n) && n >= 0 ? n : STOP_BUFFER_DEFAULT_RADIUS
-    },
-    set: (v) => {
-      setQuery({ stopBufferRadius: v === STOP_BUFFER_DEFAULT_RADIUS ? undefined : String(v) })
-    }
-  })
-
-  // Defaults to the aggregation layer (set on the Query page) when not explicitly
-  // chosen, so the Filter selector's buffer layer starts out matching it. The setter
-  // elides against that same effective default so picking the default keeps tracking
-  // aggregateLayer rather than pinning a stale value into the URL.
-  const stopBufferLayer = computed<string>({
-    get: () => query.value.stopBufferLayer?.toString()
-      || query.value.aggregateLayer?.toString()
-      || STOP_BUFFER_DEFAULT_LAYER,
-    set: (v) => {
-      const fallback = query.value.aggregateLayer?.toString() || STOP_BUFFER_DEFAULT_LAYER
-      setQuery({ stopBufferLayer: v === fallback ? undefined : v })
-    }
-  })
-
-  // meters. 0 (default/elided) disables clustering. Mirrors stopBufferRadius.
-  const clusterDistance = computed<number>({
-    get: () => {
-      const raw = query.value.clusterDistance?.toString()
-      if (raw == null || raw === '') {
-        return 0
-      }
-      const n = Number.parseFloat(raw)
-      return Number.isFinite(n) && n >= 0 ? n : 0
-    },
-    set: (v) => {
-      setQuery({ clusterDistance: v > 0 ? String(v) : undefined })
-    }
+  const fvidsOnly = computed<boolean>({
+    get: () => query.value.fvidsOnly?.toString() === 'true',
+    set: (v) => { setQuery({ fvidsOnly: v ? 'true' : undefined }) }
   })
 
   const fetchMode = computed<FetchMode>({
@@ -202,16 +162,35 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     })
   }
 
-  // Records the inputs a run uses in the query (see scenarioInputsToPin).
-  function pinScenarioInputs () {
-    setQuery(scenarioInputsToPin({
+  // The values a run records for the inputs it reads (see scenarioInputsToPin)
+  function pinnedValues (): Record<string, string | undefined> {
+    return scenarioInputsToPin({
       geomSource: geomSource.value,
       bboxParam: query.value.bbox?.toString(),
       cannedBbox: cannedBbox.value,
       startDate: startDate.value,
       endDate: endDate.value,
       geoDatasetName: geoDatasetName.value,
-    }))
+      tableDatasetName: tableDatasetName.value,
+    })
+  }
+
+  const inputValues = computed((): ScenarioInputValues => {
+    const pinned = pinnedValues()
+    const values: ScenarioInputValues = {}
+    for (const key of SCENARIO_INPUT_KEYS) {
+      const v = pinned[key] ?? query.value[key]?.toString()
+      if (v !== undefined) {
+        values[key] = v
+      }
+    }
+    return values
+  })
+
+  // Records the inputs a run uses in the query (see scenarioInputsToPin).
+  function pinScenarioInputs (): ScenarioInputValues {
+    setQuery(pinnedValues())
+    return inputValues.value
   }
 
   return {
@@ -221,19 +200,14 @@ export function createScenarioInputs (source: QuerySource): ScenarioInputs {
     endDate,
     geographyIds,
     geomSource,
-    geomLayer,
     savedGeographies,
     geoDatasetName,
-    includeFixedRoute,
-    includeFlexAreas,
-    includeCensus,
-    fixedRouteEnabled,
+    tableDatasetName,
     fvids,
-    stopBufferRadius,
-    stopBufferLayer,
-    clusterDistance,
+    fvidsOnly,
     fetchMode,
     applyDatesAndFvids,
+    inputValues,
     pinScenarioInputs,
   }
 }

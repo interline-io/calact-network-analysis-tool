@@ -1,6 +1,5 @@
-import { computed, type ComputedRef, type WritableComputedRef } from 'vue'
+import { computed, type ComputedRef, type Ref, type WritableComputedRef } from 'vue'
 import {
-  AGG_CLIP_MODE_OPTIONS,
   choroplethDefaultElement,
   type AggClipMode,
   type DataDisplayMode,
@@ -8,32 +7,8 @@ import {
 } from '~~/src/core'
 import type { QuerySource } from './pendingQuery'
 
-// The overlay is off until asked for, so when it is asked for, answer the
-// question people actually have: what the transit service reaches. The less
-// clipped modes stay available for context.
-const AGG_CLIP_MODE_DEFAULT: AggClipMode = 'buffer'
-
-// The query keys that hold the display settings
-export const SCENARIO_DISPLAY_KEYS = [
-  'showAggAreas',
-  'aggClip',
-  'showStopBuffer',
-  'aggregateLayer',
-  'choroplethElement',
-  'shadeByDensity',
-  'onlyWithStops',
-  'dataDisplayMode',
-  'hideUnmarked',
-  'baseMap',
-  'unitSystem',
-  'showBbox',
-] as const
-
 export interface ScenarioDisplay {
-  showAggAreas: WritableComputedRef<boolean>
-  aggClipMode: WritableComputedRef<AggClipMode>
   showStopBuffer: WritableComputedRef<boolean>
-  aggregateLayer: WritableComputedRef<string>
   choroplethElement: WritableComputedRef<string>
   shadeByDensity: WritableComputedRef<boolean>
   onlyWithStops: WritableComputedRef<boolean>
@@ -42,37 +17,19 @@ export interface ScenarioDisplay {
   baseMap: WritableComputedRef<string>
   unitSystem: WritableComputedRef<UnitSystem>
   showBbox: WritableComputedRef<boolean>
+  // The census layer the Query tab's boundary search offers
+  geomLayer: WritableComputedRef<string>
   isAllDayMode: ComputedRef<boolean>
 }
 
-// How the map and reports display a scenario, kept in a query.
-export function createScenarioDisplay (source: QuerySource): ScenarioDisplay {
+// How the map and reports display a scenario, kept in a query. The census
+// overlay's default element follows its clip mode, a fetch setting.
+export function createScenarioDisplay (source: QuerySource, aggClipMode: Ref<AggClipMode>): ScenarioDisplay {
   const { query, setQuery } = source
-
-  const showAggAreas = computed<boolean>({
-    get: () => query.value.showAggAreas?.toString() === 'true',
-    set: (v) => { setQuery({ showAggAreas: v ? 'true' : undefined }) }
-  })
-
-  // How the overlay measures each geography. Separate from the checkbox above:
-  // whether to draw and what to measure are different questions, and only the
-  // off state of each is worth a URL parameter.
-  const aggClipMode = computed<AggClipMode>({
-    get: () => {
-      const v = query.value.aggClip?.toString()
-      return AGG_CLIP_MODE_OPTIONS.find(o => o.value === v)?.value || AGG_CLIP_MODE_DEFAULT
-    },
-    set: (v) => { setQuery({ aggClip: v === AGG_CLIP_MODE_DEFAULT ? undefined : v }) }
-  })
 
   const showStopBuffer = computed<boolean>({
     get: () => query.value.showStopBuffer?.toString() === 'true',
     set: (v) => { setQuery({ showStopBuffer: v ? 'true' : undefined }) }
-  })
-
-  const aggregateLayer = computed<string>({
-    get: () => query.value.aggregateLayer?.toString() || 'tract',
-    set: (v) => { setQuery({ aggregateLayer: v }) }
   })
 
   // The default follows the clip, so an explicit pick is always persisted,
@@ -120,14 +77,16 @@ export function createScenarioDisplay (source: QuerySource): ScenarioDisplay {
     set: (v) => { setQuery({ showBbox: v ? undefined : 'false' }) }
   })
 
+  const geomLayer = computed<string>({
+    get: () => query.value.geomLayer?.toString() || 'place',
+    set: (v) => { setQuery({ geomLayer: v || undefined }) }
+  })
+
   // Derived from filter state; read-only.
   const isAllDayMode = computed(() => !query.value.startTime && !query.value.endTime)
 
   return {
-    showAggAreas,
-    aggClipMode,
     showStopBuffer,
-    aggregateLayer,
     choroplethElement,
     shadeByDensity,
     onlyWithStops,
@@ -136,6 +95,7 @@ export function createScenarioDisplay (source: QuerySource): ScenarioDisplay {
     baseMap,
     unitSystem,
     showBbox,
+    geomLayer,
     isAllDayMode,
   }
 }

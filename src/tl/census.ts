@@ -61,6 +61,33 @@ query GeographyLayer($geography_ids: [Int!], $include_geographies: Boolean = fal
   }
 }`
 
+// The ids of the census geographies a dataset holds among these
+export const geographyIdsQuery = gql`
+query GeographyIds($geography_ids: [Int!], $dataset_name: String) {
+  census_datasets(where: {name: $dataset_name}) {
+    id
+    geographies(limit: 100000, where: {ids: $geography_ids}) {
+      id
+    }
+  }
+}`
+
+// Why a query can't use its census geographies: some of them aren't in its
+// dataset. Undefined when every one is in the dataset.
+export function missingGeographiesProblem (ids: number[], found: Set<number>, dataset: string): string | undefined {
+  const unique = new Set(ids)
+  const missing = [...unique].filter(id => !found.has(id)).length
+  if (missing === 0) {
+    return undefined
+  }
+  if (missing === unique.size) {
+    return unique.size === 1
+      ? `The query's census geography isn't in the ${dataset} dataset.`
+      : `None of the query's ${unique.size} census geographies are in the ${dataset} dataset.`
+  }
+  return `${missing} of the query's ${unique.size} census geographies ${missing === 1 ? 'isn\'t' : 'aren\'t'} in the ${dataset} dataset.`
+}
+
 export const geographySearchQuery = gql`
 query GeographySearch($search: String, $layer: String, $focus: FocusPoint, $limit: Int, $dataset_name: String){
   census_datasets(where: {name: $dataset_name}) {
@@ -111,6 +138,14 @@ query CensusDatasetList {
     id
     name
     description
+  }
+}`
+
+// The census dataset with this name, if there is one
+export const censusDatasetByNameQuery = gql`
+query CensusDatasetByName($name: String!) {
+  census_datasets(where: {name: $name}) {
+    id
   }
 }`
 

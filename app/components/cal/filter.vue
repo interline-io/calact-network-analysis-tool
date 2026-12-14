@@ -70,6 +70,9 @@
             <cat-dropdown-item value="change">
               Change date or region
             </cat-dropdown-item>
+            <cat-dropdown-item v-if="props.canSaveQuery" value="save" :disabled="!!props.saveQueryBlocker">
+              {{ props.saveQueryBlocker ? `Save query (${props.saveQueryBlocker})` : 'Save query...' }}
+            </cat-dropdown-item>
             <cat-dropdown-item value="compare">
               Load comparison...
             </cat-dropdown-item>
@@ -202,7 +205,7 @@ import {
   PANEL_PADDING,
   FILTER_MAIN_WIDTH,
   FILTER_SUB_WIDTH,
-  censusGeographyStateName,
+  queryAreaLabel,
 } from '~~/src/core'
 import type { ScenarioFilterResult } from '~~/src/scenario'
 import type { CensusGeography } from '~~/src/tl/census'
@@ -228,33 +231,29 @@ const props = defineProps<{
   censusGeographyLayerOptions?: { label: string, value: string }[]
   aggregateGeoCount?: number
   aggregateLayerLabel?: string
+  // Whether the user's plan allows saving queries
+  canSaveQuery?: boolean
+  // Why the query can't be saved yet, as in "save its uploaded boundary
+  // first"; empty when it can
+  saveQueryBlocker?: string
 }>()
 
 const {
   startDate,
   endDate,
   geomSource,
-  fixedRouteEnabled,
 } = props.scenarioParams.inputs
 const {
   selectedRouteTypes,
+  fixedRouteEnabled,
   flexServicesEnabled,
 } = props.scenarioParams.filters
 
-const geographicBoundaryLabel = computed(() => {
-  if (geomSource.value === 'custom' && props.queryAreaName) {
-    return props.queryAreaName
-  }
-  if (geomSource.value === 'adminBoundary' && props.censusGeographiesSelected?.length) {
-    return props.censusGeographiesSelected
-      .map(censusGeographyStateName)
-      .join('; ')
-  }
-  if (geomSource.value === 'mapExtent') {
-    return 'Selected map extent'
-  }
-  return 'Selected bounding box'
-})
+const geographicBoundaryLabel = computed(() => queryAreaLabel({
+  geomSource: geomSource.value,
+  queryAreaName: props.queryAreaName,
+  censusGeographies: props.censusGeographiesSelected,
+}))
 
 // Route/stop/flex area count summaries
 const totalRouteCount = computed(() => props.scenarioFilterResult?.routes.length ?? 0)
@@ -270,11 +269,14 @@ const emit = defineEmits([
   'resetFilters',
   'showQuery',
   'loadComparison',
+  'saveQuery',
 ])
 
 function onQueryMenu (action: string) {
   if (action === 'change') {
     emit('showQuery')
+  } else if (action === 'save') {
+    emit('saveQuery')
   } else if (action === 'compare') {
     emit('loadComparison')
   }

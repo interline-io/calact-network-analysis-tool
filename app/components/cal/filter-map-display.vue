@@ -127,8 +127,6 @@ const props = defineProps<{
 }>()
 
 const {
-  showAggAreas,
-  aggClipMode,
   choroplethElement,
   shadeByDensity,
   onlyWithStops,
@@ -136,7 +134,7 @@ const {
   baseMap,
   showBbox,
 } = props.scenarioParams.display
-const { stopBufferRadius } = props.scenarioParams.inputs
+const { showAggAreas, aggClipMode, stopBufferRadius } = props.scenarioParams.fetchSettings
 
 const shadeByDensityEligible = computed(() => isElementDensityEligible(choroplethElement.value))
 

@@ -4,6 +4,7 @@ import {
   normalizeTime,
   parseDate,
   fmtDate,
+  fmtDateRange,
   parseTime,
   fmtTime,
   asDate,
@@ -15,6 +16,7 @@ import {
   getLocalDateNoTime,
   getUTCDateNoTime,
   parseHMS,
+  serviceDayStart,
   dateToSeconds,
   timeWindowSeconds,
   formatServiceDate,
@@ -185,6 +187,14 @@ describe('fmtDate', () => {
     // The important thing is that fmtDate doesn't return '' for valid date strings.
     const dateString = '2026-03-02'
     expect(fmtDate(dateString)).not.toBe('')
+  })
+})
+
+describe('fmtDateRange', () => {
+  it('names a range, or one day', () => {
+    expect(fmtDateRange('2026-12-07', '2026-12-13')).toBe('2026-12-07 to 2026-12-13')
+    expect(fmtDateRange(new Date(2026, 11, 7), new Date(2026, 11, 7))).toBe('2026-12-07')
+    expect(fmtDateRange(undefined, '2026-12-13')).toBe('2026-12-13')
   })
 })
 
@@ -691,5 +701,32 @@ describe('formatServiceDate', () => {
 
   it('takes another format', () => {
     expect(formatServiceDate('2026-10-19', 'EEE dd, MMM')).toBe('Mon 19, Oct')
+  })
+})
+
+describe('serviceDayStart', () => {
+  const utc = (iso: string) => Date.parse(iso) / 1000
+
+  it('is local midnight on an ordinary day', () => {
+    expect(serviceDayStart('2024-01-15', 'America/Los_Angeles')).toBe(utc('2024-01-15T08:00:00Z'))
+    expect(serviceDayStart('2024-07-15', 'America/Los_Angeles')).toBe(utc('2024-07-15T07:00:00Z'))
+  })
+
+  it('is noon minus twelve hours on a day the clocks change', () => {
+    // Noon on 2024-03-10 is in daylight time (UTC-7).
+    expect(serviceDayStart('2024-03-10', 'America/Los_Angeles')).toBe(utc('2024-03-10T07:00:00Z'))
+  })
+
+  it('places the same local time in different timezones apart', () => {
+    expect(serviceDayStart('2024-01-15', 'America/Los_Angeles') - serviceDayStart('2024-01-15', 'America/New_York')).toBe(3 * 3600)
+  })
+
+  it('works east of UTC, where local noon is the day before in UTC', () => {
+    expect(serviceDayStart('2024-01-15', 'Australia/Sydney')).toBe(utc('2024-01-14T13:00:00Z'))
+    expect(serviceDayStart('2024-01-15', 'Pacific/Kiritimati')).toBe(utc('2024-01-14T10:00:00Z'))
+  })
+
+  it('counts an unknown timezone as UTC', () => {
+    expect(serviceDayStart('2024-01-15', 'Not/AZone')).toBe(utc('2024-01-15T00:00:00Z'))
   })
 })

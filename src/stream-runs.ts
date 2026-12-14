@@ -16,6 +16,7 @@ import {
   runFlexPhase,
   runProgressStream,
   runRoutesPhase,
+  runSimilarRoutesPhase,
   runStopCensusPhase,
   runStopClustersPhase,
   runStopsPhase,
@@ -30,6 +31,7 @@ import {
   type RoutesPhaseConfig,
   type ScenarioConfig,
   type ScenarioPhaseName,
+  type SimilarRoutesPhaseConfig,
   type StopCensusPhaseConfig,
   type StopClusterFetchConfig,
   type StopsPhaseConfig,
@@ -104,6 +106,8 @@ export const streamRuns = {
     runFlexPhase(config, client, emit, { onError })),
   'scenario/routes': phase('routes', 'Starting routes phase', (config: RoutesPhaseConfig, client, emit, onError) =>
     runRoutesPhase(config, client, emit, { onError })),
+  'scenario/similar-routes': phase('similar-routes', 'Starting similar-routes phase', (config: SimilarRoutesPhaseConfig, client, emit, onError) =>
+    runSimilarRoutesPhase(config, client, emit, { onError })),
   'scenario/stop-census': phase('stop-census', 'Starting stop census phase', (config: StopCensusPhaseConfig, client, emit, onError) =>
     runStopCensusPhase(config, client, emit, { onError })),
   'scenario/stops': phase('stops', 'Starting stops phase', (config: StopsPhaseConfig, client, emit, onError) =>

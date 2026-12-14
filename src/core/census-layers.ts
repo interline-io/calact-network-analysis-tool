@@ -1,5 +1,6 @@
 import { geoidFips } from './census-buffer'
 import { CENSUS_LAYER_SIZE_ORDER } from './constants'
+import { summarizeNames } from './strings'
 
 // Sorts layer options in place by CENSUS_LAYER_SIZE_ORDER.
 export function sortCensusLayerOptions<T extends { value: string, label: string }> (options: T[]): T[] {
@@ -48,4 +49,25 @@ export function censusGeographyStateName (geo: {
     return name
   }
   return `${name}, ${state}`
+}
+
+// A query's area, in a few words: an uploaded or saved boundary's name, the
+// selected administrative boundaries (the first two past three), or the kind
+// of box
+export function queryAreaLabel (area: {
+  geomSource: string
+  // The name of an uploaded or saved query area
+  queryAreaName?: string
+  censusGeographies?: Parameters<typeof censusGeographyStateName>[0][]
+}): string {
+  if (area.geomSource === 'custom' && area.queryAreaName) {
+    return area.queryAreaName
+  }
+  if (area.geomSource === 'adminBoundary' && area.censusGeographies?.length) {
+    return summarizeNames(area.censusGeographies.map(censusGeographyStateName))
+  }
+  if (area.geomSource === 'mapExtent') {
+    return 'Selected map extent'
+  }
+  return 'Selected bounding box'
 }

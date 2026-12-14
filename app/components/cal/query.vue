@@ -76,7 +76,15 @@
               <span v-if="fvOverrideCount > 0" class="cal-query-fv-badge">{{ fvOverrideCount }}</span>
             </cat-button>
             <cat-button
-              v-if="fvOverrideCount > 0"
+              v-if="fvidsOnly"
+              variant="ghost"
+              class="cal-query-archive-link"
+              @click="showUnfreeze = true"
+            >
+              Unfreeze…
+            </cat-button>
+            <cat-button
+              v-else-if="fvOverrideCount > 0"
               variant="ghost"
               class="cal-query-archive-link"
               @click="fvids = ''"
@@ -85,8 +93,9 @@
             </cat-button>
           </div>
           <cal-feed-version-override-summary
-            v-if="fvOverrideCount > 0"
+            v-if="fvidsOnly || fvOverrideCount > 0"
             :fvids="fvids"
+            :frozen="fvidsOnly"
             class="mt-2"
           />
         </div>
@@ -288,6 +297,14 @@
                   <cat-icon size="small" icon="information" />
                 </cat-tooltip>
               </li>
+              <li>
+                <cat-checkbox v-model="detectDuplicateRoutes">
+                  Detect Duplicate Routes
+                </cat-checkbox>
+                <cat-tooltip text="Compare the trips of routes that more than one feed publishes, so the Filters can hide duplicates. Uncheck to skip the comparison; every feed's routes will show.">
+                  <cat-icon size="small" icon="information" />
+                </cat-tooltip>
+              </li>
             </ul>
           </cat-field>
 
@@ -297,6 +314,14 @@
             label="Census geography dataset"
             tooltip="Select which version of TIGER census boundaries to use for admin boundary selection and geographic aggregation."
             name-filter="tiger"
+          />
+
+          <!-- Census Demographics Dataset -->
+          <cal-census-dataset-picker
+            v-model="tableDatasetName"
+            label="Census demographics dataset"
+            tooltip="Select which version of ACS demographics data to use for census values."
+            name-filter="acs"
           />
 
           <!-- Aggregation Section -->
@@ -372,12 +397,33 @@
       :start-date="startDate"
       :end-date="endDate"
       :fvids="fvids"
+      :frozen="fvidsOnly"
       :bbox="pickerBbox"
       @apply="onModalApply"
     />
 
-    <cal-save-geography-modal
+    <cat-modal v-model="showUnfreeze" title="Unfreeze feed versions">
+      <p>
+        This query runs only its saved feed versions. If you unfreeze them,
+        each listed feed keeps its version as a pick, and every other feed in
+        the area runs its active version.
+      </p>
+      <template #footer>
+        <div class="buttons">
+          <cat-button variant="primary" @click="unfreeze">
+            Unfreeze
+          </cat-button>
+          <cat-button @click="showUnfreeze = false">
+            Cancel
+          </cat-button>
+        </div>
+      </template>
+    </cat-modal>
+
+    <cal-user-asset-save-modal
       v-model:open="showSaveModal"
+      route="geographies"
+      singular="geography"
       :request="saveRequest"
       @saved="onGeographySaved"
     />
@@ -400,14 +446,17 @@ import {
   polygonBbox,
   QUERY_PANEL_WIDTH,
   suggestUploadName,
+  summarizeNames,
   uploadFeatureCollection,
   validEndDate,
   wideMaxAllowedDate,
   wideMinAllowedDate,
   type Point,
   type QueryPolygon,
+  type SaveAssetRequest,
   type SavedGeography,
-  type SaveGeographyRequest,
+  type SavedGeographyContent,
+  type SavedGeographyMetadata,
   censusGeographyStateName,
 } from '~~/src/core'
 import { type CensusDataset, type CensusGeography, geographySearchQuery, parseFvids } from '~~/src/tl'
@@ -415,12 +464,12 @@ import CalFeedVersionPickerModal from '~/components/cal/feed-version-picker-moda
 import CalFeedVersionOverrideSummary from '~/components/cal/feed-version-override-summary.vue'
 import CalEndDateField from '~/components/cal/end-date-field.vue'
 import { useUploadedGeography } from '~/composables/useUploadedGeography'
-import type { SavedGeographyAccess } from '~/composables/useSavedGeographies'
+import type { UserAssetAccess } from '~/composables/useUserAssets'
 import type { QueryGeographyMessage, SavedSelectionKind } from '~/composables/useQueryGeography'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 import CalGeographyUpload from '~/components/cal/geography-upload.vue'
-import CalSavedGeographyPicker from '~/components/cal/saved-geography-picker.vue'
-import CalSaveGeographyModal from '~/components/cal/save-geography-modal.vue'
+import CalSavedGeographyPicker from '~/components/cal/saved-geography/picker.vue'
+import CalUserAssetSaveModal from '~/components/cal/user-asset/save-modal.vue'
 
 const emit = defineEmits([
   'fitToGeographies',
@@ -444,7 +493,7 @@ const props = defineProps<{
   // The uploaded or saved area a query would run on
   queryPolygon?: QueryPolygon
   // What the user's Interline plan allows with saved geographies
-  savedGeographyAccess?: SavedGeographyAccess
+  savedGeographyAccess?: UserAssetAccess
   savedGeographyLoading?: boolean
   // The chosen saved boundaries have loaded and can run together
   savedSelectionRunnable?: boolean
@@ -466,13 +515,11 @@ const {
   endDate,
   geographyIds,
   geomSource,
-  geomLayer,
   savedGeographies,
   geoDatasetName,
-  includeFixedRoute,
-  includeFlexAreas,
-  includeCensus,
+  tableDatasetName,
   fvids,
+  fvidsOnly,
   fetchMode,
   applyDatesAndFvids,
 } = props.scenarioParams.inputs
@@ -490,7 +537,15 @@ const fvOverrideCount = computed(() => {
   const parsed = parseFvids(fvids.value)
   return parsed.picks.size + parsed.excluded.size
 })
-const { aggregateLayer } = props.scenarioParams.display
+
+const showUnfreeze = ref(false)
+function unfreeze () {
+  fvidsOnly.value = false
+  showUnfreeze.value = false
+}
+
+const { includeFixedRoute, includeFlexAreas, includeCensus, detectDuplicateRoutes, aggregateLayer } = props.scenarioParams.fetchSettings
+const { geomLayer } = props.scenarioParams.display
 const debugMenu = useDebugMenu()
 const geomSearch = ref('')
 // Single-day mode is an explicit opt-in: derived from the committed dates on
@@ -651,7 +706,7 @@ const adminSaveReady = computed(() => {
 })
 
 // Built only while the modal is open, as it copies the whole upload
-const saveRequest = computed((): SaveGeographyRequest | null => {
+const saveRequest = computed((): SaveAssetRequest<SavedGeographyMetadata, SavedGeographyContent> | null => {
   if (!showSaveModal.value) {
     return null
   }
@@ -660,11 +715,10 @@ const saveRequest = computed((): SaveGeographyRequest | null => {
     const { features, polygon, vertexCount } = upload.value.result
     return {
       defaultName: suggestUploadName(filename, features),
-      summary: `${features.length} ${features.length === 1 ? 'feature' : 'features'} from ${filename}, with ${vertexCount.toLocaleString()} points.`,
-      geography: {
-        metadata: { source: 'upload', bbox: bboxMetadata(polygonBbox(polygon)), feature_count: features.length, filename },
-        content: uploadFeatureCollection(features),
-      },
+      summary: [`${features.length} ${features.length === 1 ? 'feature' : 'features'} from ${filename}, with ${vertexCount.toLocaleString()} points.`],
+      metadata: { source: 'upload', bbox: bboxMetadata(polygonBbox(polygon)), feature_count: features.length, filename },
+      content: uploadFeatureCollection(features),
+      tooLargeAdvice: 'Turn on rounding and simplifying under Simplification options, or choose fewer features.',
     }
   }
   if (geomSource.value === 'adminBoundary' && adminSaveReady.value) {
@@ -672,15 +726,13 @@ const saveRequest = computed((): SaveGeographyRequest | null => {
     const names = geos.map(censusGeographyStateName)
     const outlines = geos.map(g => g.geometry).filter(isPolygonal)
     return {
-      defaultName: names.length <= 3 ? names.join('; ') : `${names.slice(0, 2).join('; ')} and ${names.length - 2} more`,
-      summary: `${geos.length} administrative ${geos.length === 1 ? 'boundary' : 'boundaries'}: ${names.join('; ')}.`,
-      geography: {
-        metadata: { source: 'admin_boundary', bbox: bboxMetadata(polygonBbox(mergePolygons(outlines))), feature_count: geos.length, dataset: geoDatasetName.value },
-        content: {
-          type: 'admin_boundaries',
-          dataset: geoDatasetName.value,
-          geographies: geos.map(g => ({ id: g.id, geoid: g.geoid, name: g.name, layer: g.layer?.name ?? '' })),
-        },
+      defaultName: summarizeNames(names),
+      summary: [`${geos.length} administrative ${geos.length === 1 ? 'boundary' : 'boundaries'}: ${names.join('; ')}.`],
+      metadata: { source: 'admin_boundary', bbox: bboxMetadata(polygonBbox(mergePolygons(outlines))), feature_count: geos.length, dataset: geoDatasetName.value },
+      content: {
+        type: 'admin_boundaries',
+        dataset: geoDatasetName.value,
+        geographies: geos.map(g => ({ id: g.id, geoid: g.geoid, name: g.name, layer: g.layer?.name ?? '' })),
       },
     }
   }

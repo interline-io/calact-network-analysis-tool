@@ -119,23 +119,6 @@ describe('ScenarioFetcher', () => {
     })
   })
 
-  describe('feed version search area', () => {
-    // Geography ids from another dataset resolve to no geometry, as when the
-    // WSDOT panel picks a different TIGER vintage than the query page.
-    it('falls back to the bbox when the geography ids resolve to no geometry', async () => {
-      const client = new MockGraphQLClient()
-      client.mockQuery
-        .mockResolvedValueOnce({ data: { census_datasets: [{ geographies: [] }] } })
-        .mockResolvedValueOnce({ data: { feeds: [] } })
-
-      const areaConfig: ScenarioConfig = { ...config, geographyIds: [11], includeFixedRoute: false, includeFlexAreas: false }
-      await new ScenarioFetcher(areaConfig, client).fetch()
-
-      expect(client.mockQuery).toHaveBeenCalledTimes(2)
-      expect(client.mockQuery.mock.calls[1]![1].where.bbox).toEqual({ min_lon: -122.8, min_lat: 45.4, max_lon: -122.5, max_lat: 45.7 })
-    })
-  })
-
   describe('concurrent flex fetching', () => {
     function makeFlexLocationGql (): FlexLocationGql {
       return {
@@ -356,7 +339,7 @@ describe('ScenarioFetcher', () => {
 
     it('includes every phase for a fully-enabled config', () => {
       expect(scenarioPhasePlan(fullConfig)).toEqual(
-        ['feed-versions', 'stops', 'stop-census', 'routes', 'departures', 'buffers', 'flex-areas', 'fares', 'census-values'])
+        ['feed-versions', 'stops', 'stop-census', 'routes', 'similar-routes', 'departures', 'buffers', 'flex-areas', 'fares', 'census-values'])
     })
 
     it('drops all fixed-route phases when includeFixedRoute is false, keeping fares for flex', () => {
@@ -371,22 +354,27 @@ describe('ScenarioFetcher', () => {
 
     it('drops buffers and census-values when includeCensus is false', () => {
       expect(scenarioPhasePlan({ ...fullConfig, includeCensus: false })).toEqual(
-        ['feed-versions', 'stops', 'stop-census', 'routes', 'departures', 'flex-areas', 'fares'])
+        ['feed-versions', 'stops', 'stop-census', 'routes', 'similar-routes', 'departures', 'flex-areas', 'fares'])
     })
 
     it('drops buffers but keeps census-values when radius is 0', () => {
       expect(scenarioPhasePlan({ ...fullConfig, stopBufferRadius: 0 })).toEqual(
-        ['feed-versions', 'stops', 'stop-census', 'routes', 'departures', 'flex-areas', 'fares', 'census-values'])
+        ['feed-versions', 'stops', 'stop-census', 'routes', 'similar-routes', 'departures', 'flex-areas', 'fares', 'census-values'])
     })
 
     it('drops the aggregation-layer phases but keeps buffers without an aggregateLayer', () => {
       expect(scenarioPhasePlan({ ...fullConfig, aggregateLayer: undefined })).toEqual(
-        ['feed-versions', 'stops', 'routes', 'departures', 'buffers', 'flex-areas', 'fares'])
+        ['feed-versions', 'stops', 'routes', 'similar-routes', 'departures', 'buffers', 'flex-areas', 'fares'])
+    })
+
+    it('drops similar-routes when detectDuplicateRoutes is false', () => {
+      expect(scenarioPhasePlan({ ...fullConfig, detectDuplicateRoutes: false })).toEqual(
+        ['feed-versions', 'stops', 'stop-census', 'routes', 'departures', 'buffers', 'flex-areas', 'fares', 'census-values'])
     })
 
     it('drops flex when includeFlexAreas is false', () => {
       expect(scenarioPhasePlan({ ...fullConfig, includeFlexAreas: false })).toEqual(
-        ['feed-versions', 'stops', 'stop-census', 'routes', 'departures', 'buffers', 'fares', 'census-values'])
+        ['feed-versions', 'stops', 'stop-census', 'routes', 'similar-routes', 'departures', 'buffers', 'fares', 'census-values'])
     })
   })
 
@@ -400,7 +388,7 @@ describe('ScenarioFetcher', () => {
     // Announcing the plan is the stream envelope's job; the fetcher's is
     // executing it, with the derived plan as the default.
     const plan = scenarioPhasePlan({ ...config, includeFlexAreas: false })
-    expect(plan).toEqual(['feed-versions', 'stops', 'routes', 'departures', 'fares'])
+    expect(plan).toEqual(['feed-versions', 'stops', 'routes', 'similar-routes', 'departures', 'fares'])
 
     const progressCb = vi.fn()
     const fetcher = new ScenarioFetcher({ ...config, includeFlexAreas: false }, client, progressCb)

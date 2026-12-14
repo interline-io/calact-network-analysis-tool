@@ -229,6 +229,21 @@
       </div>
     </cat-field>
 
+    <p class="menu-label">
+      <cat-tooltip text="Multiple feeds may provide duplicate records for agencies, stops, or routes. Use matching logic to identify and hide duplicate records. Note this automatic deduplication process may be incomplete or produce errors.">
+        Duplicates
+        <cat-icon icon="information" />
+      </cat-tooltip>
+    </p>
+    <cat-field>
+      <!-- Off when the query skips detecting duplicates (Query tab). -->
+      <cat-checkbox
+        v-model="hideDuplicateRoutes"
+        label="Hide duplicate routes"
+        :disabled="!detectDuplicateRoutes"
+      />
+    </cat-field>
+
     <cal-color-by-field :scenario-params="props.scenarioParams" />
   </aside>
 </template>
@@ -254,13 +269,15 @@ const {
   stopBufferRadius,
   stopBufferLayer,
   clusterDistance,
-} = props.scenarioParams.inputs
+  detectDuplicateRoutes,
+} = props.scenarioParams.fetchSettings
 const {
   frequencyUnder,
   frequencyOver,
   stopVisitsUnder,
   stopVisitsOver,
   clusterMaxTransferMinutes,
+  hideDuplicateRoutes,
 } = props.scenarioParams.filters
 
 // Emptying a field to retype it keeps the current value (see keepValueWhenEmptied).

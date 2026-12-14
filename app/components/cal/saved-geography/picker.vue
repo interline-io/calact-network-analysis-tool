@@ -32,7 +32,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { isFavorite, type SavedGeography } from '~~/src/core'
-import { useSavedGeographies } from '~/composables/useSavedGeographies'
+import { useSavedGeographies } from '~/composables/useUserAssets'
 
 // Chooses saved boundaries to run as one area; none chosen means uploading a
 // file. Self-contained like the census dataset picker: it fetches its own
@@ -48,7 +48,7 @@ const emit = defineEmits<{
   'update:modelValue': [ids: string[]]
 }>()
 
-const { geographies, loading, error, ensureLoaded } = useSavedGeographies()
+const { assets: geographies, loading, error, ensureLoaded } = useSavedGeographies()
 onMounted(() => { void ensureLoaded() })
 
 const hasAny = computed(() => (geographies.value?.length ?? 0) > 0)

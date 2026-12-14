@@ -179,6 +179,7 @@ function formatStage (stage: ScenarioProgress['currentStage'], stageText: string
     'stops': 'Loading stops...',
     'stop-census': 'Loading stop census areas...',
     'routes': 'Loading routes...',
+    'similar-routes': 'Comparing routes published by more than one feed...',
     'departures': 'Loading departure schedules...',
     'flex-areas': 'Loading flex service areas...',
     'census-values': 'Loading census data...',

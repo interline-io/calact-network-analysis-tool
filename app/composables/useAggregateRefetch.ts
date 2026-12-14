@@ -31,8 +31,8 @@ interface ClipRequest {
 }
 
 export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { reset: () => void } {
-  // The scenario run fetches clipped outlines when the display already wants
-  // them, so this only has to cover turning a clipped mode on afterwards.
+  // The scenario run fetches clipped outlines when the census overlay already
+  // wants them, so this only has to cover turning a clipped mode on afterwards.
   // Latched, so switching back to unclipped doesn't throw the outlines away
   // and make returning cost another round trip.
   const geometryLatch = ref(false)
@@ -62,7 +62,7 @@ export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { reset: ()
   useStreamingRefetch(deps, {
     // The radius defines the stop buffer clip, so changing it changes the
     // numbers just as much as changing the layer does.
-    inputs: ['aggregateLayer', 'stopBufferRadius'],
+    settings: ['aggregateLayer', 'stopBufferRadius'],
     watchSources: [geometryLatch, markedStops],
     // Reuse the standalone census-values phase endpoint (it takes
     // geographyIds or a plain bbox) rather than a bespoke one.

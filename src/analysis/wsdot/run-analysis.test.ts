@@ -188,6 +188,7 @@ describe('runAnalysis geography queries', () => {
       if (q === stopCensusQuery) { return Promise.resolve({ data: { stops: [stopCensus] } }) }
       if (v && v.include_geographies) {
         return Promise.resolve({ data: { census_datasets: [{ geographies: [{
+          id: 363717,
           geometry: { type: 'Polygon', coordinates: [[[-122.8, 45.4], [-122.5, 45.4], [-122.5, 45.7], [-122.8, 45.7], [-122.8, 45.4]]] },
         }] }] } })
       }

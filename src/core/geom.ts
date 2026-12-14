@@ -32,6 +32,17 @@ export interface Bbox {
   valid: boolean
 }
 
+const EARTH_RADIUS_METERS = 6371008.8
+
+// Great-circle distance between two [lon, lat] positions, in meters.
+export function haversineMeters (a: GeoJSON.Position, b: GeoJSON.Position): number {
+  const rad = Math.PI / 180
+  const dLat = (b[1]! - a[1]!) * rad
+  const dLon = (b[0]! - a[0]!) * rad
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1]! * rad) * Math.cos(b[1]! * rad) * Math.sin(dLon / 2) ** 2
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
 export function ptString (p: Point): string {
   return `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`
 }

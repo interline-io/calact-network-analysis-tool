@@ -28,8 +28,7 @@ const props = defineProps<{
   comparisonStopBufferRadius?: number
 }>()
 
-const { aggregateLayer } = props.scenarioParams.display
-const { stopBufferRadius } = props.scenarioParams.inputs
+const { aggregateLayer, stopBufferRadius } = props.scenarioParams.fetchSettings
 
 function needsNoRadius (layer: string): boolean {
   return layerNeedsNoRadius(layer, stopBufferRadius.value)

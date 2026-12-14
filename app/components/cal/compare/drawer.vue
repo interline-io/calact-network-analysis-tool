@@ -22,11 +22,11 @@ import { ref } from 'vue'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 import { usePublishedHeight } from '~/composables/usePublishedHeight'
 
-// The map display settings both maps of a comparison share, and the button
-// that ends the comparison. Only display settings change here: each map
-// keeps its own query.
+// The settings both maps of a comparison share, and the button that ends the
+// comparison. Show Agg. Areas and Aggregate by are fetch settings, so a change
+// to either can refetch census data for both scenarios.
 const props = defineProps<{
-  // The URL's parameters, whose display settings the comparison shares
+  // The URL's parameters, the source of every setting a comparison shares
   scenarioParams: ScenarioParams
   censusGeographyLayerOptions?: { label: string, value: string }[]
   // The comparison's stop radius, which limits the shared Aggregate by layer too
@@ -37,7 +37,7 @@ const emit = defineEmits<{
   exit: []
 }>()
 
-const { showAggAreas } = props.scenarioParams.display
+const { showAggAreas } = props.scenarioParams.fetchSettings
 
 // The maps take the height the drawer leaves them
 const rootEl = ref<HTMLElement | null>(null)
