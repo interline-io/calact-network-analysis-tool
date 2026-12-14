@@ -1245,6 +1245,9 @@ function showPopupAtIndex (index: number) {
       },
       currentIndex: currentPopupIndex,
       total: total,
+      // A map that offers the access analysis menu offers it from a stop's
+      // popup too.
+      offersAccess: props.interaction.contextMenu.includes('accessMenu'),
       onClose: closePopup,
       onPrev: () => {
         if (currentPopupIndex > 0) {
@@ -1467,9 +1470,14 @@ function mapContextMenu (e: maplibre.MapMouseEvent) {
 
 // Each returns whether it took the right-click.
 const contextMenuTargets: Record<MapContextMenuTarget, (e: maplibre.MapMouseEvent) => boolean> = {
-  // A selected boundary, of any layer, deselected
+  // A selected boundary, of any layer, deselected. An unselected one leaves
+  // the right-click to the next target: they cover the map while boundaries
+  // are picked.
   geographies (e) {
-    const geoId = selectableGeographyAt(e.point)?.properties?.['geography-id']
+    const selected = map?.getLayer('selectable-geo-fill')
+      ? map.queryRenderedFeatures(e.point, { layers: ['selectable-geo-fill'] }).find(f => f.properties?.selected)
+      : undefined
+    const geoId = selected?.properties?.['geography-id']
     if (geoId == null) {
       return false
     }

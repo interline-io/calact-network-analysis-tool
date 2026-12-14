@@ -33,6 +33,10 @@ export function isochroneFetcher (url: string): IsochroneFetcher {
 export interface UseIsochroneReturn {
   // Shortest time first; empty while none are open, or none have arrived.
   bands: ShallowRef<IsochroneBand[]>
+  // The settings the bands answer, while there are bands. Changed settings
+  // keep the previous bands until the new ones arrive, so what the bands
+  // show is read from here, not from the current settings.
+  answered: ShallowRef<IsochroneParams | undefined>
   loading: Ref<boolean>
   // loading, once it has lasted long enough to show.
   showLoading: Ref<boolean>
@@ -55,6 +59,7 @@ export function useIsochrone (
   fetcher: IsochroneFetcher,
 ): UseIsochroneReturn {
   const bands = shallowRef<IsochroneBand[]>([])
+  const answered = shallowRef<IsochroneParams | undefined>(undefined)
   const loading = ref(false)
   const showLoading = ref(false)
   const error = ref<string | null>(null)
@@ -84,6 +89,7 @@ export function useIsochrone (
     if (bands.value.length) {
       bands.value = []
     }
+    answered.value = undefined
     error.value = null
     empty.value = false
     cancelled.value = false
@@ -123,6 +129,7 @@ export function useIsochrone (
         error.value = result.error
       } else {
         bands.value = result.bands
+        answered.value = p
         empty.value = isochroneIsEmpty(result.bands)
       }
     } catch (err: any) {
@@ -181,5 +188,5 @@ export function useIsochrone (
     controller?.abort()
   })
 
-  return { bands, loading, showLoading, error, empty, cancelled, render, cancel, retry }
+  return { bands, answered, loading, showLoading, error, empty, cancelled, render, cancel, retry }
 }

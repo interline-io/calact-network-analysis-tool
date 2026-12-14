@@ -117,7 +117,7 @@
           <span>Show trip information</span>
         </button>
         <button
-          v-if="feature.featureType === 'stop'"
+          v-if="feature.featureType === 'stop' && offersAccess"
           class="button is-small"
           @click="$emit('accessAnalysis', feature.featureId)"
         >
@@ -217,6 +217,8 @@ const props = defineProps<{
   feature: PopupFeatureData
   currentIndex: number
   total: number
+  // The map offers an access analysis from a stop
+  offersAccess?: boolean
 }>()
 
 defineEmits<{

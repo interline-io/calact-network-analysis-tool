@@ -91,6 +91,29 @@ describe('useIsochrone', () => {
     scope.stop()
   })
 
+  it('names the settings the bands answer, which lag a change until the new bands arrive', async () => {
+    const { calls, fetcher } = controlledFetcher()
+    const { params, state, scope } = setup(base, fetcher)
+    calls[0]!.resolve(recorded('leaving-from'))
+    await nextTick()
+    await nextTick()
+    expect(state.answered.value).toEqual(base)
+    const later = { ...base, date: '2026-11-03' }
+    params.value = later
+    await settle()
+    // The previous bands stay, answering the previous settings.
+    expect(state.bands.value).not.toHaveLength(0)
+    expect(state.answered.value).toEqual(base)
+    calls[1]!.resolve(recorded('leaving-from'))
+    await nextTick()
+    await nextTick()
+    expect(state.answered.value).toEqual(later)
+    params.value = undefined
+    await settle()
+    expect(state.answered.value).toBeUndefined()
+    scope.stop()
+  })
+
   it('never lets a superseded response overwrite a newer one', async () => {
     const { calls, fetcher } = controlledFetcher()
     const { params, state, scope } = setup(base, fetcher)

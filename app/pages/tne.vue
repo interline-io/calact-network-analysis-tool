@@ -471,7 +471,7 @@ import { useToastNotification } from '~/composables/useToastNotification'
 import { useIsochroneParams } from '~/composables/useIsochroneParams'
 import { isochroneFetcher, useIsochrone } from '~/composables/useIsochrone'
 import { mapMode } from '~/composables/mapMode'
-import { fvidsForVersions, geographyBboxQuery, isochroneDownload, isochroneMapFeatures } from '~~/src/tl'
+import { formatIsochronePlace, fvidsForVersions, geographyBboxQuery, isochroneDownload, isochroneMapFeatures } from '~~/src/tl'
 import type {
   CensusDataset,
   CensusGeography,
@@ -1336,6 +1336,7 @@ const {
 })
 const {
   bands: isochroneBands,
+  answered: isochroneAnswered,
   showLoading: isochroneShowLoading,
   error: isochroneError,
   empty: isochroneEmpty,
@@ -1345,12 +1346,17 @@ const {
   retry: retryIsochrone,
 } = useIsochrone(isochroneParams, isochroneFetcher(useApiEndpoint('/routing/isochrone', 'default')))
 const isochroneFeatures = computed(() => isochroneMapFeatures(isochroneBands.value))
-// Its bands and place to download, from the panel or the map's Share panel
+// Its bands and place to download, from the panel or the map's Share panel:
+// described by the settings the bands answer, which lag changed settings
+// until the new bands arrive. The stop's name goes with its own place only.
 const accessDownload = computed(() => {
-  const p = isochroneParams.value
-  return p && isochroneBands.value.length && !isochroneEmpty.value
-    ? isochroneDownload(p, isochroneBands.value, isochroneStopName.value)
-    : undefined
+  const answered = isochroneAnswered.value
+  if (!answered || !isochroneBands.value.length || isochroneEmpty.value) {
+    return undefined
+  }
+  const current = isochroneParams.value?.place
+  const atStop = current && formatIsochronePlace(current) === formatIsochronePlace(answered.place)
+  return isochroneDownload(answered, isochroneBands.value, atStop ? isochroneStopName.value : undefined)
 })
 const fitIsochroneKey = ref(0)
 // The stop it was opened from, until the place moves off it. Not in the URL:
@@ -1385,8 +1391,13 @@ watch(tripPanelOpenedSubject, (subject) => {
 // open tab and whether a query has run (mapMode.ts). Before a query, the
 // query area shows only on the Query tab, and on the Map tab a click sets the
 // isochrone's place: the first opens one, and later ones move it.
-const pageMapMode = computed(() => mapMode({ tab: activeTab.value.tab, queryRun: querySubmitted.value, showQueryArea: showBbox.value }))
-const comparisonMapMode = computed(() => mapMode({ tab: 'map', queryRun: true, showQueryArea: showBbox.value, comparison: true }))
+const pageMapMode = computed(() => mapMode({
+  tab: activeTab.value.tab,
+  queryRun: querySubmitted.value,
+  hasResults: !!scenarioFilterResult.value,
+  showQueryArea: showBbox.value,
+}))
+const comparisonMapMode = computed(() => mapMode({ tab: 'map', queryRun: true, hasResults: true, showQueryArea: showBbox.value, comparison: true }))
 function onPlacePicked (point: Point) {
   if (isochroneParams.value) {
     moveIsochrone(point)

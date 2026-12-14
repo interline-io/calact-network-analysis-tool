@@ -50,15 +50,15 @@
 
         <!-- Isochrone: its place. The panel's travel time buttons key its
              bands. -->
-        <div v-if="props.isochroneArriveBy !== undefined" class="cal-map-legend-section">
+        <div v-if="props.isochronePlace" class="cal-map-legend-section">
           <div class="legend-heading">
             Access analysis:
           </div>
           <div>
-            <div class="legend-item cal-isochrone-glyph cal-isochrone-glyph-small" :class="props.isochroneArriveBy ? 'cal-isochrone-glyph-destination' : 'cal-isochrone-glyph-origin'">
-              <i v-if="props.isochroneArriveBy" class="mdi mdi-flag-checkered" />
+            <div class="legend-item cal-isochrone-glyph cal-isochrone-glyph-small" :class="props.isochronePlace === 'destination' ? 'cal-isochrone-glyph-destination' : 'cal-isochrone-glyph-origin'">
+              <i v-if="props.isochronePlace === 'destination'" class="mdi mdi-flag-checkered" />
             </div>
-            <div>{{ props.isochroneArriveBy ? 'Destination point' : 'Origin point' }}</div>
+            <div>{{ props.isochronePlace === 'destination' ? 'Destination point' : 'Origin point' }}</div>
           </div>
         </div>
 
@@ -233,9 +233,9 @@ const props = defineProps<{
   choroplethClassification?: ChoroplethClassification
   // Stop clusters
   hasClusterData?: boolean
-  // Whether the open isochrone's place is a destination; undefined while
-  // none is open.
-  isochroneArriveBy?: boolean
+  // The open isochrone's place: one to leave from or to arrive at, while one
+  // is open. Not a boolean: Vue casts an absent boolean prop to false.
+  isochronePlace?: 'origin' | 'destination'
 }>()
 
 defineEmits<{
@@ -252,7 +252,7 @@ const showChoropleth = computed(() => props.showAggAreas && props.hasChoroplethD
 const editingArea = computed(() => props.queryArea === 'edit')
 const queryAreaShown = computed(() => props.queryArea !== 'hide' && (props.geomSource !== 'custom' || !!props.hasBoundary))
 
-const shouldShowLegend = computed(() => props.isochroneArriveBy !== undefined || props.hasData || props.hasFlexData || props.hasClusterData || queryAreaShown.value || showChoropleth.value)
+const shouldShowLegend = computed(() => !!props.isochronePlace || props.hasData || props.hasFlexData || props.hasClusterData || queryAreaShown.value || showChoropleth.value)
 
 function bucketLabel (i: number): string {
   const c = props.choroplethClassification

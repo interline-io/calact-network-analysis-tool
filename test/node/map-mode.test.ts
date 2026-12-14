@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { mapMode } from '../../app/composables/mapMode'
 
-const before = { queryRun: false, showQueryArea: true }
-const after = { queryRun: true, showQueryArea: true }
+const before = { queryRun: false, hasResults: false, showQueryArea: true }
+const after = { queryRun: true, hasResults: true, showQueryArea: true }
 
 describe('mapMode', () => {
   describe('before a query', () => {
@@ -24,14 +24,14 @@ describe('mapMode', () => {
 
     it('hides the query area whatever the Show query area setting', () => {
       for (const tab of ['map', 'analysis']) {
-        expect(mapMode({ tab, queryRun: false, showQueryArea: true }).queryArea).toBe('hide')
+        expect(mapMode({ tab, ...before }).queryArea).toBe('hide')
       }
     })
   })
 
   describe('once a query has run', () => {
     it('shows the area on the Query tab, even with Show query area off', () => {
-      expect(mapMode({ tab: 'query', queryRun: true, showQueryArea: false }).queryArea).toBe('show')
+      expect(mapMode({ tab: 'query', ...after, showQueryArea: false }).queryArea).toBe('show')
     })
 
     it('selects features on the Map tab, and shows the area as the setting says', () => {
@@ -40,7 +40,19 @@ describe('mapMode', () => {
         contextMenu: ['accessMenu'],
         queryArea: 'show',
       })
-      expect(mapMode({ tab: 'map', queryRun: true, showQueryArea: false }).queryArea).toBe('hide')
+      expect(mapMode({ tab: 'map', ...after, showQueryArea: false }).queryArea).toBe('hide')
+    })
+
+    it('keeps a loaded map selecting features when its inputs reopen', () => {
+      // As a preset box picked from the debug menu does: results stay loaded.
+      const reopened = { queryRun: false, hasResults: true, showQueryArea: true }
+      expect(mapMode({ tab: 'map', ...reopened })).toEqual({
+        click: ['features'],
+        contextMenu: ['accessMenu'],
+        queryArea: 'show',
+      })
+      // The Query tab edits the area again, as it did before mapMode.
+      expect(mapMode({ tab: 'query', ...reopened }).queryArea).toBe('edit')
     })
 
     it('selects features from the other tabs', () => {
@@ -56,6 +68,6 @@ describe('mapMode', () => {
       contextMenu: [],
       queryArea: 'show',
     })
-    expect(mapMode({ tab: 'map', queryRun: true, showQueryArea: false, comparison: true }).queryArea).toBe('hide')
+    expect(mapMode({ tab: 'map', ...after, showQueryArea: false, comparison: true }).queryArea).toBe('hide')
   })
 })

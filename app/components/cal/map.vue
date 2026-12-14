@@ -46,7 +46,7 @@
         :has-choropleth-data="!!(props.choroplethFeatures && props.choroplethFeatures.length > 0)"
         :choropleth-classification="props.choroplethClassification"
         :has-cluster-data="hasClusterData"
-        :isochrone-arrive-by="props.isochroneArriveBy"
+        :isochrone-place="isochronePlace"
         @view-details="emit('viewCensusDetails')"
         @update:open="onLegendToggle"
       />
@@ -1191,6 +1191,14 @@ function onLegendToggle (value: boolean) {
   legendOpen.value = value
   legendAutoCollapsed = false
 }
+
+// The open isochrone's place, for the legend
+const isochronePlace = computed(() => {
+  if (!props.isochroneOrigin) {
+    return undefined
+  }
+  return props.isochroneArriveBy ? 'destination' : 'origin'
+})
 
 // Until there's a place, a hint says a click sets one.
 const showPlaceHint = computed(() => props.mode.click.includes('place') && !props.isochroneOrigin)
