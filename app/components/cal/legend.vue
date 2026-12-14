@@ -7,9 +7,10 @@
       variant="dark"
     >
       <div class="cal-map-legend-box">
-        <!-- Admin Boundary selection -->
-        <div v-if="geomSource === 'adminBoundary'" class="cal-map-legend-section">
-          <div>
+        <!-- Admin Boundary selection. Unselected boundaries are drawn only
+             while they can be picked. -->
+        <div v-if="geomSource === 'adminBoundary' && queryAreaShown" class="cal-map-legend-section">
+          <div v-if="editingArea">
             <div class="legend-item legend-marker-square cal-legend-geo-unselected" />
             <div>Unselected boundary</div>
           </div>
@@ -25,37 +26,39 @@
             <div>Boundary for Query</div>
           </div>
         </div>
-        <!-- BBOX -->
-        <div v-else-if="props.displayEditBboxMode || props.showBbox" class="cal-map-legend-section">
+        <!-- BBOX. Its corners are drawn only while it can be dragged. -->
+        <div v-else-if="queryAreaShown" class="cal-map-legend-section">
           <div>
             <div class="legend-item legend-marker-square" style="border:solid red 1px;" />
             <div>Bounding Box for Query</div>
           </div>
-          <div>
-            <div class="legend-item legend-marker-round">
-              <i class="mdi mdi-arrow-bottom-left" />
+          <template v-if="editingArea && geomSource === 'bbox'">
+            <div>
+              <div class="legend-item legend-marker-round">
+                <i class="mdi mdi-arrow-bottom-left" />
+              </div>
+              <div>SW Bounding Box Corner</div>
             </div>
-            <div>SW Bounding Box Corner</div>
-          </div>
-          <div>
-            <div class="legend-item legend-marker-round">
-              <i class="mdi mdi-arrow-top-right" />
+            <div>
+              <div class="legend-item legend-marker-round">
+                <i class="mdi mdi-arrow-top-right" />
+              </div>
+              <div>NE Bounding Box Corner</div>
             </div>
-            <div>NE Bounding Box Corner</div>
-          </div>
+          </template>
         </div>
 
         <!-- Isochrone: its place. The panel's travel time buttons key its
              bands. -->
         <div v-if="props.isochroneArriveBy !== undefined" class="cal-map-legend-section">
           <div class="legend-heading">
-            Travel time:
+            Access analysis:
           </div>
           <div>
             <div class="legend-item cal-isochrone-glyph cal-isochrone-glyph-small" :class="props.isochroneArriveBy ? 'cal-isochrone-glyph-destination' : 'cal-isochrone-glyph-origin'">
               <i v-if="props.isochroneArriveBy" class="mdi mdi-flag-checkered" />
             </div>
-            <div>{{ props.isochroneArriveBy ? 'Arriving here' : 'Leaving from here' }}</div>
+            <div>{{ props.isochroneArriveBy ? 'Destination point' : 'Origin point' }}</div>
           </div>
         </div>
 
@@ -200,6 +203,7 @@ import {
   type DataDisplayMode,
   type UnitSystem,
 } from '~~/src/core'
+import type { MapQueryArea } from '~/composables/mapMode'
 
 interface StyleItem {
   label: string
@@ -213,10 +217,9 @@ const props = defineProps<{
   hideUnmarked: boolean
   isAllDayMode: boolean
   unitSystem: UnitSystem
-  // How the query area was chosen
+  // How the query area was chosen, and how the map draws it
   geomSource: string
-  displayEditBboxMode?: boolean
-  showBbox?: boolean
+  queryArea: MapQueryArea
   // A saved or uploaded boundary (or saved boundaries) is drawn
   hasBoundary?: boolean
   // Flex Services props
@@ -244,11 +247,10 @@ const open = defineModel<boolean>('open', { default: true })
 
 const showChoropleth = computed(() => props.showAggAreas && props.hasChoroplethData)
 
-// In the saved or uploaded boundary mode, the query area shows only once
-// there's a boundary
-const queryAreaShown = computed(() => props.geomSource === 'custom'
-  ? !!(props.showBbox && props.hasBoundary)
-  : props.displayEditBboxMode || props.showBbox || props.geomSource === 'adminBoundary')
+// The query area's rows follow what the map draws of it. In the saved or
+// uploaded boundary mode, there's an area only once there's a boundary.
+const editingArea = computed(() => props.queryArea === 'edit')
+const queryAreaShown = computed(() => props.queryArea !== 'hide' && (props.geomSource !== 'custom' || !!props.hasBoundary))
 
 const shouldShowLegend = computed(() => props.isochroneArriveBy !== undefined || props.hasData || props.hasFlexData || props.hasClusterData || queryAreaShown.value || showChoropleth.value)
 

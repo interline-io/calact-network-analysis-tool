@@ -5,6 +5,7 @@ import {
   ISOCHRONE_MAX_CUTOFFS,
   isochroneBandColors,
   isochroneCutoffColors,
+  isochroneDownload,
   parseIsochroneCutoff,
   isochroneIsEmpty,
   isochroneMapFeatures,
@@ -151,7 +152,7 @@ describe('parseIsochroneResponse', () => {
   })
 
   it('reports a non-JSON error page by status', () => {
-    expect(parseIsochroneResponse(502, '<html>Bad gateway</html>', [15])).toEqual({ error: 'Travel time request failed (HTTP 502)' })
+    expect(parseIsochroneResponse(502, '<html>Bad gateway</html>', [15])).toEqual({ error: 'Routing request failed (HTTP 502)' })
   })
 
   it('colors each band as its travel time among those asked for', () => {
@@ -206,6 +207,29 @@ describe('band display', () => {
       const fills = Array.from({ length: total }, (_, rank) => isochroneBandColors(rank, total).fill)
       expect(new Set(fills).size).toBe(total)
     }
+  })
+})
+
+describe('isochroneDownload', () => {
+  it('holds the bands, then the place with the settings they were asked for', () => {
+    const bands = parseRecording('leaving-from').bands!
+    const d = isochroneDownload(params, bands, 'Main St & 1st Ave')
+    expect(d.filename).toBe('access-analysis-2026-10-27-0800')
+    expect(d.features.slice(0, -1)).toEqual(bands.map(b => b.feature))
+    const place = d.features.at(-1)!
+    expect(place.geometry).toEqual({ type: 'Point', coordinates: [-122.6793, 45.5189] })
+    expect(place.properties).toEqual({
+      name: 'Main St & 1st Ave',
+      arrive_by: false,
+      date: '2026-10-27',
+      time: '08:00',
+      mode: 'TRANSIT',
+      max_walk_meters: 800,
+    })
+  })
+
+  it('names the place by its coordinates when it has no name', () => {
+    expect(isochroneDownload(params, []).features[0]!.properties.name).toBe('45.518900,-122.679300')
   })
 })
 

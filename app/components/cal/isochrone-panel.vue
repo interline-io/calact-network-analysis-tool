@@ -1,12 +1,12 @@
 <template>
   <div class="cal-sidebar-panel cal-isochrone-panel">
     <cat-msg
-      :title="stopName ? `Travel time: ${stopName}` : 'Travel time'"
+      :title="stopName ? `Access analysis: ${stopName}` : 'Access analysis'"
       expandable
       closable
       :open="true"
       variant="dark"
-      @close="$emit('close')"
+      @close="requestClose"
     >
       <!-- Toggle buttons bind ariaPressed and ariaLabel in an object: vue-tsc
              reads the hyphenated attributes lint asks for as native ones. -->
@@ -166,7 +166,7 @@
       <div class="cal-isochrone-results">
         <cat-loading :active="loading" can-cancel @cancel="$emit('cancel')" />
         <p class="cal-isochrone-status" aria-live="polite">
-          <span v-if="error" class="cal-isochrone-error">Could not calculate travel times: {{ error }}</span>
+          <span v-if="error" class="cal-isochrone-error">Could not run the access analysis: {{ error }}</span>
           <span v-else-if="empty">Nothing reachable within these settings.</span>
           <template v-else-if="cancelled">
             Calculation cancelled.
@@ -174,23 +174,25 @@
               Retry
             </cat-button>
           </template>
-          <span v-else-if="loading" class="is-sr-only">Calculating travel times…</span>
+          <span v-else-if="loading" class="is-sr-only">Running the access analysis…</span>
         </p>
 
-        <div class="cal-isochrone-actions">
+        <!-- The result's actions -->
+        <div class="buttons cal-isochrone-actions">
           <cat-button
-            variant="ghost"
             size="small"
+            icon-left="image-filter-center-focus"
             :disabled="!bands.length || empty"
             @click="$emit('zoom')"
           >
-            Center on Map
+            Zoom to access extent
           </cat-button>
           <cal-geojson-download
             size="small"
-            :disabled="!bands.length || empty"
-            :filename="downloadFilename"
-            :data="downloadFeatures"
+            button-text="GeoJSON"
+            :disabled="!download"
+            :filename="download?.filename ?? ''"
+            :data="download?.features ?? []"
           />
         </div>
       </div>
@@ -226,12 +228,27 @@
         </cat-field>
       </details>
     </cat-msg>
+
+    <!-- The panel's close button clears the analysis, so it asks first. -->
+    <cat-modal v-model="confirmingClose" size="small" title="Clear?" :closable="false">
+      <p>Clear the current access analysis to start over.</p>
+      <template #footer>
+        <div class="buttons">
+          <cat-button @click="confirmingClose = false">
+            Cancel
+          </cat-button>
+          <cat-button variant="primary" @click="confirmClose">
+            Clear
+          </cat-button>
+        </div>
+      </template>
+    </cat-modal>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { fmtTime, formatDuration, parseTime, routeTypeIcons, routeTypeNames, type Feature, type Point, type RouteType, type UnitSystem } from '~~/src/core'
+import { fmtTime, formatDuration, parseTime, routeTypeIcons, routeTypeNames, type Point, type RouteType, type UnitSystem } from '~~/src/core'
 import {
   ISOCHRONE_CUTOFF_CHOICES,
   ISOCHRONE_MAX_CUTOFFS,
@@ -239,13 +256,13 @@ import {
   ISOCHRONE_ROUTE_TYPES,
   formatIsochronePlace,
   isochroneCutoffColors,
-  isochroneModeParam,
   parseIsochroneCutoff,
   parseIsochronePlace,
   type IsochroneBand,
   type IsochroneMode,
   type IsochroneParams,
   type IsochroneRenderOptions,
+  type IsochroneDownload,
 } from '~~/src/tl'
 
 const props = defineProps<{
@@ -265,6 +282,8 @@ const props = defineProps<{
   cancelled: boolean
   // Contouring knobs, shown with the debug menu on.
   render: IsochroneRenderOptions
+  // The bands and their place, to download, once there are bands
+  download?: IsochroneDownload
 }>()
 
 const emit = defineEmits<{
@@ -445,26 +464,16 @@ function formatDistance (m: number): string {
   return m >= 1000 ? `${(m / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} km` : `${m} m`
 }
 
-// The bands, and the place with what they were asked for, so a download
-// says what it shows.
-const downloadFeatures = computed((): Feature[] => [
-  ...props.bands.map(b => b.feature),
-  {
-    type: 'Feature',
-    id: 'isochrone-place',
-    geometry: { type: 'Point', coordinates: [props.params.place.lon, props.params.place.lat] },
-    properties: {
-      name: props.stopName ?? placeText.value,
-      arrive_by: props.params.arriveBy,
-      date: props.params.date,
-      time: props.params.time,
-      mode: isochroneModeParam(props.params.mode),
-      max_walk_meters: props.params.maxWalk,
-    },
-  },
-])
-
-const downloadFilename = computed(() => `travel-time-${props.params.date}-${props.params.time.replace(':', '')}`)
+// The close button clears the analysis, its place, bands and settings, so it
+// asks first.
+const confirmingClose = ref(false)
+function requestClose () {
+  confirmingClose.value = true
+}
+function confirmClose () {
+  confirmingClose.value = false
+  emit('close')
+}
 
 const numericRenderKeys = ['buffer', 'cellSize', 'generalize', 'denoise', 'smooth'] as const
 
@@ -544,10 +553,5 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
 
 .cal-isochrone-error {
   color: var(--bulma-danger);
-}
-
-.cal-isochrone-actions {
-  display: flex;
-  gap: 6px;
 }
 </style>

@@ -50,6 +50,7 @@
             @fit-to-geographies="fitToGeographies"
             @clear-geographies="clearGeographies"
             @upload-saved="rememberSavedGeography($event.id, $event.name, $event.polygon)"
+            @close="setTab({ tab: 'map', sub: '' })"
           />
         </div>
 
@@ -163,8 +164,6 @@
               :query-polygon="queryPolygon"
               :viewport-geographies="viewportGeographies"
               :scenario-filter-result="scenarioFilterResult"
-              :display-edit-bbox-mode="displayEditBboxMode"
-              :show-bbox="showBboxOnMap"
               :choropleth-features="choroplethFeatures"
               :stop-buffer-features="stopBufferFeatures"
               :choropleth-classification="choroplethClassification"
@@ -181,6 +180,8 @@
               :isochrone-origin="isochroneParams?.place"
               :isochrone-arrive-by="isochroneParams?.arriveBy"
               :fit-isochrone-key="fitIsochroneKey"
+              :access-download="accessDownload"
+              :mode="pageMapMode"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
               @toggle-geography="toggleGeography"
@@ -193,6 +194,7 @@
               @update:camera="linkedCamera = $event"
               @open-isochrone="openIsochrone"
               @move-isochrone="moveIsochrone"
+              @place-picked="onPlacePicked"
             >
               <template #sidebar-top>
                 <cal-isochrone-panel
@@ -207,6 +209,7 @@
                   :empty="isochroneEmpty"
                   :cancelled="isochroneCancelled"
                   :render="isochroneRender"
+                  :download="accessDownload"
                   @update="updateIsochroneParams"
                   @move="moveIsochrone"
                   @update:render="Object.assign(isochroneRender, $event)"
@@ -261,7 +264,6 @@
               :census-geographies-selected="comparison.censusGeographiesSelected"
               :query-polygon="comparison.queryPolygon"
               :scenario-filter-result="comparison.scenarioFilterResult"
-              :show-bbox="showBbox"
               :choropleth-features="comparison.choroplethFeatures"
               :stop-buffer-features="comparison.stopBufferFeatures"
               :choropleth-classification="comparison.choroplethClassification"
@@ -269,6 +271,7 @@
               :loading-stage="comparison.loadingProgress?.currentStage"
               :sidebar-panel-open="comparisonPanelOpen"
               :selected-geoid="selectedAggregationGeoid"
+              :mode="comparisonMapMode"
               @select-aggregation="onSelectAggregation"
             >
               <template #sidebar-top>
@@ -437,7 +440,8 @@ import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { useIsochroneParams } from '~/composables/useIsochroneParams'
 import { isochroneFetcher, useIsochrone } from '~/composables/useIsochrone'
-import { fvidsForVersions, geographyBboxQuery, isochroneMapFeatures } from '~~/src/tl'
+import { mapMode } from '~/composables/mapMode'
+import { fvidsForVersions, geographyBboxQuery, isochroneDownload, isochroneMapFeatures } from '~~/src/tl'
 import type {
   CensusDataset,
   CensusGeography,
@@ -760,20 +764,17 @@ const advancedReport = computed({
   }
 })
 
-// showBboxOnMap controls the bbox outline — visible when the filter toggle is on or on the query tab
-const showBboxOnMap = computed(() => showBbox.value || activeTab.value.tab === 'query')
-
-// displayEditBboxMode controls drag handles — only on query tab before query submission
-watch([activeTab, geomSource, querySubmitted], () => {
-  displayEditBboxMode.value = activeTab.value.tab === 'query' && geomSource.value === 'bbox' && !querySubmitted.value
-})
-
-const displayEditBboxMode = ref(activeTab.value.tab === 'query' && (query.value.geomSource?.toString() || 'bbox') === 'bbox')
-
 // Initialize active tab based on advancedReport query parameter
 onMounted(() => {
   if (advancedReport.value) {
     activeTab.value = { tab: 'analysis', sub: '' }
+  }
+  // The home page's "Start an Access Analysis" opens the map, ready for
+  // a click. Read once and dropped, so a reload or a saved query doesn't keep
+  // it.
+  if (query.value.start === 'accessAnalysis') {
+    activeTab.value = { tab: 'map', sub: '' }
+    setQuery({ start: undefined })
   }
 })
 
@@ -1256,6 +1257,13 @@ const {
   retry: retryIsochrone,
 } = useIsochrone(isochroneParams, isochroneFetcher(useApiEndpoint('/routing/isochrone', 'default')))
 const isochroneFeatures = computed(() => isochroneMapFeatures(isochroneBands.value))
+// Its bands and place to download, from the panel or the map's Share panel
+const accessDownload = computed(() => {
+  const p = isochroneParams.value
+  return p && isochroneBands.value.length && !isochroneEmpty.value
+    ? isochroneDownload(p, isochroneBands.value, isochroneStopName.value)
+    : undefined
+})
 const fitIsochroneKey = ref(0)
 // The stop it was opened from, until the place moves off it. Not in the URL:
 // a link reopens it by its coordinates.
@@ -1284,6 +1292,20 @@ watch(tripPanelOpenedSubject, (subject) => {
     closeIsochrone()
   }
 })
+
+// What each map's clicks go to and how it draws the query area, from the
+// open tab and whether a query has run (mapMode.ts). Before a query, the
+// query area shows only on the Query tab, and on the Map tab a click sets the
+// isochrone's place: the first opens one, and later ones move it.
+const pageMapMode = computed(() => mapMode({ tab: activeTab.value.tab, queryRun: querySubmitted.value, showQueryArea: showBbox.value }))
+const comparisonMapMode = computed(() => mapMode({ tab: 'map', queryRun: true, showQueryArea: showBbox.value, comparison: true }))
+function onPlacePicked (point: Point) {
+  if (isochroneParams.value) {
+    moveIsochrone(point)
+  } else {
+    openIsochrone(point, { arriveBy: false })
+  }
+}
 
 // Cross-referencing the map and the Reports tables (#44). Each table's filter,
 // sort and page, kept here because the Reports tab unmounts while the map is
@@ -1554,7 +1576,8 @@ interface RailItem { tab: string, icon: string, label: string, requiresScenario:
 const menuRailItems: RailItem[] = [
   { tab: 'query', icon: 'magnify', label: 'Query', requiresScenario: false },
   { tab: 'filter', icon: 'filter', label: 'Filter', requiresScenario: true },
-  { tab: 'map', icon: 'map', label: 'Map', requiresScenario: true },
+  // Before a query, the map picks a place for an access analysis.
+  { tab: 'map', icon: 'map', label: 'Map', requiresScenario: false },
   { tab: 'report', icon: 'file-chart', label: 'Report', requiresScenario: true },
   { tab: 'analysis', icon: 'chart-scatter-plot', label: 'Analysis', requiresScenario: false },
 ]

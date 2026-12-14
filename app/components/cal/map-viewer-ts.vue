@@ -1,5 +1,5 @@
 <template>
-  <div ref="mapelem" :class="mapClass" />
+  <div ref="mapelem" :class="[mapClass, { 'cal-map-picking': picksPlace }]" />
 </template>
 
 <script setup lang="ts">
@@ -10,6 +10,7 @@ import { useRuntimeConfig } from '#imports'
 import type { CensusFormat, Feature, MapCamera, PopupFeature, Point, MarkerFeature, UnitSystem } from '~~/src/core'
 import { STOP_AGG_ELEMENT_IDS, STOP_CLUSTER_COLOR, densityUnitLabel, formatCensusValue } from '~~/src/core'
 import CalMapPopup from './map-popup.vue'
+import { NO_MAP_INTERACTION, type MapClickTarget, type MapContextMenuTarget, type MapInteraction } from '~/composables/mapMode'
 
 //////////////////////
 // Component setup
@@ -40,6 +41,8 @@ const emit = defineEmits([
   'isochroneFromStop',
   'isochroneFromPoint',
   'isochroneOriginMoved',
+  // A click set the isochrone's place (the interaction's place target).
+  'placePicked',
   'seeInTable',
 ])
 
@@ -96,10 +99,16 @@ const props = withDefaults(defineProps<{
   // and follows each change. Every map reports its view when a move ends,
   // and a linked map also reports each move the user makes.
   camera?: MapCamera
+  // What a click and a right-click on the map go to: see mapMode.ts.
+  interaction?: MapInteraction
 }>(), {
   unitSystem: 'us',
   isAllDayMode: true,
+  interaction: () => NO_MAP_INTERACTION,
 })
+
+// A click sets the isochrone's place, so the cursor marks the spot.
+const picksPlace = computed(() => props.interaction.click.includes('place'))
 
 // Stages during which we should skip expensive map updates
 const skipUpdateStages = new Set(['departures'])
@@ -323,6 +332,7 @@ onBeforeUnmount(() => {
   isochroneMenu = undefined
   isochroneOriginMarker?.remove()
   isochroneOriginMarker = undefined
+  cancelPlacePick()
   map?.remove()
   map = undefined
 })
@@ -344,8 +354,12 @@ function initMap () {
   map = new maplibre.Map(opts)
   map.addControl(new maplibre.FullscreenControl())
   map.addControl(new maplibre.NavigationControl())
-  // Needs no layers, so it works while the basemap is still loading.
+  // Clicks need no layers, so they work while the basemap is still loading:
+  // each target looks only at layers that exist.
+  map.on('click', mapClick)
   map.on('contextmenu', mapContextMenu)
+  // A double-click zooms; its clicks don't set a place.
+  map.on('dblclick', cancelPlacePick)
   // A move from the user carries the DOM event, as mapMove notes
   map.on('move', (e) => {
     if (props.camera && e.originalEvent) {
@@ -397,7 +411,6 @@ function initMap () {
     updateClusterLines(clusterLineFeatures.value)
     drawClusterMarkers(clusterMarkers.value)
     map?.on('mousemove', mapMouseMove)
-    map?.on('click', mapClick)
     map?.on('zoom', mapZoom)
     map?.on('moveend', mapMove)
     map?.resize()
@@ -515,23 +528,15 @@ function initMap () {
       }
     })
 
-    // Selectable geography interactions
-    // Left-click to add to selection
-    map?.on('click', 'selectable-geo-fill', (e: maplibre.MapLayerMouseEvent) => {
-      const feature = e.features?.[0]
-      if (feature) {
-        const geoId = feature.properties?.['geography-id']
-        if (geoId != null) {
-          emit('selectableGeoClick', geoId.toString())
-        }
-      }
-    })
-    // Right-click to remove from selection: see mapContextMenu.
-    // Hover: show feature name tooltip and pointer cursor (pointer only for clickable)
+    // Selectable geography interactions. A click toggles one, and a
+    // right-click deselects one, where the interaction lets them: see
+    // mapClick and mapContextMenu.
+    // Hover: show feature name tooltip and pointer cursor (pointer only where
+    // a click toggles it)
     // geoHoverPopup is declared at module scope so onBeforeUnmount can clean it up
     map?.on('mousemove', 'selectable-geo-fill', (e: maplibre.MapLayerMouseEvent) => {
-      const isClickable = e.features?.[0]?.properties?.clickable
-      map!.getCanvas().style.cursor = isClickable ? 'pointer' : 'default'
+      const isClickable = props.interaction.click.includes('geographies') && e.features?.[0]?.properties?.clickable
+      map!.getCanvas().style.cursor = isClickable ? 'pointer' : ''
       const feature = e.features?.[0]
       const name = feature?.properties?.['geography-name']
       if (name) {
@@ -1251,7 +1256,7 @@ function showPopupAtIndex (index: number) {
           showPopupAtIndex(currentPopupIndex + 1)
         }
       },
-      onTravelTime: (featureId: string | number) => {
+      onAccessAnalysis: (featureId: string | number) => {
         // The isochrone panel takes over; its marker shows the place.
         closePopup()
         emit('isochroneFromStop', featureId)
@@ -1379,36 +1384,107 @@ function drawMarkers (markers: MarkerFeature[]) {
 //////////////////////
 // Map events
 
+// A click goes to the first of the interaction's targets that takes it.
 function mapClick (e: maplibre.MapMouseEvent) {
-  // 'clusters' first so a cluster marker click is recognized even when it sits
-  // over a stop dot.
-  const layersToQuery = ['clusters', 'points', 'lines', 'flex-polygons', 'flex-polygons-outline-solid', 'flex-polygons-outline-dashed', 'choropleth-fill']
-    .filter(layerId => map?.getLayer(layerId)) // Only query layers that exist
-
-  if (layersToQuery.length === 0) { return }
-
-  const features = map?.queryRenderedFeatures(e.point, { layers: layersToQuery })
-  if (features) {
-    emit('mapClickFeatures', e.lngLat, features)
+  for (const target of props.interaction.click) {
+    if (clickTargets[target](e)) {
+      return
+    }
   }
 }
 
-// Right-click deselects a geography the query tab is selecting; anywhere
-// else it offers an isochrone from or to that point.
+// Each returns whether it took the click.
+const clickTargets: Record<MapClickTarget, (e: maplibre.MapMouseEvent) => boolean> = {
+  // A boundary the Query tab can toggle, if one is under the pointer
+  geographies (e) {
+    const geo = selectableGeographyAt(e.point)
+    const geoId = geo?.properties?.clickable ? geo.properties['geography-id'] : undefined
+    if (geoId == null) {
+      return false
+    }
+    emit('selectableGeoClick', geoId.toString())
+    return true
+  },
+  // Whatever is under the pointer, even nothing, which clears the selection
+  features (e) {
+    // 'clusters' first so a cluster marker click is recognized even when it
+    // sits over a stop dot.
+    const layersToQuery = ['clusters', 'points', 'lines', 'flex-polygons', 'flex-polygons-outline-solid', 'flex-polygons-outline-dashed', 'choropleth-fill']
+      .filter(layerId => map?.getLayer(layerId)) // Only query layers that exist
+    const features = layersToQuery.length ? map?.queryRenderedFeatures(e.point, { layers: layersToQuery }) : undefined
+    if (features) {
+      emit('mapClickFeatures', e.lngLat, features)
+    }
+    return true
+  },
+  // The isochrone's place, once it's clear the click isn't half of a
+  // double-click, which zooms
+  place (e) {
+    // A click on the place's marker or a popup is theirs.
+    if (e.originalEvent.target !== map?.getCanvas()) {
+      return true
+    }
+    cancelPlacePick()
+    const point: Point = { lon: e.lngLat.lng, lat: e.lngLat.lat }
+    placePickTimer = setTimeout(() => {
+      placePickTimer = undefined
+      emit('placePicked', point)
+    }, PLACE_PICK_DELAY_MS)
+    return true
+  },
+}
+
+// A double-click's two clicks come within this, and its zoom drops them.
+const PLACE_PICK_DELAY_MS = 300
+let placePickTimer: ReturnType<typeof setTimeout> | undefined
+function cancelPlacePick () {
+  clearTimeout(placePickTimer)
+  placePickTimer = undefined
+}
+watch(picksPlace, (picks) => {
+  if (!picks) {
+    cancelPlacePick()
+  }
+})
+
+function selectableGeographyAt (point: maplibre.PointLike): maplibre.MapGeoJSONFeature | undefined {
+  return map?.getLayer('selectable-geo-fill') ? map.queryRenderedFeatures(point, { layers: ['selectable-geo-fill'] })[0] : undefined
+}
+
+// A right-click goes to the first of the interaction's targets that takes it.
+// One that none take is left to the browser.
 let isochroneMenu: maplibre.Popup | undefined
 function mapContextMenu (e: maplibre.MapMouseEvent) {
   isochroneMenu?.remove()
   isochroneMenu = undefined
-  if (!map) {
-    return
-  }
-  e.preventDefault()
-  const geo = map.getLayer('selectable-geo-fill') ? map.queryRenderedFeatures(e.point, { layers: ['selectable-geo-fill'] })[0] : undefined
-  if (geo) {
-    const geoId = geo.properties?.['geography-id']
-    if (geoId != null) {
-      emit('selectableGeoRightClick', geoId.toString())
+  for (const target of props.interaction.contextMenu) {
+    if (contextMenuTargets[target](e)) {
+      e.preventDefault()
+      return
     }
+  }
+}
+
+// Each returns whether it took the right-click.
+const contextMenuTargets: Record<MapContextMenuTarget, (e: maplibre.MapMouseEvent) => boolean> = {
+  // A selected boundary, of any layer, deselected
+  geographies (e) {
+    const geoId = selectableGeographyAt(e.point)?.properties?.['geography-id']
+    if (geoId == null) {
+      return false
+    }
+    emit('selectableGeoRightClick', geoId.toString())
+    return true
+  },
+  accessMenu (e) {
+    openAccessMenu(e)
+    return true
+  },
+}
+
+// An access analysis from or to the point: a menu at it.
+function openAccessMenu (e: maplibre.MapMouseEvent) {
+  if (!map) {
     return
   }
   const point: Point = { lon: e.lngLat.lng, lat: e.lngLat.lat }
@@ -1423,7 +1499,7 @@ function mapContextMenu (e: maplibre.MapMouseEvent) {
   menu.className = 'dropdown-content'
   dropdownMenu.appendChild(menu)
   dropdown.appendChild(dropdownMenu)
-  for (const [label, arriveBy] of [['Travel time from here', false], ['Travel time to here', true]] as const) {
+  for (const [label, arriveBy] of [['Access analysis from here', false], ['Access analysis to here', true]] as const) {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'dropdown-item'
@@ -1528,6 +1604,11 @@ function mapMouseMove (e: maplibre.MapMouseEvent) {
     /* cal-build-banner and the comparison drawer publish their heights; 0px
        when not shown. */
     height: calc(100vh - var(--cal-build-banner-height, 0px) - var(--cal-compare-drawer-height, 0px));
+  }
+
+  /* While a click sets the isochrone's place */
+  .cal-map-picking .maplibregl-canvas-container.maplibregl-interactive {
+    cursor: crosshair;
   }
 
   /* MapLibre popup container styles (component styles are in map-popup.vue) */

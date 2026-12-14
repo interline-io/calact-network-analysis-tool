@@ -11,7 +11,17 @@
         :scenario-filter-result="scenarioFilterResult"
         :census-geographies-selected="censusGeographiesSelected"
         :export-features="exportFeatures"
+        :access-download="props.accessDownload"
       />
+    </div>
+
+    <!-- While a click sets the isochrone's place, as before a query on the
+         Map tab. The button gives the keyboard a way to the same. -->
+    <div v-if="showPlaceHint" class="cal-map-place-hint box py-2 px-4 mb-0" role="status">
+      <span>Click map to set origin point for access analysis.</span>
+      <cat-button size="small" @click="pickMapCenter">
+        Access analysis from map center
+      </cat-button>
     </div>
 
     <!-- Slotted panels render above the legend; chrome shared via cat-msg. -->
@@ -26,8 +36,7 @@
         :is-all-day-mode="isAllDayMode"
         :unit-system="unitSystem"
         :geom-source="geomSource"
-        :display-edit-bbox-mode="displayEditBboxMode"
-        :show-bbox="showBbox"
+        :query-area="props.mode.queryArea"
         :has-boundary="!!props.queryPolygon || props.censusGeographiesSelected.length > 0"
         :flex-enabled="flexServicesEnabled"
         :flex-color-by="flexColorBy"
@@ -75,6 +84,7 @@
       :unit-system="unitSystem"
       :is-all-day-mode="isAllDayMode"
       :camera="props.camera"
+      :interaction="props.mode"
       @update:camera="emit('update:camera', $event)"
       @map-move="mapMove"
       @map-click-features="mapClickFeatures"
@@ -87,6 +97,7 @@
       @isochrone-from-stop="handleIsochroneFromStop"
       @isochrone-from-point="(point: Point, arriveBy: boolean) => emit('openIsochrone', point, { arriveBy })"
       @isochrone-origin-moved="(point: Point) => emit('moveIsochrone', point)"
+      @place-picked="(point: Point) => emit('placePicked', point)"
       @open-transfers="handleOpenTransfers"
       @see-in-table="handleSeeInTable"
       @popup-shown="onPopupShown"
@@ -96,14 +107,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, computed, toRaw, watch, toRef } from 'vue'
+import { ref, shallowRef, computed, toRaw, watch } from 'vue'
 import { useToggle } from '@vueuse/core'
 import { useToastNotification } from '~/composables/useToastNotification'
-import { type CensusGeography, type Stop, type StopGql, stopToStopCsv, type Route, type RouteGql, routeToRouteCsv, routesById } from '~~/src/tl'
+import { type CensusGeography, type IsochroneDownload, type Stop, type StopGql, stopToStopCsv, type Route, type RouteGql, routeToRouteCsv, routesById } from '~~/src/tl'
 import type { Bbox, Feature, Geometry, MapCamera, Point, PopupFeature, ChoroplethClassification, ClusterMemberInfo, QueryPolygon } from '~~/src/core'
 import { bboxString, categoricalColors, censusGeographyStateName, routeTypeNames, flexColors, createCategoryColorScale, isPolygonal, polygonBbox } from '~~/src/core'
 import { buildStyleData, clusterDisplayName, crossrefKey, flexTarget, popupFeatureTarget, visibleAgencyIds, type CrossrefRequest, type CrossrefTarget, type Matcher, type ScenarioFilterResult, type StopCluster, type TripSubject } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
+import type { MapMode } from '~/composables/mapMode'
 
 const emit = defineEmits<{
   'setMapExtent': [value: Bbox, userInitiated: boolean]
@@ -126,12 +138,13 @@ const emit = defineEmits<{
   'openIsochrone': [point: Point, opts: { arriveBy: boolean, stopName?: string }]
   // The open isochrone's marker was dragged here.
   'moveIsochrone': [point: Point]
+  // A click, or the hint's button, set the isochrone's place here: the
+  // mode's place target.
+  'placePicked': [point: Point]
 }>()
 
 const props = defineProps<{
   scenarioParams: ScenarioParams
-  displayEditBboxMode?: boolean
-  showBbox?: boolean
   censusGeographiesSelected: CensusGeography[]
   // An uploaded or saved query area, drawn in place of the bbox or boundaries
   queryPolygon?: QueryPolygon
@@ -161,6 +174,8 @@ const props = defineProps<{
   isochroneArriveBy?: boolean
   // Increment to fit the map to the isochrone bands.
   fitIsochroneKey?: number
+  // The open access analysis's bands and place, for the Share panel
+  accessDownload?: IsochroneDownload
   // A feature to select and bring into view, as a click on it would select
   // it: a Reports row's, from "See on map". A geography is selected by the
   // page; the map brings it into view once its outline is drawn.
@@ -169,6 +184,9 @@ const props = defineProps<{
   selectedGeoid?: string | null
   // The view this map shares with a linked map
   camera?: MapCamera
+  // What the map's clicks go to, and how it draws the query area, decided
+  // by the page
+  mode: MapMode
 }>()
 
 const { dataDisplayMode, hideUnmarked, unitSystem, geomLayer, isAllDayMode } = props.scenarioParams.display
@@ -215,11 +233,16 @@ function commitBbox (box: Bbox) {
   bbox.value = box
 }
 
+// The query area, as the map mode says: edited, with the box's corner
+// handles or the boundaries to pick from; shown; or not drawn at all.
+const editingBbox = computed(() => props.mode.queryArea === 'edit' && geomSource.value === 'bbox')
+const showQueryArea = computed(() => props.mode.queryArea !== 'hide')
+
 // Interactive bbox editor: draggable corner markers, body-drag, and the drawn polygon.
 const { bboxArea, bboxMarkers, onOverlayDragStart, onOverlayDrag, onOverlayDragEnd } = useBboxEditor({
   bbox,
-  displayEditBboxMode: toRef(props, 'displayEditBboxMode'),
-  showBbox: toRef(props, 'showBbox'),
+  displayEditBboxMode: editingBbox,
+  showBbox: showQueryArea,
   commitBbox,
 })
 
@@ -559,7 +582,8 @@ const exportStyleData = computed((): Matcher[] => {
 //   2. Current layer, selected — red highlight, clickable
 //   3. Other layer, selected — light red fill/dashed outline, not clickable
 const selectableGeographies = computed((): Feature[] => {
-  if (geomSource.value !== 'adminBoundary' || !props.viewportGeographies?.length) {
+  // Picked from only while the query area is edited
+  if (props.mode.queryArea !== 'edit' || geomSource.value !== 'adminBoundary' || !props.viewportGeographies?.length) {
     return []
   }
   const selectedIds = new Set(geographyIds.value || [])
@@ -675,32 +699,29 @@ const fitTargetFeatures = computed((): Feature[] => {
 // Match all features to styling rules and apply as GeoJSON simplestyle
 const overlayFeatures = computed((): Feature[] => {
   const forDisplay: Feature[] = []
+  if (!showQueryArea.value) {
+    return forDisplay
+  }
   const hasGeographies = props.censusGeographiesSelected.length > 0
 
-  // When in adminBoundary mode, the selectable geography layer handles
-  // rendering boundaries with selected/unselected styling. Skip adding
-  // them to the overlay layer to avoid triggering fitBounds on every
-  // click or viewport change.
-  // Only suppress overlay features when the selectable geography layer is active
-  // (pre-query with viewport geos loaded). Post-query, let overlay features show normally.
-  const inAdminBoundaryMode = geomSource.value === 'adminBoundary' && (props.viewportGeographies?.length ?? 0) > 0
+  // While boundaries are picked, the selectable geography layer draws them
+  // with selected/unselected styling. Skip adding them to the overlay layer
+  // to avoid triggering fitBounds on every click or viewport change. Once a
+  // query has run, the overlay draws them.
+  const inAdminBoundaryMode = selectableGeographies.value.length > 0
 
   // Show the polygon, admin geographies OR bbox, never more than one (mirrors
   // server-side priority)
   if (props.queryPolygon) {
-    if (props.showBbox) {
-      forDisplay.push(queryPolygonFeature(props.queryPolygon))
-    }
+    forDisplay.push(queryPolygonFeature(props.queryPolygon))
   } else if (hasGeographies && !inAdminBoundaryMode) {
-    if (props.showBbox) {
-      for (const feature of props.censusGeographiesSelected) {
-        forDisplay.push({
-          type: 'Feature',
-          id: feature.id.toString(),
-          geometry: feature.geometry,
-          properties: {}
-        })
-      }
+    for (const feature of props.censusGeographiesSelected) {
+      forDisplay.push({
+        type: 'Feature',
+        id: feature.id.toString(),
+        geometry: feature.geometry,
+        properties: {}
+      })
     }
   } else if (!hasGeographies && !inAdminBoundaryMode && geomSource.value !== 'custom') {
     // A saved or uploaded boundary not yet chosen leaves nothing to draw
@@ -1175,6 +1196,15 @@ function onLegendToggle (value: boolean) {
   legendAutoCollapsed = false
 }
 
+// Until there's a place, a hint says a click sets one.
+const showPlaceHint = computed(() => props.mode.click.includes('place') && !props.isochroneOrigin)
+
+// The center of the view, by its bounding box (arithmetic, not a geometry op)
+function pickMapCenter () {
+  const b = extentBbox.value
+  emit('placePicked', { lon: (b.sw.lon + b.ne.lon) / 2, lat: (b.sw.lat + b.ne.lat) / 2 })
+}
+
 function handleIsochroneFromStop (featureId: string | number) {
   const stop = stopFeatureLookup.value.get(String(featureId))
   const [lon, lat] = stop?.geometry.coordinates || []
@@ -1382,6 +1412,17 @@ const selectedAreaFeatures = computed((): Feature[] => {
 .cal-map-outer {
   position:relative;
 }
+// Centered across the top of the map, which no panel covers while it shows.
+.cal-map-place-hint {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
 .cal-map-share-button {
   position:absolute;
   right:50px;
@@ -1392,11 +1433,15 @@ const selectedAreaFeatures = computed((): Feature[] => {
   position:absolute;
   right:50px;
   top:50px;
-  width:300px;
+  // As wide as its longest button
+  min-width:300px;
+  width:max-content;
   color:black;
   padding:5px;
   height:150px;
-  z-index:10;
+  // Over the sidebar's panels while it's open: it opens on request, and
+  // downloads what they show.
+  z-index:11;
 }
 
 // Right-side stack hosting the legend and any slotted panels (census etc.).

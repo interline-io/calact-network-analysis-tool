@@ -119,10 +119,10 @@
         <button
           v-if="feature.featureType === 'stop'"
           class="button is-small"
-          @click="$emit('travelTime', feature.featureId)"
+          @click="$emit('accessAnalysis', feature.featureId)"
         >
           <span class="icon is-small"><i class="mdi mdi-map-marker-radius" /></span>
-          <span>Travel time from here</span>
+          <span>Access analysis from here</span>
         </button>
         <button
           v-if="hasTransfersAction"
@@ -225,7 +225,7 @@ defineEmits<{
   next: []
   showTrips: [featureType: PopupFeatureData['featureType'], featureId: string | number]
   // Open an isochrone from this stop.
-  travelTime: [featureId: string | number]
+  accessAnalysis: [featureId: string | number]
   // A stop's or cluster's transfers, in the Reports tab.
   openTransfers: [featureType: PopupFeatureData['featureType'], featureId: string | number]
   // Its row, in the Reports tab.

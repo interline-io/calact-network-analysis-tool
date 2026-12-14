@@ -203,16 +203,16 @@ export function parseIsochroneResponse (status: number, body: string, cutoffs: n
   try {
     json = JSON.parse(body)
   } catch {
-    return { error: `Travel time request failed (HTTP ${status})` }
+    return { error: `Routing request failed (HTTP ${status})` }
   }
   if (json && typeof json.error === 'string') {
     return { error: json.error }
   }
   if (status < 200 || status >= 300) {
-    return { error: `Travel time request failed (HTTP ${status})` }
+    return { error: `Routing request failed (HTTP ${status})` }
   }
   if (json?.type !== 'FeatureCollection' || !Array.isArray(json.features)) {
-    return { error: 'Travel time response was not a FeatureCollection' }
+    return { error: 'Routing response was not a FeatureCollection' }
   }
   const polys = (json.features as any[])
     .filter(f => isPolygonal(f) && bandSeconds(f) !== undefined)
@@ -249,6 +249,38 @@ export function isochroneMapFeatures (bands: IsochroneBand[]): Feature[] {
 // "lat,lon" as the URL holds a place.
 export function formatIsochronePlace (p: Point): string {
   return `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`
+}
+
+// A download of an access analysis: its bands, and its place with the
+// settings they were asked for, so the file says what it shows.
+export interface IsochroneDownload {
+  // Without the extension
+  filename: string
+  features: Feature[]
+}
+
+// name: the place's, such as the stop it was opened from; its coordinates
+// otherwise.
+export function isochroneDownload (p: IsochroneParams, bands: IsochroneBand[], name?: string): IsochroneDownload {
+  return {
+    filename: `access-analysis-${p.date}-${p.time.replace(':', '')}`,
+    features: [
+      ...bands.map(b => b.feature),
+      {
+        type: 'Feature',
+        id: 'isochrone-place',
+        geometry: { type: 'Point', coordinates: [p.place.lon, p.place.lat] },
+        properties: {
+          name: name ?? formatIsochronePlace(p.place),
+          arrive_by: p.arriveBy,
+          date: p.date,
+          time: p.time,
+          mode: isochroneModeParam(p.mode),
+          max_walk_meters: p.maxWalk,
+        },
+      },
+    ],
+  }
 }
 
 export function parseIsochronePlace (s: string | undefined): Point | undefined {
