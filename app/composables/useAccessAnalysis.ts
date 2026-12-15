@@ -1,16 +1,37 @@
 // An access analysis (#486): the area a rider can reach from a place, or the
 // area that can reach it, within a set of travel times. It runs only against
 // a loaded browse query, on that query's start date. Its other settings live
-// in the URL (useIsochroneParams), so a link reopens it once its query runs,
-// and its bands come from the router (useIsochrone). tne.vue calls this and
-// wires the result to the panel and the map.
+// in the URL, so a link reopens it once its query runs: isoPlace is set while
+// one is open, and every other key is written only when it differs from its
+// default, which follows the query's filter start time and route types. Its
+// bands come from the Transitland routing API (useTransitlandIsochroneApi).
+// tne.vue calls this and wires the result to the panel and the map.
 
 import { computed, ref, type Ref } from 'vue'
-import type { Feature, Point, RouteType } from '~~/src/core'
-import { formatIsochronePlace, isochroneDownload, isochroneMapFeatures, type IsochroneDownload } from '~~/src/tl'
+import { fmtTime, type Feature, type Point, type RouteType } from '~~/src/core'
+import {
+  ISOCHRONE_DEFAULT_CUTOFFS,
+  ISOCHRONE_DEFAULT_MAX_WALK,
+  ISOCHRONE_DEFAULT_TIME,
+  formatIsochronePlace,
+  formatIsochroneUrlCutoffs,
+  formatIsochroneUrlMode,
+  isClockTime,
+  isochroneDownload,
+  isochroneMapFeatures,
+  isochroneModeFromRouteTypes,
+  isochroneModeParam,
+  parseIsochronePlace,
+  parseIsochroneUrlCutoffs,
+  parseIsochroneUrlMode,
+  type IsochroneDownload,
+  type IsochroneParams,
+} from '~~/src/tl'
 import type { QuerySource } from './pendingQuery'
-import { useIsochroneParams } from './useIsochroneParams'
-import { useIsochrone, type IsochroneFetcher } from './useIsochrone'
+import { isochroneFetcher, useTransitlandIsochroneApi, type IsochroneFetcher } from './useTransitlandIsochroneApi'
+
+// The URL keys that keep an analysis
+const ACCESS_KEYS = ['isoPlace', 'isoArriveBy', 'isoTime', 'isoCutoffs', 'isoMode', 'isoMaxWalk'] as const
 
 // What a map draws of the analysis, and whether it offers one. A map given
 // none, as the comparison's and the analysis views' are, offers none.
@@ -44,15 +65,54 @@ export interface UseAccessAnalysisDeps {
   // Its filter's start time and route types, which the settings default to
   startTime: Ref<Date | undefined>
   selectedRouteTypes: Ref<RouteType[] | undefined>
-  // Asks the router
-  fetcher: IsochroneFetcher
+  // The API proxy's URL for the router's /routing/isochrone
+  endpoint: string
+  // Replaces the fetch to `endpoint`, as tests do
+  fetcher?: IsochroneFetcher
   // Called as an analysis opens, for what shares the sidebar to give way
   beforeOpen?: () => void
 }
 
 export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
-  const { params, kept, defaultMode, update, close: closeParams } = useIsochroneParams(deps.source, deps)
-  const { bands, answered, showLoading, error, empty, cancelled, render, cancel, retry } = useIsochrone(params, deps.fetcher)
+  const { query, setQuery } = deps.source
+
+  const defaults = computed(() => ({
+    time: deps.startTime.value ? fmtTime(deps.startTime.value, 'HH:mm') : ISOCHRONE_DEFAULT_TIME,
+    cutoffs: ISOCHRONE_DEFAULT_CUTOFFS,
+    mode: isochroneModeFromRouteTypes(deps.selectedRouteTypes.value),
+    maxWalk: ISOCHRONE_DEFAULT_MAX_WALK,
+  }))
+
+  // The open analysis's settings; undefined while none is open, or no query
+  // is loaded to run it against
+  const params = computed((): IsochroneParams | undefined => {
+    const q = query.value
+    const place = parseIsochronePlace(q.isoPlace?.toString())
+    const date = deps.date.value
+    if (!place || !date) {
+      return undefined
+    }
+    const d = defaults.value
+    const time = q.isoTime?.toString()
+    const maxWalk = Number(q.isoMaxWalk)
+    return {
+      place,
+      arriveBy: q.isoArriveBy === 'true',
+      date,
+      time: isClockTime(time) ? time : d.time,
+      cutoffs: parseIsochroneUrlCutoffs(q.isoCutoffs?.toString()) ?? d.cutoffs,
+      mode: parseIsochroneUrlMode(q.isoMode?.toString()) ?? d.mode,
+      maxWalk: Number.isFinite(maxWalk) && maxWalk > 0 ? maxWalk : d.maxWalk,
+    }
+  })
+
+  // An analysis is kept in the URL, shown or not: while a run loads, or after
+  // one fails, there are no params, but the analysis returns with the next
+  // run that loads. What closing clears.
+  const kept = computed(() => !!parseIsochronePlace(query.value.isoPlace?.toString()))
+
+  const { bands, answered, showLoading, error, empty, cancelled, render, cancel, retry }
+    = useTransitlandIsochroneApi(params, deps.fetcher ?? isochroneFetcher(deps.endpoint))
 
   // The stop it was opened from, until the place moves off it. Not in the
   // URL: a link reopens it by its coordinates.
@@ -83,6 +143,32 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
     download: download.value,
   }))
 
+  // Only what differs from the defaults reaches the URL.
+  function update (next: Partial<IsochroneParams>): Promise<void> {
+    const d = defaults.value
+    const out: Record<string, string | undefined> = {}
+    if (next.place) {
+      out.isoPlace = formatIsochronePlace(next.place)
+    }
+    if (next.arriveBy !== undefined) {
+      out.isoArriveBy = next.arriveBy ? 'true' : undefined
+    }
+    if (next.time !== undefined) {
+      out.isoTime = next.time === d.time ? undefined : next.time
+    }
+    if (next.cutoffs !== undefined) {
+      const cutoffs = formatIsochroneUrlCutoffs(next.cutoffs)
+      out.isoCutoffs = cutoffs === formatIsochroneUrlCutoffs(d.cutoffs) ? undefined : cutoffs
+    }
+    if (next.mode !== undefined) {
+      out.isoMode = isochroneModeParam(next.mode) === isochroneModeParam(d.mode) ? undefined : formatIsochroneUrlMode(next.mode)
+    }
+    if (next.maxWalk !== undefined) {
+      out.isoMaxWalk = next.maxWalk === d.maxWalk ? undefined : String(next.maxWalk)
+    }
+    return setQuery(out)
+  }
+
   function request (r: AccessRequest) {
     // Only against a loaded query: a menu or popup still open from before a
     // reset, or from a run being replaced, asks for nothing.
@@ -104,16 +190,14 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
   // Clears the analysis and its settings
   function close () {
     stopName.value = undefined
-    closeParams()
+    setQuery(Object.fromEntries(ACCESS_KEYS.map(k => [k, undefined])))
   }
 
   return {
-    // The open analysis's settings; undefined while none is open, or no
-    // query is loaded to run it against
     params,
-    // An analysis is kept in the URL, shown or not: what closing clears
     kept,
-    defaultMode,
+    // What the query's route type filter rides, which Transit returns to
+    defaultMode: computed(() => defaults.value.mode),
     stopName,
     // Shortest time first, as the panel lists them
     bands,

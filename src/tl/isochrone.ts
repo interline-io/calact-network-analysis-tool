@@ -3,7 +3,8 @@
 // (reached through the default Transitland backend at /routing/isochrone).
 //
 // Pure helpers: building the request, reading the response, and styling the
-// bands. The fetch itself lives in app/composables/useIsochrone.ts.
+// bands, and the URL's forms of an access analysis's settings. The fetch
+// itself lives in app/composables/useTransitlandIsochroneApi.ts.
 
 import { interpolateGreens } from 'd3-scale-chromatic'
 import { RouteType, type Feature, type Point } from '../core'
@@ -312,4 +313,51 @@ export function parseIsochroneCutoff (text: string): number | undefined {
   }
   const minutes = Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)
   return minutes >= 1 && minutes <= ISOCHRONE_MAX_CUTOFF_MINUTES ? minutes : undefined
+}
+
+// A clock time a time field can show, as the URL holds one: 00:00 to 23:59.
+export function isClockTime (s: string | undefined): s is string {
+  return !!s && /^([01]\d|2[0-3]):[0-5]\d$/.test(s)
+}
+
+// Travel times as the URL lists them ("15,30,45"): whole minutes within the
+// router's range, each once, shortest first, as many as the router takes.
+// Undefined for none.
+export function parseIsochroneUrlCutoffs (s: string | undefined): number[] | undefined {
+  if (!s) {
+    return undefined
+  }
+  const cutoffs = [...new Set(s.split(',').map(Number))]
+    .filter(n => Number.isInteger(n) && n >= 1 && n <= ISOCHRONE_MAX_CUTOFF_MINUTES)
+    .sort((a, b) => a - b)
+    .slice(0, ISOCHRONE_MAX_CUTOFFS)
+  return cutoffs.length ? cutoffs : undefined
+}
+
+export function formatIsochroneUrlCutoffs (cutoffs: number[]): string {
+  return [...cutoffs].sort((a, b) => a - b).join(',')
+}
+
+// A ride as the URL holds it: "walk", "transit" (every route type), or a
+// comma list of route types. Undefined for anything else.
+export function parseIsochroneUrlMode (s: string | undefined): IsochroneMode | undefined {
+  if (s === 'walk') {
+    return { walkOnly: true }
+  }
+  if (s === 'transit') {
+    return { walkOnly: false }
+  }
+  if (!s) {
+    return undefined
+  }
+  const types = s.split(',').map(Number).filter(n => ISOCHRONE_ROUTE_TYPES.includes(n as RouteType)) as RouteType[]
+  return types.length ? normalizeIsochroneMode({ walkOnly: false, routeTypes: types }) : undefined
+}
+
+export function formatIsochroneUrlMode (mode: IsochroneMode): string {
+  const m = normalizeIsochroneMode(mode)
+  if (m.walkOnly) {
+    return 'walk'
+  }
+  return m.routeTypes ? m.routeTypes.join(',') : 'transit'
 }

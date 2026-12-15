@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
-import { useIsochrone, type IsochroneFetcher } from '../../app/composables/useIsochrone'
+import { useTransitlandIsochroneApi, type IsochroneFetcher } from '../../app/composables/useTransitlandIsochroneApi'
 import type { IsochroneParams } from '../../src/tl'
 import { isochroneRecording } from '../isochrone-recordings'
 
@@ -36,7 +36,7 @@ function controlledFetcher () {
 function setup (initial: IsochroneParams | undefined, fetcher: IsochroneFetcher) {
   const params = ref<IsochroneParams | undefined>(initial)
   const scope = effectScope()
-  const state = scope.run(() => useIsochrone(params, fetcher))!
+  const state = scope.run(() => useTransitlandIsochroneApi(params, fetcher))!
   return { params, scope, state }
 }
 
@@ -45,7 +45,7 @@ async function settle () {
   await nextTick()
 }
 
-describe('useIsochrone', () => {
+describe('useTransitlandIsochroneApi', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })

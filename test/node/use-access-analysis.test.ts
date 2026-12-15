@@ -3,7 +3,7 @@ import { effectScope, nextTick, ref } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { memoryQuery, querySource } from '../../app/composables/pendingQuery'
 import { useAccessAnalysis } from '../../app/composables/useAccessAnalysis'
-import type { IsochroneFetcher } from '../../app/composables/useIsochrone'
+import type { IsochroneFetcher } from '../../app/composables/useTransitlandIsochroneApi'
 import { isochroneRecording } from '../isochrone-recordings'
 
 // The router can't run in the test stack, so its one fetch is answered with
@@ -29,6 +29,7 @@ function setup (initial: LocationQuery = {}, date: string | null = '2026-12-14')
     date: loadedDate,
     startTime: ref(undefined),
     selectedRouteTypes: ref(undefined),
+    endpoint: '',
     fetcher,
     beforeOpen,
   }))!
@@ -113,6 +114,34 @@ describe('useAccessAnalysis', () => {
     access.close()
     await settle()
     expect(access.kept.value).toBe(false)
+    scope.stop()
+  })
+
+  it('writes only the settings that differ from their defaults', async () => {
+    const { store, scope, access } = setup({ isoPlace: '45.518898,-122.679303' })
+    access.update({ cutoffs: [45, 15, 30], time: '08:00', maxWalk: 800, mode: { walkOnly: false } })
+    await settle()
+    for (const key of ['isoCutoffs', 'isoTime', 'isoMaxWalk', 'isoMode']) {
+      expect(store.value[key], key).toBeUndefined()
+    }
+    access.update({ cutoffs: [60, 15], time: '09:15', maxWalk: 400, mode: { walkOnly: true } })
+    await settle()
+    expect(store.value).toMatchObject({ isoCutoffs: '15,60', isoTime: '09:15', isoMaxWalk: '400', isoMode: 'walk' })
+    scope.stop()
+  })
+
+  it('reads a link\'s settings, falling back from ones it can\'t read', async () => {
+    const { scope, access } = setup({ isoPlace: '45.518898,-122.679303', isoTime: '99:99', isoCutoffs: 'x', isoMode: '999', isoMaxWalk: '-5', isoArriveBy: 'true' })
+    await settle()
+    expect(access.params.value).toEqual({
+      place: PLACE,
+      arriveBy: true,
+      date: '2026-12-14',
+      time: '08:00',
+      cutoffs: [15, 30, 45],
+      mode: { walkOnly: false },
+      maxWalk: 800,
+    })
     scope.stop()
   })
 

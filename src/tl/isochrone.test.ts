@@ -3,6 +3,9 @@ import { RouteType } from '~~/src/core'
 import { isochroneRecording } from '../../test/isochrone-recordings'
 import {
   ISOCHRONE_MAX_CUTOFFS,
+  formatIsochroneUrlCutoffs,
+  formatIsochroneUrlMode,
+  isClockTime,
   isochroneBandColors,
   isochroneCutoffColors,
   isochroneDownload,
@@ -15,6 +18,8 @@ import {
   normalizeIsochroneMode,
   parseIsochronePlace,
   parseIsochroneResponse,
+  parseIsochroneUrlCutoffs,
+  parseIsochroneUrlMode,
   type IsochroneParams,
 } from './isochrone'
 
@@ -263,5 +268,40 @@ describe('parseIsochronePlace', () => {
     expect(parseIsochronePlace(',-122.6')).toBeUndefined()
     expect(parseIsochronePlace('45.5,-122.6,9')).toBeUndefined()
     expect(parseIsochronePlace(undefined)).toBeUndefined()
+  })
+})
+
+describe('URL settings', () => {
+  it('reads a clock time from 00:00 to 23:59', () => {
+    expect(isClockTime('00:00')).toBe(true)
+    expect(isClockTime('23:59')).toBe(true)
+    for (const s of ['24:00', '99:99', '8:00', '08:00:00', '', undefined]) {
+      expect(isClockTime(s), String(s)).toBe(false)
+    }
+  })
+
+  it('reads travel times once each, shortest first, within the router\'s range and limit', () => {
+    expect(parseIsochroneUrlCutoffs('45,15,30,15')).toEqual([15, 30, 45])
+    expect(parseIsochroneUrlCutoffs('0,1,240,241,1.5,x')).toEqual([1, 240])
+    expect(parseIsochroneUrlCutoffs('1,2,3,4,5,6,7,8,9,10')).toHaveLength(ISOCHRONE_MAX_CUTOFFS)
+    expect(parseIsochroneUrlCutoffs('x')).toBeUndefined()
+    expect(parseIsochroneUrlCutoffs(undefined)).toBeUndefined()
+  })
+
+  it('writes travel times shortest first', () => {
+    expect(formatIsochroneUrlCutoffs([45, 15, 30])).toBe('15,30,45')
+  })
+
+  it('reads and writes a ride as walk, transit or route types', () => {
+    expect(parseIsochroneUrlMode('walk')).toEqual({ walkOnly: true })
+    expect(parseIsochroneUrlMode('transit')).toEqual({ walkOnly: false })
+    expect(parseIsochroneUrlMode('3')).toEqual({ walkOnly: false, routeTypes: [RouteType.Bus] })
+    // Route types the router can't ride are dropped; none left is no ride.
+    expect(parseIsochroneUrlMode('3,999')).toEqual({ walkOnly: false, routeTypes: [RouteType.Bus] })
+    expect(parseIsochroneUrlMode('999')).toBeUndefined()
+    expect(parseIsochroneUrlMode(undefined)).toBeUndefined()
+    for (const s of ['walk', 'transit', '3']) {
+      expect(formatIsochroneUrlMode(parseIsochroneUrlMode(s)!)).toBe(s)
+    }
   })
 })

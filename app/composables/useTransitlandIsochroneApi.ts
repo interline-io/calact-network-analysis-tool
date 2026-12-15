@@ -1,6 +1,9 @@
-// The open isochrone's bands (#486), fetched from the router as its settings
-// change. Called from tne.vue, which passes the results to the panel and the
-// map as props.
+// Isochrones from the Transitland routing API (#486): tlrouter's GET
+// /isochrone, through the API proxy's /routing/isochrone, fetched as an
+// access analysis's settings change. Requests wait out quick changes, drop
+// superseded ones, and show loading only once one has taken a while.
+// useAccessAnalysis calls this; src/tl/isochrone.ts builds and reads its
+// requests.
 
 import { onScopeDispose, reactive, ref, shallowRef, toValue, watch, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 import {
@@ -30,7 +33,7 @@ export function isochroneFetcher (url: string): IsochroneFetcher {
   }
 }
 
-export interface UseIsochroneReturn {
+export interface UseTransitlandIsochroneApiReturn {
   // Shortest time first; empty while none are open, or none have arrived.
   bands: ShallowRef<IsochroneBand[]>
   // The settings the bands answer, while there are bands. Changed settings
@@ -54,10 +57,10 @@ export interface UseIsochroneReturn {
   retry: () => void
 }
 
-export function useIsochrone (
+export function useTransitlandIsochroneApi (
   params: MaybeRefOrGetter<IsochroneParams | undefined>,
   fetcher: IsochroneFetcher,
-): UseIsochroneReturn {
+): UseTransitlandIsochroneApiReturn {
   const bands = shallowRef<IsochroneBand[]>([])
   const answered = shallowRef<IsochroneParams | undefined>(undefined)
   const loading = ref(false)

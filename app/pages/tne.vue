@@ -463,7 +463,6 @@ import { fetchModeBackend, sameInputValues } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { useAccessAnalysis } from '~/composables/useAccessAnalysis'
-import { isochroneFetcher } from '~/composables/useIsochrone'
 import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
@@ -1329,7 +1328,7 @@ const access = reactive(useAccessAnalysis({
   date: computed(() => runInputs.value?.startDate),
   startTime,
   selectedRouteTypes: scenarioParams.filters.selectedRouteTypes,
-  fetcher: isochroneFetcher(useApiEndpoint('/routing/isochrone', 'default')),
+  endpoint: useApiEndpoint('/routing/isochrone', 'default'),
   beforeOpen: () => {
     if (tripPanelOpenedSubject.value) {
       onTripPanelClose()
