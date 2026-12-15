@@ -63,6 +63,7 @@ To use local copies of dependencies: run `pnpm link ../catenary` or `pnpm link .
 - `server/api/` — Nitro endpoints: `scenario.post.ts`, `wsdot.post.ts`, `visioneval.post.ts`, `examples.get.ts`
 - `testdata/` — Test fixtures (GTFS feeds, WSDOT scenario data)
 - `public/examples/` — Canned example queries
+- `documentation/` — Separate zensical (Python) docs site with its own `zensical.toml`, `requirements.txt` and `package.json`. Not part of the Nuxt app: excluded from ESLint and tsconfig, and built only by `.github/workflows/documentation.yml`. See `documentation/README.md`.
 
 ### Analysis Types
 - **Scenario (Browse)**: Explore stops, routes, and schedules within a bounding box and date range

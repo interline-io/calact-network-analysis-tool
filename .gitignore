@@ -110,3 +110,10 @@ sw.*
 
 # Vim swap files
 *.swp
+
+# Documentation site (zensical): build output and local tooling
+documentation/site/
+documentation/.venv/
+documentation/.cache/
+# Leftover VitePress dev cache
+documentation/docs/.vitepress/

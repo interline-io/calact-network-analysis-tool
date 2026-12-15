@@ -1,0 +1,61 @@
+name: Documentation
+
+# Builds the zensical docs site in documentation/. Runs only when the docs (or
+# this workflow) change, so ordinary code changes never trigger a docs build.
+# The app workflows skip docs-only changes in turn (see lint.yml, test.yml and
+# deploy-staging.yml). Publishing is deliberately not wired up yet.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'documentation/**'
+      - '.github/workflows/documentation.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'documentation/**'
+      - '.github/workflows/documentation.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: documentation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build documentation site
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install zensical
+        run: pip install -r requirements.txt
+        working-directory: documentation
+
+      # Zensical advises against CI caching of its own build cache for now.
+      - name: Build site
+        run: zensical build --clean
+        working-directory: documentation
+
+      - name: Check build output
+        run: test -f documentation/site/index.html
+
+      - name: Upload site artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: documentation-site
+          path: documentation/site
+          retention-days: 7
+          if-no-files-found: error
