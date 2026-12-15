@@ -11,6 +11,7 @@
         :scenario-filter-result="scenarioFilterResult"
         :census-geographies-selected="censusGeographiesSelected"
         :export-features="exportFeatures"
+        :access-download="props.access?.download"
       />
     </div>
 
@@ -37,6 +38,7 @@
         :has-choropleth-data="!!(props.choroplethFeatures && props.choroplethFeatures.length > 0)"
         :choropleth-classification="props.choroplethClassification"
         :has-cluster-data="hasClusterData"
+        :access-place="accessPlace"
         @view-details="emit('viewCensusDetails')"
         @update:open="onLegendToggle"
       />
@@ -70,6 +72,7 @@
       :unit-system="unitSystem"
       :is-all-day-mode="isAllDayMode"
       :camera="props.camera"
+      :access="props.access"
       @update:camera="emit('update:camera', $event)"
       @map-move="mapMove"
       @map-click-features="mapClickFeatures"
@@ -79,6 +82,8 @@
       @overlay-drag="onOverlayDrag"
       @overlay-drag-end="onOverlayDragEnd"
       @show-trips="handleShowTrips"
+      @access="(request: AccessRequest) => emit('access', request)"
+      @access-from-stop="handleAccessFromStop"
       @open-transfers="handleOpenTransfers"
       @see-in-table="handleSeeInTable"
       @popup-shown="onPopupShown"
@@ -96,6 +101,7 @@ import type { Bbox, Feature, Geometry, MapCamera, Point, PopupFeature, Choroplet
 import { bboxString, categoricalColors, censusGeographyStateName, routeTypeNames, flexColors, createCategoryColorScale, isPolygonal, polygonBbox } from '~~/src/core'
 import { buildStyleData, clusterDisplayName, crossrefKey, flexTarget, popupFeatureTarget, visibleAgencyIds, type CrossrefRequest, type CrossrefTarget, type Matcher, type ScenarioFilterResult, type StopCluster, type TripSubject } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
+import type { AccessMapState, AccessRequest } from '~/composables/useAccessAnalysis'
 
 const emit = defineEmits<{
   'setMapExtent': [value: Bbox, userInitiated: boolean]
@@ -114,6 +120,8 @@ const emit = defineEmits<{
   'seeInTable': [target: CrossrefTarget]
   // The map's view when a move ends, and while linked, during the user's moves.
   'update:camera': [camera: MapCamera]
+  // An access analysis opened at a place, or its place moved
+  'access': [request: AccessRequest]
 }>()
 
 const props = defineProps<{
@@ -151,6 +159,9 @@ const props = defineProps<{
   selectedGeoid?: string | null
   // The view this map shares with a linked map
   camera?: MapCamera
+  // The access analysis this map draws and offers; none for a map that
+  // offers none, as the comparison's
+  access?: AccessMapState
 }>()
 
 const { dataDisplayMode, hideUnmarked, unitSystem, geomLayer, isAllDayMode } = props.scenarioParams.display
@@ -1153,6 +1164,23 @@ function onLegendToggle (value: boolean) {
   legendAutoCollapsed = false
 }
 
+// The open access analysis's place, for the legend
+const accessPlace = computed(() => {
+  if (!props.access?.place) {
+    return undefined
+  }
+  return props.access.arriveBy ? 'destination' : 'origin'
+})
+
+// An access analysis from a stop's popup, named for the stop
+function handleAccessFromStop (featureId: string | number) {
+  const stop = stopFeatureLookup.value.get(String(featureId))
+  const [lon, lat] = stop?.geometry.coordinates || []
+  if (stop && lon !== undefined && lat !== undefined) {
+    emit('access', { kind: 'open', place: { lon, lat }, arriveBy: false, stopName: stop.stop_name || stop.stop_id })
+  }
+}
+
 // The trip subject a popup's feature names, if any.
 function featureSubject (featureType: string, featureId: string | number): TripSubject | undefined {
   const id = Number(featureId)
@@ -1362,11 +1390,15 @@ const selectedAreaFeatures = computed((): Feature[] => {
   position:absolute;
   right:50px;
   top:50px;
-  width:300px;
+  // As wide as its longest button
+  min-width:300px;
+  width:max-content;
   color:black;
   padding:5px;
   height:150px;
-  z-index:10;
+  // Over the sidebar's panels while it's open: it opens on request, and
+  // downloads what they show.
+  z-index:11;
 }
 
 // Right-side stack hosting the legend and any slotted panels (census etc.).

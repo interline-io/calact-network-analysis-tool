@@ -53,6 +53,7 @@ To use local copies of dependencies: run `pnpm link ../catenary` or `pnpm link .
 - `app/pages/` — File-based routes: `index.vue` (home), `tne.vue` (Transit Network Explorer — the main app), `help.vue`, `admin/profile.vue`
 - `app/components/cal/` — Main UI: query builder, map, data grid, filtering, reports, CSV/GeoJSON download, map sharing
 - `app/components/cal/transfer/` — Transfer Analyst: its report, settings, stops and platforms map, and trip tags
+- `app/components/cal/access/` — Access analysis: its panel. `useAccessAnalysis` runs one against the loaded browse query, and `useTransitlandIsochroneApi` asks the router for its bands, with requests built and read by `src/tl/isochrone.ts`
 - `app/components/cal/compare/` — Comparison: the picker that loads another query, saved or from a link, and the drawer of the settings both maps share
 - `app/components/cal/user-asset/` — What users keep in their Interline account, shared by saved boundaries and saved queries: the save modal and the profile page's manager
 - `app/components/cal/saved-geography/` — Saved boundaries: the Query tab's picker, and the profile page's manager

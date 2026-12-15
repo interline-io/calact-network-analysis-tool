@@ -45,6 +45,20 @@
           </div>
         </div>
 
+        <!-- Access analysis: its place. The panel's travel time buttons key
+             its bands. -->
+        <div v-if="props.accessPlace" class="cal-map-legend-section">
+          <div class="legend-heading">
+            Access analysis:
+          </div>
+          <div>
+            <div class="legend-item cal-access-glyph cal-access-glyph-small" :class="props.accessPlace === 'destination' ? 'cal-access-glyph-destination' : 'cal-access-glyph-origin'">
+              <i v-if="props.accessPlace === 'destination'" class="mdi mdi-flag-checkered" />
+            </div>
+            <div>{{ props.accessPlace === 'destination' ? 'Destination point' : 'Origin point' }}</div>
+          </div>
+        </div>
+
         <!-- Geometry Style -->
         <div v-if="props.hasData" class="cal-map-legend-section">
           <div>
@@ -216,6 +230,10 @@ const props = defineProps<{
   choroplethClassification?: ChoroplethClassification
   // Stop clusters
   hasClusterData?: boolean
+  // The open access analysis's place: one to leave from or to arrive at,
+  // while one is open. Not a boolean: Vue casts an absent boolean prop to
+  // false.
+  accessPlace?: 'origin' | 'destination'
 }>()
 
 defineEmits<{
@@ -233,7 +251,7 @@ const queryAreaShown = computed(() => props.geomSource === 'custom'
   ? !!(props.showBbox && props.hasBoundary)
   : props.displayEditBboxMode || props.showBbox || props.geomSource === 'adminBoundary')
 
-const shouldShowLegend = computed(() => props.hasData || props.hasFlexData || props.hasClusterData || queryAreaShown.value || showChoropleth.value)
+const shouldShowLegend = computed(() => !!props.accessPlace || props.hasData || props.hasFlexData || props.hasClusterData || queryAreaShown.value || showChoropleth.value)
 
 function bucketLabel (i: number): string {
   const c = props.choroplethClassification

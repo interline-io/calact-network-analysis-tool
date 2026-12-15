@@ -10,6 +10,14 @@
       <br><br>
       <cal-geojson-download :data="exportFeatures" />
       <br>
+      <template v-if="accessDownload">
+        <cal-geojson-download
+          :data="accessDownload.features"
+          :filename="accessDownload.filename"
+          button-text="Download access analysis as GeoJSON"
+        />
+        <br>
+      </template>
       <cal-csv-download :data="routeCsvData" button-text="Download routes as CSV" filename="routes" />
       <br>
       <cal-csv-download :data="stopCsvData" button-text="Download stops as CSV" filename="stops" />
@@ -24,7 +32,7 @@
 import { computed } from 'vue'
 import { useToastNotification } from '#imports'
 import { stopToStopCsv, routeToRouteCsv, agencyToAgencyCsv, routesById } from '~~/src/tl'
-import type { CensusGeography } from '~~/src/tl'
+import type { CensusGeography, IsochroneDownload } from '~~/src/tl'
 import type { Feature } from '~~/src/core'
 import type { ScenarioFilterResult } from '~~/src/scenario'
 
@@ -34,6 +42,8 @@ const props = defineProps<{
   // From map.vue's exportFeatures computed: marked features from the layers
   // currently displayed (fixed-route and/or flex), with CSV columns merged in.
   exportFeatures?: Feature[]
+  // The open access analysis's bands and place, while there are bands
+  accessDownload?: IsochroneDownload
 }>()
 
 const windowUrl = computed(() => {

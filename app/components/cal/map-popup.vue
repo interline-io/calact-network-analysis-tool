@@ -117,6 +117,14 @@
           <span>Show trip information</span>
         </button>
         <button
+          v-if="feature.featureType === 'stop' && offersAccess"
+          class="button is-small"
+          @click="$emit('accessAnalysis', feature.featureId)"
+        >
+          <span class="icon is-small"><i class="mdi mdi-map-marker-radius" /></span>
+          <span>Access analysis from here</span>
+        </button>
+        <button
           v-if="hasTransfersAction"
           class="button is-small"
           @click="$emit('openTransfers', feature.featureType, feature.featureId)"
@@ -209,6 +217,8 @@ const props = defineProps<{
   feature: PopupFeatureData
   currentIndex: number
   total: number
+  // The map offers an access analysis from a stop
+  offersAccess?: boolean
 }>()
 
 defineEmits<{
@@ -216,6 +226,8 @@ defineEmits<{
   prev: []
   next: []
   showTrips: [featureType: PopupFeatureData['featureType'], featureId: string | number]
+  // An access analysis from this stop.
+  accessAnalysis: [featureId: string | number]
   // A stop's or cluster's transfers, in the Reports tab.
   openTransfers: [featureType: PopupFeatureData['featureType'], featureId: string | number]
   // Its row, in the Reports tab.

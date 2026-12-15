@@ -173,11 +173,12 @@
               :loading-stage="loadingProgress?.currentStage"
               :panel-width="activeTabPanelWidth"
               :fit-overlay-key="fitOverlayKey"
-              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row"
+              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row || !!access.params"
               :clear-selection-key="mapSelectionClearKey"
               :focus="mapFocus"
               :selected-geoid="selectedAggregationGeoid"
               :camera="comparing ? linkedCamera : undefined"
+              :access="access.mapState"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
               @toggle-geography="toggleGeography"
@@ -188,8 +189,30 @@
               @see-in-table="seeInTable"
               @selection-cleared="closeTripPanel"
               @update:camera="linkedCamera = $event"
+              @access="access.request"
             >
               <template #sidebar-top>
+                <cal-access-panel
+                  v-if="access.params"
+                  :params="access.params"
+                  :stop-name="access.stopName"
+                  :default-mode="access.defaultMode"
+                  :unit-system="unitSystem"
+                  :bands="access.bands"
+                  :loading="access.showLoading"
+                  :error="access.error"
+                  :empty="access.empty"
+                  :cancelled="access.cancelled"
+                  :render="access.render"
+                  :download="access.download"
+                  @update="access.update"
+                  @move="(place: Point) => access.request({ kind: 'move', place })"
+                  @update:render="Object.assign(access.render, $event)"
+                  @zoom="access.zoom()"
+                  @cancel="access.cancel()"
+                  @retry="access.retry()"
+                  @close="access.close()"
+                />
                 <!-- Keyed by subject, so each feature opens fresh. -->
                 <cal-trip-panel
                   v-if="tripPanelSubject && tripPanelTrips"
@@ -439,6 +462,7 @@ import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scen
 import { fetchModeBackend, sameInputValues } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
 import { useToastNotification } from '~/composables/useToastNotification'
+import { useAccessAnalysis } from '~/composables/useAccessAnalysis'
 import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
@@ -470,7 +494,7 @@ import {
   type SavedQueryDocument,
   type SavedQueryMetadata,
 } from '~~/src/core'
-import { useRouter } from '#imports'
+import { useApiEndpoint, useRouter } from '#imports'
 import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type InputCheck, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
 
 // The URL's query, and the scenario parameters it holds. Components and
@@ -526,6 +550,7 @@ const {
   scenarioFilterResult,
   scenarioConfig,
   inputsMatchRun,
+  runInputs,
   selectedDateRange,
   savedGeographyAccess,
   savedGeographyLoading,
@@ -606,6 +631,8 @@ watch(() => fetchModeBackend(fetchMode.value), () => { clearScenario() })
 // cancel the navigation the guard just allowed.
 function resetScenario () {
   clearScenario()
+  // Its access analysis ran against this query: a new one starts without it.
+  access.close()
   setQuery({ transferAt: undefined, transferStops: undefined, transferDate: undefined })
   transfers.settings = decodeTransferSettings(undefined)
   transferView.value = 'summary'
@@ -1291,6 +1318,30 @@ function onTripPanelClose () {
   closeTripPanel()
   mapSelectionClearKey.value++
 }
+
+// Access analysis (#486): what a rider reaches from a place, or what reaches
+// it, run against the loaded browse query's start date, and opened from a
+// stop's popup or the map's right-click menu (useAccessAnalysis.ts). It
+// shares the sidebar with the trip panel: opening one closes the other.
+const access = reactive(useAccessAnalysis({
+  source: urlQuery,
+  date: computed(() => runInputs.value?.startDate),
+  startTime,
+  selectedRouteTypes: scenarioParams.filters.selectedRouteTypes,
+  endpoint: useApiEndpoint('/routing/isochrone', 'default'),
+  beforeOpen: () => {
+    if (tripPanelOpenedSubject.value) {
+      onTripPanelClose()
+    }
+  },
+}))
+// Kept, not only shown: one hidden while a run loads, or after one fails,
+// would come back beside the trip panel with the next run.
+watch(tripPanelOpenedSubject, (subject) => {
+  if (subject && access.kept) {
+    access.close()
+  }
+})
 
 // Cross-referencing the map and the Reports tables (#44). Each table's filter,
 // sort and page, kept here because the Reports tab unmounts while the map is
