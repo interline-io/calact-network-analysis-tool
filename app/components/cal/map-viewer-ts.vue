@@ -1426,7 +1426,9 @@ function mapContextMenu (e: maplibre.MapMouseEvent) {
     return
   }
   e.preventDefault()
-  const point: Point = { lon: e.lngLat.lng, lat: e.lngLat.lat }
+  // Wrapped: on another copy of the world, the longitude runs past 180.
+  const ll = e.lngLat.wrap()
+  const point: Point = { lon: ll.lng, lat: ll.lat }
   // Bulma's dropdown, open, as a popup at the point: its styles hang off the
   // whole .dropdown > .dropdown-menu > .dropdown-content structure.
   const dropdown = document.createElement('div')
@@ -1475,7 +1477,8 @@ function drawAccessPlace () {
       .setLngLat([p.lon, p.lat])
       .addTo(map)
     accessMarker.on('dragend', () => {
-      const ll = accessMarker?.getLngLat()
+      // Wrapped: on another copy of the world, the longitude runs past 180.
+      const ll = accessMarker?.getLngLat().wrap()
       if (ll) {
         const request: AccessRequest = { kind: 'move', place: { lon: ll.lng, lat: ll.lat } }
         emit('access', request)

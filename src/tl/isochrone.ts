@@ -154,18 +154,30 @@ type IsochroneResult
 const BAND_DARKEST = 1
 const BAND_LIGHTEST = 0.5
 
-// White text on the darker greens, the darkest green on lighter ones:
-// whichever contrasts more.
-const BAND_WHITE_TEXT_FROM = 0.68
-
-// The darkest green: the isochrone's place marker, and its text on light
-// bands.
+// The darkest green: the access analysis's place marker.
 export const ISOCHRONE_INK = '#00441b'
+
+// WCAG's relative luminance of an "rgb(r, g, b)" color, as d3 writes them
+function relativeLuminance (rgb: string): number {
+  const [r = 0, g = 0, b = 0] = (rgb.match(/\d+/g) ?? []).map((c) => {
+    const s = Number(c) / 255
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+// White or black text on a fill, whichever contrasts more. The better of
+// the two is never under about 4.58:1, above WCAG's 4.5:1 for small text.
+function textOn (fill: string): string {
+  const l = relativeLuminance(fill)
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.05 ? '#fff' : '#000'
+}
 
 // Band `rank` of `total`'s colors, rank 0 being the shortest time.
 export function isochroneBandColors (rank: number, total: number): { fill: string, text: string } {
   const t = total <= 1 ? BAND_DARKEST : BAND_DARKEST - (BAND_DARKEST - BAND_LIGHTEST) * (rank / (total - 1))
-  return { fill: interpolateGreens(t), text: t >= BAND_WHITE_TEXT_FROM ? '#fff' : ISOCHRONE_INK }
+  const fill = interpolateGreens(t)
+  return { fill, text: textOn(fill) }
 }
 
 // The colors of the band for `minutes` among the travel times asked for, so
@@ -247,9 +259,11 @@ export function isochroneMapFeatures (bands: IsochroneBand[]): Feature[] {
   return [...bands].reverse().map(b => b.feature)
 }
 
-// "lat,lon" as the URL holds a place.
+// "lat,lon" as the URL holds a place, its longitude wrapped into -180 to
+// 180: a map panned to another copy of the world reports one past them.
 export function formatIsochronePlace (p: Point): string {
-  return `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`
+  const lon = (((p.lon + 180) % 360) + 360) % 360 - 180
+  return `${p.lat.toFixed(6)},${lon.toFixed(6)}`
 }
 
 // A download of an access analysis: its bands, and its place with the

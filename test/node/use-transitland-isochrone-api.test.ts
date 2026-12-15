@@ -91,7 +91,7 @@ describe('useTransitlandIsochroneApi', () => {
     scope.stop()
   })
 
-  it('names the settings the bands answer, which lag a change until the new bands arrive', async () => {
+  it('drops the bands as soon as the settings change, and names the settings new ones answer', async () => {
     const { calls, fetcher } = controlledFetcher()
     const { params, state, scope } = setup(base, fetcher)
     calls[0]!.resolve(recorded('leaving-from'))
@@ -100,10 +100,11 @@ describe('useTransitlandIsochroneApi', () => {
     expect(state.answered.value).toEqual(base)
     const later = { ...base, date: '2026-11-03' }
     params.value = later
+    await nextTick()
+    // Gone before the next request even starts: they answered other settings.
+    expect(state.bands.value).toEqual([])
+    expect(state.answered.value).toBeUndefined()
     await settle()
-    // The previous bands stay, answering the previous settings.
-    expect(state.bands.value).not.toHaveLength(0)
-    expect(state.answered.value).toEqual(base)
     calls[1]!.resolve(recorded('leaving-from'))
     await nextTick()
     await nextTick()

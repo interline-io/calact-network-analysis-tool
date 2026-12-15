@@ -36,9 +36,8 @@ export function isochroneFetcher (url: string): IsochroneFetcher {
 export interface UseTransitlandIsochroneApiReturn {
   // Shortest time first; empty while none are open, or none have arrived.
   bands: ShallowRef<IsochroneBand[]>
-  // The settings the bands answer, while there are bands. Changed settings
-  // keep the previous bands until the new ones arrive, so what the bands
-  // show is read from here, not from the current settings.
+  // The settings the bands answer, while there are bands. A change drops
+  // the bands, so these are the current settings whenever there are any.
   answered: ShallowRef<IsochroneParams | undefined>
   loading: Ref<boolean>
   // loading, once it has lasted long enough to show.
@@ -151,7 +150,9 @@ export function useTransitlandIsochroneApi (
 
   // Keyed by value, so a recomputed but equal settings object asks nothing.
   // Opening or closing acts at once; changes to an open one, such as a
-  // dragged origin, wait for the next.
+  // dragged origin, wait for the next. A change drops the bands at once:
+  // they answered other settings, so the map would show the old reach around
+  // a new place, and the panel's travel time buttons would mis-key them.
   let wasOpen = false
   watch(
     () => JSON.stringify([toValue(params) ?? null, render]),
@@ -160,6 +161,7 @@ export function useTransitlandIsochroneApi (
       const open = !!toValue(params)
       if (open && wasOpen) {
         supersede()
+        reset()
         debounceTimer = setTimeout(compute, ISOCHRONE_DEBOUNCE_MS)
       } else {
         compute()

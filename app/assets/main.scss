@@ -76,7 +76,7 @@ $duration: 1000ms;
 
 // The open access analysis's place: a dot to leave from, a flag to arrive at. The
 // map's marker (map-viewer-ts.vue) and its key in the legend (-small) share
-// it, so it lives here. #00441b is ISOCHRONE_INK.
+// it, so it lives here. #00441b is ISOCHRONE_INK (src/tl/isochrone.ts).
 .cal-access-glyph {
   display: flex;
   align-items: center;

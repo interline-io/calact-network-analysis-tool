@@ -258,7 +258,9 @@ test.describe('Access analysis panel', () => {
     await expect(overlay).toBeVisible({ timeout: 15000 })
     // Settings stay clickable under a running request.
     await expect(panel(page).getByRole('button', { name: '60 minutes' })).toBeEnabled()
-    await overlay.locator('.cat-loading-background').click({ position: { x: 5, y: 5 } })
+    // The cover takes a click; its Cancel button takes a key too.
+    await panel(page).getByRole('button', { name: 'Cancel', exact: true }).focus()
+    await page.keyboard.press('Enter')
     await expect(overlay).toHaveCount(0)
     await expect(panel(page).getByText('Calculation cancelled.')).toBeVisible()
     await expect(panel(page).getByRole('button', { name: 'Zoom to access extent' })).toBeDisabled()

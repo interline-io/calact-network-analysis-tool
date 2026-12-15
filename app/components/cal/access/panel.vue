@@ -168,10 +168,18 @@
       </cat-field>
 
       <!-- The result's status and actions. While a request runs, once it
-             has taken a while, they're covered; a click on the cover cancels
-             the request, and a change to a setting replaces it. -->
+             has taken a while, they're covered; a click on the cover, or its
+             Cancel button, cancels the request, and a change to a setting
+             replaces it. -->
       <div class="cal-access-results">
         <cat-loading :active="loading" can-cancel @cancel="$emit('cancel')" />
+        <!-- The cover takes a click, not a key: this button gives the
+             keyboard a way to cancel too. -->
+        <div v-if="loading" class="cal-access-cancel">
+          <cat-button size="small" @click="$emit('cancel')">
+            Cancel
+          </cat-button>
+        </div>
         <p class="cal-access-status" aria-live="polite">
           <span v-if="error" class="cal-access-error">Could not run the access analysis: {{ error }}</span>
           <span v-else-if="empty">Nothing reachable within these settings.</span>
@@ -512,6 +520,16 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
 .cal-access-results {
   position: relative;
   min-height: 3.5rem;
+}
+
+// Over the loading cover (Catenary's sits at z-index 29), clear of its
+// spinner.
+.cal-access-cancel {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
 }
 
 // Holds the status line, empty while there's nothing to say.

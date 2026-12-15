@@ -3,6 +3,7 @@ import { RouteType } from '~~/src/core'
 import { isochroneRecording } from '../../test/isochrone-recordings'
 import {
   ISOCHRONE_MAX_CUTOFFS,
+  formatIsochronePlace,
   formatIsochroneUrlCutoffs,
   formatIsochroneUrlMode,
   isClockTime,
@@ -204,7 +205,25 @@ describe('band display', () => {
     // d3's Greens at 1 is #00441b; at 0.5, #73c378.
     expect(isochroneBandColors(0, 1)).toEqual({ fill: 'rgb(0, 68, 27)', text: '#fff' })
     expect(isochroneBandColors(0, 2).fill).toBe('rgb(0, 68, 27)')
-    expect(isochroneBandColors(1, 2)).toEqual({ fill: 'rgb(115, 195, 120)', text: '#00441b' })
+    expect(isochroneBandColors(1, 2)).toEqual({ fill: 'rgb(115, 195, 120)', text: '#000' })
+  })
+
+  it('gives every band\'s text at least 4.5:1 contrast, the WCAG minimum for small text', () => {
+    const luminance = (rgb: string) => {
+      const [r = 0, g = 0, b = 0] = (rgb.match(/\d+/g) ?? []).map((c) => {
+        const s = Number(c) / 255
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    for (let total = 1; total <= ISOCHRONE_MAX_CUTOFFS; total++) {
+      for (let rank = 0; rank < total; rank++) {
+        const { fill, text } = isochroneBandColors(rank, total)
+        const textLuminance = text === '#fff' ? 1 : 0
+        expect(contrast(luminance(fill), textLuminance), `${rank} of ${total}: ${text} on ${fill}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 
   it('gives every band its own shade, up to the most the router takes', () => {
@@ -254,6 +273,16 @@ describe('parseIsochroneCutoff', () => {
     expect(parseIsochroneCutoff('4h1m')).toBeUndefined()
     expect(parseIsochroneCutoff('1.5h')).toBeUndefined()
     expect(parseIsochroneCutoff('soon')).toBeUndefined()
+  })
+})
+
+describe('formatIsochronePlace', () => {
+  it('wraps a longitude from another copy of the world back into -180 to 180', () => {
+    expect(formatIsochronePlace({ lat: 45.518898, lon: -122.679303 })).toBe('45.518898,-122.679303')
+    expect(formatIsochronePlace({ lat: 45.518898, lon: 237.320697 })).toBe('45.518898,-122.679303')
+    expect(formatIsochronePlace({ lat: 45.518898, lon: -482.679303 })).toBe('45.518898,-122.679303')
+    // What it writes, parseIsochronePlace reads.
+    expect(parseIsochronePlace(formatIsochronePlace({ lat: 1, lon: 540 }))).toEqual({ lat: 1, lon: -180 })
   })
 })
 

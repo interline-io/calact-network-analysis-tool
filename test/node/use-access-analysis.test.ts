@@ -76,7 +76,7 @@ describe('useAccessAnalysis', () => {
     scope.stop()
   })
 
-  it('names the download for its stop only while the bands answer that stop\'s place', async () => {
+  it('names the download for its stop, and by coordinates once the place moves off it', async () => {
     const { scope, access } = setup()
     access.request({ kind: 'open', place: PLACE, arriveBy: false, stopName: 'Main St & 1st Ave' })
     await settle()
@@ -84,9 +84,9 @@ describe('useAccessAnalysis', () => {
     expect(access.mapState.value.download).toBe(access.download.value)
     access.request({ kind: 'move', place: ELSEWHERE })
     await nextTick()
-    // The bands still answer the stop's place until the new ones arrive, and
-    // the name has gone with the move.
-    expect(access.download.value?.features.at(-1)?.properties.name).toBe('45.518898,-122.679303')
+    // The move drops the stop's bands, and with them the download.
+    expect(access.download.value).toBeUndefined()
+    expect(access.mapState.value.bands).toEqual([])
     await settle()
     expect(access.download.value?.features.at(-1)?.properties.name).toBe('45.530000,-122.660000')
     scope.stop()
