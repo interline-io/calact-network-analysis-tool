@@ -74,6 +74,22 @@ describe('createScenarioParams', () => {
     expect(b.params.display.choroplethElement.value).toBe('visit_count_total')
   })
 
+  it('leaves the census overlay off, clipped to the stop buffers, until the query says otherwise', async () => {
+    const { store, params } = setup()
+    const { showAggAreas, aggClipMode } = params.fetchSettings
+    expect(showAggAreas.value).toBe(false)
+    expect(aggClipMode.value).toBe('buffer')
+    showAggAreas.value = true
+    aggClipMode.value = 'queryArea'
+    await settle()
+    expect(store.value).toEqual({ showAggAreas: 'true', aggClip: 'queryArea' })
+    // Defaults leave the URL
+    showAggAreas.value = false
+    aggClipMode.value = 'buffer'
+    await settle()
+    expect(store.value).toEqual({})
+  })
+
   it('shows the service types a query fetches, unless the query says otherwise', () => {
     const shown = (initial: LocationQuery) => {
       const { fixedRouteEnabled, flexServicesEnabled } = setup(initial).params.filters

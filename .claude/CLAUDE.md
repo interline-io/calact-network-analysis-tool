@@ -110,6 +110,7 @@ Critical information from collaborators is often in the issue follow-up comments
 - ESLint rules inlined in `eslint.config.ts` (stylistic and TypeScript rules)
 - Always use braces `{}` for `if`/`for`/`while` blocks — never single-line returns without braces
 - Tests use `filename.test.ts` pattern alongside source files in `src/`
+- Playwright tests (`test/browser/`, `pnpm test:browser`) cover only what needs a real browser: that controls reach the results, and moves between the map, tables and panels. Logic, wording and defaults are tested in Vitest, and not repeated in the browser. CI runs both.
 - Package manager: pnpm (v10.x)
 - CSS class names on our own components are prefixed with `cal-` (e.g. `cal-map-sidebar`, `cal-census-details-header`). Do not introduce unprefixed class names for component-internal styling — they can collide with Bulma, Catenary, or other libraries.
 - A major feature's components live in their own directory under `app/components/cal/`, as the Transfer Analyst's do in `cal/transfer/`. Name the files without the directory's prefix: Nuxt prefixes the path, so `cal/transfer/report.vue` is `<cal-transfer-report>`.

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Download, type Page, type Route } from '@playwright/test'
 import { isochroneRecording } from '../isochrone-recordings'
-import { PORTLAND_BBOX } from './helpers'
+import { loadScenario, openExplorer } from './helpers'
 
 // Access analysis (#486). It runs only against a loaded browse query, so
 // each test runs one on the local tlserver test database. tlrouter can't run
@@ -22,15 +22,10 @@ async function routeIsochrone (page: Page, name: string): Promise<URL[]> {
   return requests
 }
 
-// Opens /tne on downtown Portland with `params` (an access analysis's, say)
-// and runs the browse query. Resolves to the query's start date, which the
-// run pins into the URL.
+// Runs the browse query, with `params` (an access analysis's, say) in the URL.
+// Resolves to the query's start date.
 async function runQuery (page: Page, params = ''): Promise<string> {
-  await page.goto(`/tne?bbox=${PORTLAND_BBOX}${params ? `&${params}` : ''}`)
-  await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 30000 })
-  await page.getByRole('button', { name: 'Run Browse Query' }).click()
-  await expect(page.getByText('Browsing query data loaded successfully')).toBeVisible({ timeout: 120000 })
-  await expect(page).toHaveURL(/startDate=/)
+  await loadScenario(page, params)
   return new URL(page.url()).searchParams.get('startDate')!
 }
 
@@ -45,8 +40,7 @@ test.describe.configure({ timeout: 150000 })
 test.describe('Access analysis panel', () => {
   test('opens from a link once its query has run, against the query\'s start date', async ({ page }) => {
     const requests = await routeIsochrone(page, 'leaving-from')
-    await page.goto(`/tne?bbox=${PORTLAND_BBOX}&isoPlace=${PLACE}`)
-    await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 30000 })
+    await openExplorer(page, `isoPlace=${PLACE}`)
     // Nothing to run against yet.
     await expect(panel(page)).toHaveCount(0)
     expect(requests).toHaveLength(0)
@@ -128,7 +122,7 @@ test.describe('Access analysis panel', () => {
     expect(place.properties).toMatchObject({ date: startDate, time: '08:00' })
   })
 
-  test('moves to typed coordinates, and refuses ones that do not parse', async ({ page }) => {
+  test('moves to typed coordinates, and flags ones that do not parse until corrected', async ({ page }) => {
     const requests = await routeIsochrone(page, 'leaving-from')
     await runQuery(page, `isoPlace=${PLACE}`)
     const input = panel(page).getByLabel('Latitude, longitude')
@@ -137,8 +131,13 @@ test.describe('Access analysis panel', () => {
     await input.press('Enter')
     await expect(page).toHaveURL(/isoPlace=45\.530000(%2C|,)-122\.660000/)
     await expect.poll(() => requests.at(-1)?.searchParams.get('fromPlace')).toBe('45.530000,-122.660000')
-    await input.fill('not a place')
+    // Flagged through other changes, with the last readable place kept.
+    await input.fill('45.5,')
     await input.press('Enter')
+    await expect(input).toHaveClass(/is-danger/)
+    await panel(page).getByRole('button', { name: '60 minutes' }).click()
+    await expect(page).toHaveURL(/isoCutoffs=/)
+    await expect(input).toHaveClass(/is-danger/)
     await expect(page).toHaveURL(/isoPlace=45\.530000(%2C|,)-122\.660000/)
   })
 
@@ -176,72 +175,11 @@ test.describe('Access analysis panel', () => {
     // Unchoosing one makes room again.
     await panel(page).getByRole('button', { name: '100 minutes' }).click()
     await expect(panel(page).getByRole('button', { name: '90 minutes' })).toBeEnabled()
-  })
-
-  test('returns to the scenario\'s route types from walking alone', async ({ page }) => {
-    const requests = await routeIsochrone(page, 'bus-only')
-    // The scenario is filtered to buses.
-    await runQuery(page, `isoPlace=${PLACE}&selectedRouteTypes=3`)
-    await expect.poll(() => requests.at(-1)?.searchParams.get('mode'), { timeout: 15000 }).toBe('TRANSIT,bus')
-    await panel(page).getByRole('button', { name: 'Walk only' }).click()
-    await expect.poll(() => requests.at(-1)?.searchParams.get('mode')).toBe('WALK')
-    await panel(page).getByRole('button', { name: 'Transit' }).click()
-    await expect.poll(() => requests.at(-1)?.searchParams.get('mode')).toBe('TRANSIT,bus')
-    await expect(page).not.toHaveURL(/isoMode/)
-  })
-
-  test('falls back from a time a clock can\'t show', async ({ page }) => {
-    const requests = await routeIsochrone(page, 'leaving-from')
-    await runQuery(page, `isoPlace=${PLACE}&isoTime=99:99`)
-    await expect(panel(page).locator('input[type="time"]')).toHaveValue('08:00', { timeout: 15000 })
-    await expect.poll(() => requests.at(-1)?.searchParams.get('time')).toBe('08:00:00')
-  })
-
-  test('shows the time in use again when the time is cleared', async ({ page }) => {
-    await routeIsochrone(page, 'leaving-from')
-    await runQuery(page, `isoPlace=${PLACE}&isoTime=09:15`)
-    const time = panel(page).locator('input[type="time"]')
-    await expect(time).toHaveValue('09:15', { timeout: 15000 })
-    await time.fill('')
-    await time.blur()
-    await expect(time).toHaveValue('09:15')
-  })
-
-  test('keeps flagging unreadable coordinates through other changes', async ({ page }) => {
-    await routeIsochrone(page, 'leaving-from')
-    await runQuery(page, `isoPlace=${PLACE}`)
-    const input = panel(page).getByLabel('Latitude, longitude')
-    await expect(input).toBeVisible({ timeout: 15000 })
-    await input.fill('45.5,')
-    await input.press('Enter')
-    await expect(input).toHaveClass(/is-danger/)
-    await expect(page).toHaveURL(new RegExp(`isoPlace=${PLACE.replace(',', '(%2C|,)')}`))
-    await panel(page).getByRole('button', { name: '60 minutes' }).click()
-    await expect(page).toHaveURL(/isoCutoffs=/)
-    await expect(input).toHaveClass(/is-danger/)
-  })
-
-  test('closes the typed travel time once there\'s no room for it', async ({ page }) => {
-    await routeIsochrone(page, 'leaving-from')
-    await runQuery(page, `isoPlace=${PLACE}&isoCutoffs=10,15,30,45,60,100,120`)
-    await panel(page).getByRole('button', { name: 'Add a travel time' }).click({ timeout: 15000 })
+    // Taking the last room closes the field for typing one.
+    await panel(page).getByRole('button', { name: 'Add a travel time' }).click()
     await expect(panel(page).getByLabel('Travel time to add')).toBeVisible()
     await panel(page).getByRole('button', { name: '90 minutes' }).click()
     await expect(panel(page).getByLabel('Travel time to add')).toHaveCount(0)
-  })
-
-  test('says when nothing is reachable', async ({ page }) => {
-    await page.route('**/routing/isochrone?**', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        type: 'FeatureCollection',
-        features: [{ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [] }, properties: { contour: 15, time: 900 } }],
-      }),
-    }))
-    await runQuery(page, `isoPlace=${PLACE}&isoCutoffs=15`)
-    await expect(panel(page).getByText('Nothing reachable within these settings.')).toBeVisible({ timeout: 15000 })
-    await expect(panel(page).getByRole('button', { name: 'Zoom to access extent' })).toBeDisabled()
   })
 
   test('covers the results while a slow request runs; cancel, then retry', async ({ page }) => {
@@ -270,12 +208,6 @@ test.describe('Access analysis panel', () => {
     await expect(panel(page).getByText('Calculation cancelled.')).toHaveCount(0)
   })
 
-  test('shows the router error', async ({ page }) => {
-    await routeIsochrone(page, 'bad-date')
-    await runQuery(page, `isoPlace=${PLACE}`)
-    await expect(panel(page).getByText(/Could not run the access analysis/)).toBeVisible({ timeout: 15000 })
-  })
-
   test('closes once confirmed, clearing the URL', async ({ page }) => {
     await routeIsochrone(page, 'leaving-from')
     await runQuery(page, `isoPlace=${PLACE}&isoCutoffs=10,20`)
@@ -298,8 +230,7 @@ test.describe('Access analysis panel', () => {
 test.describe('Starting an access analysis', () => {
   test('is offered by the map\'s right-click menu once a query has loaded, not before', async ({ page }) => {
     const requests = await routeIsochrone(page, 'arriving-at')
-    await page.goto(`/tne?bbox=${PORTLAND_BBOX}`)
-    await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 30000 })
+    await openExplorer(page)
     await expect(map(page)).toBeVisible()
     let box = (await map(page).boundingBox())!
     // Right of the query panel.
