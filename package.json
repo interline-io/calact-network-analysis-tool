@@ -60,7 +60,7 @@
   },
   "packageManager": "pnpm@10.32.1",
   "devDependencies": {
-    "@playwright/test": "^1.58.2",
+    "@playwright/test": "^1.66.1",
     "@types/d3-scale": "4.0.9",
     "@types/d3-scale-chromatic": "3.1.0",
     "@types/topojson-client": "3.1.5",
