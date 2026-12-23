@@ -418,6 +418,7 @@
           :entries="censusDetailsEntries"
           :layer-label="aggregateLayerLabel"
           :highlighted-geoid="highlightedCensusGeoid ?? undefined"
+          geoid-links
           @select-geography="onSelectGeographyFromDetails"
           @clear-filter="highlightedCensusGeoid = null"
         />
@@ -510,6 +511,7 @@ const {
   unitSystem,
   dataDisplayMode,
   geomLayer,
+  onlyWithStops,
 } = scenarioParams.display
 const {
   bbox,
@@ -1098,12 +1100,14 @@ const {
   loadGeometry: loadBufferGeometry,
 } = useBufferDetails()
 
-// Force the overlay on so the selection actually renders on the map, leaving
-// an already-chosen clip alone.
+// A geography picked in the census details, shown on the map. The Reports tab
+// covers the map, so it gives way; the Query and Filter panels stay open.
 function onSelectGeographyFromDetails (geoid: string) {
   showCensusDetails.value = false
-  showAggAreas.value = true
-  selectedAggregationGeoid.value = geoid
+  if (activeTab.value.tab === 'report') {
+    activeTab.value = { tab: 'map', sub: '' }
+  }
+  focusOnMap({ kind: 'geography', geoid })
 }
 
 // The map's marked features, which the Reports tab exports.
@@ -1371,15 +1375,27 @@ function seeInTable (target: CrossrefTarget) {
 }
 
 // "See on map": the feature selected and in view, its row kept highlighted
-// for the way back. A geography shows on the aggregation overlay, turned on
-// for it, and opens its census panel; a flex area turns on flex services,
-// without which the map draws no flex areas.
+// for the way back.
 function seeOnMap (target: CrossrefTarget) {
   tableHighlight.value = target
   tableRevealKey.value = undefined
   activeTab.value = { tab: 'map', sub: '' }
+  focusOnMap(target)
+}
+
+// Selects a feature on the map and brings it into view. A geography shows on
+// the aggregation overlay, turned on for it, and opens its census panel; a
+// flex area turns on flex services, without which the map draws no flex areas.
+function focusOnMap (target: CrossrefTarget) {
   if (target.kind === 'geography') {
     showAggAreas.value = true
+    // While the overlay shows only geographies with stops, one without has
+    // no row, so no census panel either; the selection stays as it was.
+    if (onlyWithStops.value && !aggregateRows.value.some(r => r.geoid === target.geoid)) {
+      mapFocus.value = null
+      showToast('Not drawn on the map while it shows only geographies with stops', 'warning')
+      return
+    }
     selectedAggregationGeoid.value = target.geoid
     // The overlay leaves out an area its clip doesn't reach; its census
     // panel still opens.

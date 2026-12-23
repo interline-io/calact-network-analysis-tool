@@ -87,8 +87,8 @@
         :filename="csvFilename('geographies')"
         freeze-first-column
       >
-        <template #column-geoid="{ value }">
-          <span title="Select this geography on the map">
+        <template v-if="geoidLinks" #column-geoid="{ value }">
+          <span title="Show this geography on the map">
             <cat-button
               variant="text"
               size="small"
@@ -119,8 +119,8 @@
         :filename="csvFilename('raw')"
         freeze-first-column
       >
-        <template #column-geoid="{ value }">
-          <span title="Select this geography on the map">
+        <template v-if="geoidLinks" #column-geoid="{ value }">
+          <span title="Show this geography on the map">
             <cat-button
               variant="text"
               size="small"
@@ -360,6 +360,8 @@ const props = defineProps<{
   entries: CensusGeographyEntry[]
   layerLabel?: string
   highlightedGeoid?: string
+  // Whether each GEOID is a button that emits selectGeography.
+  geoidLinks?: boolean
   // When set, swap the default scenario-summary header for entity context.
   headerProps?: {
     kindLabel: string
