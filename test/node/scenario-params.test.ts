@@ -74,6 +74,39 @@ describe('createScenarioParams', () => {
     expect(b.params.display.choroplethElement.value).toBe('visit_count_total')
   })
 
+  it('shows the service types a query fetches, unless the query says otherwise', () => {
+    const shown = (initial: LocationQuery) => {
+      const { fixedRouteEnabled, flexServicesEnabled } = setup(initial).params.filters
+      return { fixed: fixedRouteEnabled.value, flex: flexServicesEnabled.value }
+    }
+    expect(shown({})).toEqual({ fixed: true, flex: false })
+    expect(shown({ includeFlexAreas: 'false' })).toEqual({ fixed: true, flex: false })
+    expect(shown({ includeFixedRoute: 'false' })).toEqual({ fixed: false, flex: true })
+    expect(shown({ includeFixedRoute: 'false', includeFlexAreas: 'false' })).toEqual({ fixed: true, flex: false })
+    expect(shown({ flexServicesEnabled: 'true', fixedRouteEnabled: 'false' })).toEqual({ fixed: false, flex: true })
+    expect(shown({ includeFixedRoute: 'false', flexServicesEnabled: 'false', fixedRouteEnabled: 'true' })).toEqual({ fixed: true, flex: false })
+  })
+
+  it('records a service type toggle only when it differs from the default', async () => {
+    const mixed = setup()
+    mixed.params.filters.flexServicesEnabled.value = true
+    await settle()
+    expect(mixed.store.value).toEqual({ flexServicesEnabled: 'true' })
+    mixed.params.filters.flexServicesEnabled.value = false
+    await settle()
+    expect(mixed.store.value).toEqual({})
+
+    // Turned off in a flex-only query, flex stays off
+    const flexOnly = setup({ includeFixedRoute: 'false' })
+    flexOnly.params.filters.flexServicesEnabled.value = false
+    await settle()
+    expect(flexOnly.store.value).toEqual({ includeFixedRoute: 'false', flexServicesEnabled: 'false' })
+    expect(flexOnly.params.filters.flexServicesEnabled.value).toBe(false)
+    flexOnly.params.filters.flexServicesEnabled.value = true
+    await settle()
+    expect(flexOnly.store.value).toEqual({ includeFixedRoute: 'false' })
+  })
+
   it('shares the comparison keys with another query, keeping its own others', async () => {
     const url = memorySource({ aggregateLayer: 'county' })
     const own = memorySource({ startTime: '07:00:00' })
