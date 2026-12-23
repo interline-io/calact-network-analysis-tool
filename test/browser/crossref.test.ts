@@ -1,33 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
-import { PORTLAND_BBOX } from './helpers'
+import { loadScenario, openRail, openReportTab } from './helpers'
 
 // Cross-referencing the map and the Reports tables (#44): "See on map" from a
 // table row, and "See in data table" from the map popup, against the local
 // tlserver test database.
-
-// As waitForScenarioLoad, without waiting for the network to go idle: the
-// map's basemap requests keep it busy where no tiles key is set.
-async function loadScenario (page: Page) {
-  await page.goto(`/tne?bbox=${PORTLAND_BBOX}`)
-  await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 30000 })
-  await page.getByRole('button', { name: 'Run Browse Query' }).click()
-  await expect(page.getByText('Browsing query data loaded successfully'))
-    .toBeVisible({ timeout: 120000 })
-}
-
-// The rail's buttons toggle: a second click on the open tab closes it.
-async function openRail (page: Page, label: 'Map' | 'Report') {
-  const reportOpen = await page.locator('.cal-report').isVisible()
-  if ((label === 'Report') !== reportOpen) {
-    await page.getByRole('button', { name: label, exact: true }).click()
-  }
-}
-
-async function openReportTab (page: Page, label: string) {
-  await openRail(page, 'Report')
-  await page.locator('.cal-report .cat-tabs').getByText(label, { exact: true }).click()
-  await expect(page.locator('.cal-report-table tbody tr').nth(1)).toBeVisible({ timeout: 10000 })
-}
 
 test.describe('Map and table cross-referencing', () => {
   let page: Page
@@ -93,7 +69,7 @@ test.describe('Map and table cross-referencing', () => {
     await expect(page.locator('.cal-datagrid-row-highlighted')).toHaveCount(0)
   })
 
-  test('the row menu opens from its button by keyboard and closes with Escape', async () => {
+  test('the row menu opens from its button by keyboard and closes with Escape, on rows that have one', async () => {
     await openReportTab(page, 'Routes')
     const trigger = page.locator('.cal-datagrid-row-menu-trigger').first()
     await trigger.focus()
@@ -102,9 +78,8 @@ test.describe('Map and table cross-referencing', () => {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toBeHidden()
     await expect(trigger).toBeFocused()
-  })
 
-  test('agency rows have no menu, nor the space for one', async () => {
+    // Agency rows have no menu, nor the space for one.
     await openReportTab(page, 'Agencies')
     await expect(page.locator('.cal-report-table .cal-datagrid-row-menu-trigger')).toHaveCount(0)
     await expect(page.locator('.cal-report-table .cal-datagrid-row-menu-spacer')).toHaveCount(0)
@@ -119,20 +94,6 @@ test.describe('Map and table cross-referencing', () => {
     await expect(page.getByText(/^Trips for: /)).toBeVisible({ timeout: 10000 })
     await page.keyboard.press('Escape')
     await expect(page.getByText(/^Trips for: /)).toBeHidden()
-  })
-
-  test('an aggregated row\'s menu opens its census details', async () => {
-    await openReportTab(page, 'Stops (Aggregated)')
-    const row = page.locator('.cal-report-table tbody tr:not(.cal-datagrid-shim)').first()
-    const name = (await row.locator('td').first().innerText()).trim()
-    await row.locator('.cal-datagrid-row-menu-trigger').click()
-    await page.getByRole('menuitem', { name: 'View census details' }).click()
-    // Filtered to the row's area, as from its census panel.
-    const notice = page.getByText('Filtered to a single geography')
-    await expect(notice).toBeVisible({ timeout: 10000 })
-    await expect(notice).toContainText(name)
-    await page.keyboard.press('Escape')
-    await expect(notice).toBeHidden()
   })
 
   test('an aggregated row turns on the aggregation areas and opens its census panel', async () => {
@@ -150,14 +111,17 @@ test.describe('Map and table cross-referencing', () => {
     await expect(page.locator('.cal-datagrid-row-highlighted')).toContainText(name)
   })
 
-  test('a GEOID in the census details shows its area on the map', async () => {
+  test('an aggregated row\'s menu opens its census details, whose GEOID shows its area on the map', async () => {
     await openReportTab(page, 'Stops (Aggregated)')
     // Not the row the test above selected, so the census panel has to change.
     const row = page.locator('.cal-report-table tbody tr:not(.cal-datagrid-shim)').nth(1)
     const name = (await row.locator('td').first().innerText()).trim()
     await row.locator('.cal-datagrid-row-menu-trigger').click()
     await page.getByRole('menuitem', { name: 'View census details' }).click()
-    await expect(page.getByText('Filtered to a single geography')).toBeVisible({ timeout: 10000 })
+    // Filtered to the row's area, as from its census panel.
+    const notice = page.getByText('Filtered to a single geography')
+    await expect(notice).toBeVisible({ timeout: 10000 })
+    await expect(notice).toContainText(name)
     // The datagrid's invisible width-shim row repeats each cell, so take the
     // link from a real row.
     await page.locator('.cal-census-details tbody tr:not(.cal-datagrid-shim) .cal-census-details-geoid-link').first().click()

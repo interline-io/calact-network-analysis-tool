@@ -25,9 +25,5 @@ export NUXT_PUBLIC_TLV2_LOGIN_GATE=false
 export TL_DB_URL=postgres://postgres:postgres@localhost:25432/calact_tlserver?sslmode=disable
 export TLSERVER_URL=http://localhost:28080
 
-# Opt-in integration suites, off by default because they are slow.
-# export TEST_BUFFER=true
-# export TEST_WSDOT=true
-
 # Per GraphQL request: operation, elapsed, full query and variables.
 # export TL_LOG=trace

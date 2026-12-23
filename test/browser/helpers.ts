@@ -1,101 +1,58 @@
 import { expect, type Page } from '@playwright/test'
 
-// Downtown Portland bbox — known to have a mix of modes and agencies in the
-// local tlserver test database (testdata/gtfs/calact_tlserver.dump).
-export const PORTLAND_BBOX = '-122.69075,45.51358,-122.66809,45.53306'
+// Downtown Portland, in the week the browse goldens pin
+// (src/scenario/browse-goldens.test.ts), so results don't depend on the day
+// the tests run.
+export const PORTLAND_QUERY = 'bbox=-122.69075,45.51358,-122.66809,45.53306&startDate=2025-11-17&endDate=2025-11-23'
 
-// Navigate to /tne for the given bbox, run the browse query, and wait for the
-// scenario data stream to finish loading. Shared by every suite that needs a
-// fully loaded scenario before asserting on UI state.
-export async function waitForScenarioLoad (page: Page, bbox: string) {
-  await page.goto(`/tne?bbox=${bbox}`)
-  await page.waitForLoadState('networkidle')
-  await expect(page.getByText('Transit Network Explorer')).toBeVisible({ timeout: 15000 })
+// Opens the app on the Portland query, with any further URL parameters. Waits
+// for the page itself: map tile requests can keep the network busy.
+export async function openExplorer (page: Page, params = '') {
+  await page.goto(`/tne?${PORTLAND_QUERY}${params ? `&${params}` : ''}`)
+  await expect(page.getByRole('button', { name: 'Run Browse Query' })).toBeEnabled({ timeout: 30000 })
+}
+
+// Opens the app as openExplorer does, and runs the browse query.
+export async function loadScenario (page: Page, params = '') {
+  await openExplorer(page, params)
   await page.getByRole('button', { name: 'Run Browse Query' }).click()
-  await expect(page.getByText('Browsing query data loaded successfully'))
-    .toBeVisible({ timeout: 120000 })
+  await expect(page.getByText('Browsing query data loaded successfully')).toBeVisible({ timeout: 120000 })
 }
 
-// Open the Filter panel if it is not already open. The outer Filter tab anchor
-// is a toggle, so clicking it when the panel is already visible would close it
-// — guard with the summary-counts visibility check (same pattern as resetFilters).
-export async function ensureFilterPanelOpen (page: Page) {
-  const countsVisible = await page.locator('.cal-filter-summary-counts').isVisible()
-  if (!countsVisible) {
-    await page.locator('a[title="Filter"]').click()
-    await expect(page.locator('.cal-filter-summary-counts')).toBeVisible({ timeout: 5000 })
+// What each left-rail tab shows. The map shows beside or behind the others.
+const RAIL_PANELS = { Query: '.cal-tab-query', Filter: '.cal-filter', Report: '.cal-report' }
+
+// Opens a left-rail tab. The rail's buttons toggle, so an open tab is left as
+// it is.
+export async function openRail (page: Page, label: keyof typeof RAIL_PANELS | 'Map') {
+  const button = page.getByRole('button', { name: label, exact: true })
+  if (label === 'Map') {
+    await button.click()
+    await expect(page.locator(Object.values(RAIL_PANELS).join(', '))).toHaveCount(0)
+    return
   }
-}
-
-// Check the "All Day" checkbox under Filter > Timeframes. Idempotent — safe to
-// call when already enabled.
-export async function enableAllDay (page: Page) {
-  await ensureFilterPanelOpen(page)
-  await openFilterSubtab(page, 'Timeframes')
-  await page.locator('.cal-filter-sub').getByLabel('All Day').check()
-}
-
-// Uncheck the "All Day" checkbox, which populates the default 06:00–10:00
-// window. Idempotent — safe to call when already disabled.
-export async function disableAllDay (page: Page) {
-  await ensureFilterPanelOpen(page)
-  await openFilterSubtab(page, 'Timeframes')
-  await page.locator('.cal-filter-sub').getByLabel('All Day').uncheck()
-}
-
-// Helper to parse "X of Y routes" text into { marked, total }
-export async function getRouteCounts (page: Page) {
-  const el = page.locator('.cal-filter-summary-counts span', { hasText: 'routes' })
-  const text = await el.textContent()
-  const match = text?.match(/(\d+) of (\d+) routes/)
-  if (!match) { throw new Error(`Could not parse route counts from: "${text}"`) }
-  return { marked: Number(match[1]), total: Number(match[2]) }
-}
-
-export async function getStopCounts (page: Page) {
-  const el = page.locator('.cal-filter-summary-counts span', { hasText: 'stops' })
-  const text = await el.textContent()
-  const match = text?.match(/(\d+) of (\d+) stops/)
-  if (!match) { throw new Error(`Could not parse stop counts from: "${text}"`) }
-  return { marked: Number(match[1]), total: Number(match[2]) }
-}
-
-// Wait for the route marked count to differ from a known value
-export async function waitForRouteCountChange (page: Page, previousMarked: number) {
-  await expect(async () => {
-    const counts = await getRouteCounts(page)
-    expect(counts.marked).not.toBe(previousMarked)
-  }).toPass({ timeout: 10000 })
-}
-
-// Navigate to filter tab (if not already there) and reset all filters.
-// Waits for marked counts to equal totals before returning.
-export async function resetFilters (page: Page) {
-  // Ensure filter tab is open — if the summary counts aren't visible, click the tab
-  const countsVisible = await page.locator('.cal-filter-summary-counts').isVisible()
-  if (!countsVisible) {
-    await page.locator('a[title="Filter"]').click()
-    await expect(page.locator('.cal-filter-summary-counts')).toBeVisible({ timeout: 5000 })
+  const panel = page.locator(RAIL_PANELS[label])
+  if (!await panel.isVisible()) {
+    await button.click()
   }
-  await page.getByRole('button', { name: 'Clear all' }).click()
-  // Wait for counts to stabilize — after reset, marked should equal total
-  await expect(async () => {
-    const routes = await getRouteCounts(page)
-    expect(routes.marked).toBe(routes.total)
-  }).toPass({ timeout: 10000 })
+  await expect(panel).toBeVisible()
 }
 
-// Open a filter subtab by its label text.
-// Handles the toggle behavior: if the requested subtab is already active,
-// clicking it would close it — so we check and reopen if needed.
-export async function openFilterSubtab (page: Page, label: string) {
-  const menuItem = page.locator('.cal-filter-main .menu-list a', { hasText: label })
-  await menuItem.click()
-  // If clicking toggled it closed (was already active), click again to reopen
-  const subPanel = page.locator('.cal-filter-sub')
-  const isVisible = await subPanel.isVisible()
-  if (!isVisible) {
-    await menuItem.click()
+// Opens a section of the Filter tab, and returns its panel.
+export async function openFilterSection (page: Page, label: string) {
+  await openRail(page, 'Filter')
+  const tab = page.locator('.cal-filter').getByRole('tab', { name: label })
+  if (await tab.getAttribute('aria-selected') !== 'true') {
+    await tab.click()
   }
-  await expect(subPanel).toBeVisible({ timeout: 5000 })
+  const panel = page.locator('.cal-filter-sub')
+  await expect(panel).toBeVisible()
+  return panel
+}
+
+// Opens a Reports table, once it has rows.
+export async function openReportTab (page: Page, label: string) {
+  await openRail(page, 'Report')
+  await page.locator('.cal-report .cat-tabs').getByText(label, { exact: true }).click()
+  await expect(page.locator('.cal-report-table tbody tr').nth(1)).toBeVisible({ timeout: 10000 })
 }
