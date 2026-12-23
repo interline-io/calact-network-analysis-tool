@@ -238,7 +238,9 @@
                   :unit-system="unitSystem"
                   :stop-buffer-radius="stopBufferRadius"
                   :in-table="fixedRouteEnabled"
+                  geoid-link
                   @close="selectedAggregationGeoid = null"
+                  @show-on-map="selectedAggregationGeoid && focusOnMap({ kind: 'geography', geoid: selectedAggregationGeoid })"
                   @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined)"
                   @see-in-table="selectedAggregationGeoid && seeInTable({ kind: 'geography', geoid: selectedAggregationGeoid })"
                 />

@@ -88,16 +88,14 @@
         freeze-first-column
       >
         <template v-if="geoidLinks" #column-geoid="{ value }">
-          <span title="Show this geography on the map">
-            <cat-button
-              variant="text"
-              size="small"
-              class="cal-census-details-geoid-link"
-              @click="$emit('selectGeography', String(value))"
-            >
-              {{ value }}
-            </cat-button>
-          </span>
+          <button
+            type="button"
+            class="cal-link-button cal-census-details-geoid-link"
+            title="Show this geography on the map"
+            @click="$emit('selectGeography', String(value))"
+          >
+            {{ value }}
+          </button>
         </template>
         <template #column-actions="{ row }">
           <cal-census-row-actions :row="row" />
@@ -120,16 +118,14 @@
         freeze-first-column
       >
         <template v-if="geoidLinks" #column-geoid="{ value }">
-          <span title="Show this geography on the map">
-            <cat-button
-              variant="text"
-              size="small"
-              class="cal-census-details-geoid-link"
-              @click="$emit('selectGeography', String(value))"
-            >
-              {{ value }}
-            </cat-button>
-          </span>
+          <button
+            type="button"
+            class="cal-link-button cal-census-details-geoid-link"
+            title="Show this geography on the map"
+            @click="$emit('selectGeography', String(value))"
+          >
+            {{ value }}
+          </button>
         </template>
         <template #column-actions="{ row }">
           <cal-census-row-actions :row="row" />
@@ -658,19 +654,7 @@ function formatRaw (v: number | undefined): string {
 }
 
 .cal-census-details-geoid-link {
-  padding: 0 4px;
-  height: auto;
-  min-height: 0;
-  font-family: inherit;
   font-variant-numeric: tabular-nums;
-  color: var(--bulma-link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-
-  &:hover {
-    color: var(--bulma-link-hover);
-    background: transparent;
-  }
 }
 
 .cal-census-details-inspector-code {

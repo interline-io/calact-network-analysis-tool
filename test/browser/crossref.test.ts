@@ -158,7 +158,9 @@ test.describe('Map and table cross-referencing', () => {
     await row.locator('.cal-datagrid-row-menu-trigger').click()
     await page.getByRole('menuitem', { name: 'View census details' }).click()
     await expect(page.getByText('Filtered to a single geography')).toBeVisible({ timeout: 10000 })
-    await page.locator('.cal-census-details-geoid-link').first().click()
+    // The datagrid's invisible width-shim row repeats each cell, so take the
+    // link from a real row.
+    await page.locator('.cal-census-details tbody tr:not(.cal-datagrid-shim) .cal-census-details-geoid-link').first().click()
 
     // The Reports tab gives way to the map, with the area's census panel open.
     await expect(page.locator('.cal-census-details')).toBeHidden()
