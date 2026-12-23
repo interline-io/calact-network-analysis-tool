@@ -87,17 +87,15 @@
         :filename="csvFilename('geographies')"
         freeze-first-column
       >
-        <template #column-geoid="{ value }">
-          <span title="Select this geography on the map">
-            <cat-button
-              variant="text"
-              size="small"
-              class="cal-census-details-geoid-link"
-              @click="$emit('selectGeography', String(value))"
-            >
-              {{ value }}
-            </cat-button>
-          </span>
+        <template v-if="geoidLinks" #column-geoid="{ value }">
+          <button
+            type="button"
+            class="cal-link-button cal-census-details-geoid-link"
+            title="Show this geography on the map"
+            @click="$emit('selectGeography', String(value))"
+          >
+            {{ value }}
+          </button>
         </template>
         <template #column-actions="{ row }">
           <cal-census-row-actions :row="row" />
@@ -119,17 +117,15 @@
         :filename="csvFilename('raw')"
         freeze-first-column
       >
-        <template #column-geoid="{ value }">
-          <span title="Select this geography on the map">
-            <cat-button
-              variant="text"
-              size="small"
-              class="cal-census-details-geoid-link"
-              @click="$emit('selectGeography', String(value))"
-            >
-              {{ value }}
-            </cat-button>
-          </span>
+        <template v-if="geoidLinks" #column-geoid="{ value }">
+          <button
+            type="button"
+            class="cal-link-button cal-census-details-geoid-link"
+            title="Show this geography on the map"
+            @click="$emit('selectGeography', String(value))"
+          >
+            {{ value }}
+          </button>
         </template>
         <template #column-actions="{ row }">
           <cal-census-row-actions :row="row" />
@@ -360,6 +356,8 @@ const props = defineProps<{
   entries: CensusGeographyEntry[]
   layerLabel?: string
   highlightedGeoid?: string
+  // Whether each GEOID is a button that emits selectGeography.
+  geoidLinks?: boolean
   // When set, swap the default scenario-summary header for entity context.
   headerProps?: {
     kindLabel: string
@@ -656,19 +654,7 @@ function formatRaw (v: number | undefined): string {
 }
 
 .cal-census-details-geoid-link {
-  padding: 0 4px;
-  height: auto;
-  min-height: 0;
-  font-family: inherit;
   font-variant-numeric: tabular-nums;
-  color: var(--bulma-link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-
-  &:hover {
-    color: var(--bulma-link-hover);
-    background: transparent;
-  }
 }
 
 .cal-census-details-inspector-code {

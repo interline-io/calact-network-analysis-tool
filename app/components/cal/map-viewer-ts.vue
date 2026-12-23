@@ -255,23 +255,31 @@ watch(() => props.focusKey, () => {
   if (!map || !features?.length) {
     return
   }
-  fitFeatures(features, focusPadding(features.every(f => f.geometry.type === 'Point')))
+  fitFeatures(features, focusPadding(features.every(f => f.geometry.type === 'Point'), popupFeatures.value.length > 0))
 })
 
 // Room for the popup and the sidebar (legend, panels) on the right, within
 // what a small map can spare. A stop or a cluster sits high, its popup, which
 // for a cluster is tall, opening below it; a line or an area keeps more of
 // the height, its popup over its middle.
-function focusPadding (points: boolean): maplibre.FitBoundsOptions {
+function focusPadding (points: boolean, popup: boolean): maplibre.FitBoundsOptions {
   const canvas = map?.getCanvas()
   const w = canvas?.clientWidth || 800
   const h = canvas?.clientHeight || 600
+  // Centered without a popup, as for an aggregation area.
+  const edge = Math.min(40, h * 0.06)
+  let top = edge
+  let bottom = edge
+  if (popup) {
+    top = points ? Math.min(100, h * 0.15) : Math.min(260, h * 0.35)
+    bottom = points ? Math.min(460, h * 0.6) : edge
+  }
   return {
     duration: 600,
     maxZoom: 16,
     padding: {
-      top: Math.round(points ? Math.min(100, h * 0.15) : Math.min(260, h * 0.35)),
-      bottom: Math.round(points ? Math.min(460, h * 0.6) : Math.min(40, h * 0.06)),
+      top: Math.round(top),
+      bottom: Math.round(bottom),
       left: Math.round(Math.min(80, w * 0.1)),
       right: Math.round(Math.min(470, w * 0.4)),
     },
