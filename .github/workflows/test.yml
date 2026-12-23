@@ -96,8 +96,11 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Without --with-deps: the runner already has the libraries Chromium needs,
+      # and fetching the rest with apt can take minutes. Not cached, as the
+      # download takes seconds.
       - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --only-shell chromium
 
       - name: Build project
         run: pnpm build
