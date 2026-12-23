@@ -532,8 +532,12 @@ const hasFlexData = computed(() => (props.scenarioFilterResult?.flexAreas?.lengt
 
 // Sync dataDisplayMode when the user switches tabs. The Transfer Analyst has
 // no display mode of its own, so opening it keeps the current mode, and a mode
-// change doesn't switch away from the Transfer Analyst.
+// change doesn't switch away from the Transfer Analyst. Without fixed-route
+// service the tab is always Flex Areas, so the mode stays as the user left it.
 watch(activeReportTab, (tab) => {
+  if (!fixedRouteEnabled.value) {
+    return
+  }
   const mode = REPORT_TAB_DISPLAY_MODES[tab]
   if (mode) {
     dataDisplayMode.value = mode
@@ -554,17 +558,16 @@ watch(hasClusterData, (has) => {
   }
 }, { immediate: true })
 
-// Without fixed-route service the Transfer Analyst tab goes, so leave it
-// for Flex Areas, the one tab left.
+// Without fixed-route service, Flex Areas is the one tab left.
 watch(fixedRouteEnabled, (enabled) => {
-  if (!enabled && isTransfers.value) {
+  if (!enabled) {
     activeReportTab.value = 'flex'
   }
 }, { immediate: true })
 
 // Keep tab in sync if dataDisplayMode changes externally; immediate to set correct initial tab
 watch(dataDisplayMode, (mode) => {
-  if (isTransfers.value) {
+  if (isTransfers.value || !fixedRouteEnabled.value) {
     return
   }
   if (mode === 'Transit mode' || mode === 'Route frequency') {
