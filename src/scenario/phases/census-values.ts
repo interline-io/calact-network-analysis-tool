@@ -117,6 +117,7 @@ export async function runCensusValuesPhase (
         values: f.properties.values,
         intersectionRatio: f.properties.intersection_ratio,
         geometryArea,
+        landArea: f.properties.land_area,
         intersectionArea: f.properties.intersection_area,
         intersectionGeometry: f.geometry ?? undefined,
         bufferIntersectionArea: buffer.area,

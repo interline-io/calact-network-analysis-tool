@@ -80,7 +80,7 @@
         v-model="shadeByDensity"
         :disabled="!shadeByDensityEligible"
       >
-        Shade as density (per km²)
+        Shade as density ({{ densityUnitLabel(unitSystem) }})
       </cat-checkbox>
     </div>
     <div class="mt-2">
@@ -117,6 +117,7 @@ import {
   AGG_CLIP_MODE_OPTIONS,
   baseMapStyles,
   CHOROPLETH_ELEMENT_OPTIONS,
+  densityUnitLabel,
   isElementDensityEligible,
 } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
@@ -132,6 +133,7 @@ const {
   onlyWithStops,
   hideUnmarked,
   baseMap,
+  unitSystem,
   showBbox,
 } = props.scenarioParams.display
 const { showAggAreas, aggClipMode, stopBufferRadius } = props.scenarioParams.fetchSettings

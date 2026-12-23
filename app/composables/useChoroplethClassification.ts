@@ -121,7 +121,7 @@ export function useChoroplethClassification (input: UseChoroplethClassificationI
           element,
         )
         if (elementIsDensityEligible) {
-          densityValue = densityPerArea(fullValue, censusGeo.geometryArea, unitSystem.value)
+          densityValue = densityPerArea(fullValue, censusGeo.landArea, unitSystem.value)
         }
       }
 
