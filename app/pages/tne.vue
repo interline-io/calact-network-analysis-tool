@@ -1033,8 +1033,9 @@ function clearGeographies () {
   geographyIds.value = []
 }
 
-// Fit map to selected geographies — only on explicit user request: the "Show
-// on map" button, or picking a geography from the search.
+// Fit map to selected geographies: once when the page opens on a link that
+// names some, and then only on explicit user request, by the "Show on map"
+// button or picking a geography from the search.
 const fitOverlayKey = ref(0)
 const geographyFitPending = ref(false)
 function fitToGeographies () {
@@ -1062,6 +1063,12 @@ watch([geographyFitPending, selectedGeographiesLoaded], ([pending, loaded]) => {
   if (pending && loaded) {
     geographyFitPending.value = false
     fitOverlayKey.value++
+  }
+})
+// Once mounted, when there is a map to fit
+onMounted(() => {
+  if (geomSource.value === 'adminBoundary' && queryGeographyIds.value.length > 0) {
+    fitToGeographies()
   }
 })
 
