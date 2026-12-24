@@ -1,7 +1,18 @@
 <template>
   <div class="cal-access-compare-row" role="group" :aria-label="`Map ${label}`">
     <strong>{{ label }}</strong>
-    <cal-access-place-field class="cal-access-compare-place" :place="params.place" :arrive-by="params.arriveBy" @move="$emit('move', $event)" />
+    <div class="cal-access-compare-place">
+      <cal-access-place-field compact :place="params.place" :arrive-by="params.arriveBy" @move="$emit('move', $event)" />
+      <!-- One lock, shown by both maps' places -->
+      <cat-button
+        size="small"
+        :icon="locked ? 'lock' : 'lock-open-variant'"
+        :variant="locked ? 'primary' : undefined"
+        :title="locked ? 'Same place on both maps. Unlock to move each on its own.' : 'Lock both maps to A\'s place'"
+        v-bind="{ ariaLabel: 'Same place on both maps', ariaPressed: locked }"
+        @click="$emit('update:locked', !locked)"
+      />
+    </div>
     <cat-select
       size="small"
       :model-value="params.date"
@@ -14,37 +25,11 @@
     </cat-select>
     <cal-access-time-field :time="params.time" @update="$emit('update', $event)" />
     <cal-access-ride-menu :mode="params.mode" @update="$emit('update', $event)" />
-    <cat-button
-      size="small"
-      icon="image-filter-center-focus"
-      title="Zoom to access extent"
-      v-bind="{ ariaLabel: 'Zoom to access extent' }"
-      :disabled="!hasArea"
-      @click="$emit('zoom')"
-    />
-    <p class="cal-access-compare-status" aria-live="polite">
-      <span v-if="error" class="has-text-danger">Could not run the access analysis: {{ error }}</span>
-      <template v-else-if="cancelled">
-        Calculation cancelled.
-        <cat-button variant="ghost" size="small" @click="$emit('retry')">
-          Retry
-        </cat-button>
-      </template>
-      <template v-else-if="loading">
-        Calculating…
-        <cat-button variant="ghost" size="small" @click="$emit('cancel')">
-          Cancel
-        </cat-button>
-      </template>
-      <span v-else-if="empty">Nothing reachable within these settings.</span>
-      <span v-else-if="stopName">{{ stopName }}</span>
-    </p>
   </div>
 </template>
 
 <script setup lang="ts">
-// One map's own settings in an access comparison, in a row under that map, and
-// how its analysis stands
+// One map's own settings in an access comparison, in a row under that map
 import { fmtDate, parseDate, type Point } from '~~/src/core'
 import type { IsochroneParams } from '~~/src/tl'
 
@@ -52,24 +37,16 @@ defineProps<{
   // The map's letter, as its label shows
   label: string
   params: IsochroneParams
-  // The stop its place is at, if it was opened from one
-  stopName?: string
   // The days to choose from (yyyy-MM-dd)
   dates: string[]
-  // There's an area to zoom to
-  hasArea: boolean
-  loading: boolean
-  error: string | null
-  empty: boolean
-  cancelled: boolean
+  // Both maps are kept at the same place
+  locked: boolean
 }>()
 
 defineEmits<{
-  update: [next: Partial<IsochroneParams>]
-  move: [place: Point]
-  zoom: []
-  cancel: []
-  retry: []
+  'update': [next: Partial<IsochroneParams>]
+  'move': [place: Point]
+  'update:locked': [locked: boolean]
 }>()
 </script>
 
@@ -82,15 +59,14 @@ defineEmits<{
 }
 
 .cal-access-compare-place {
-  flex: 0 1 176px;
-}
+  display: flex;
+  gap: 2px;
+  flex: 0 1 226px;
 
-.cal-access-compare-status {
-  flex-basis: 100%;
-  font-size: 12px;
-
-  &:empty {
-    display: none;
+  // The coordinates take what the lock leaves
+  > :first-child {
+    flex: 1;
+    min-width: 0;
   }
 }
 </style>

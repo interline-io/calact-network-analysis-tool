@@ -8,7 +8,7 @@ import { computed, reactive, ref, watch, type Ref } from 'vue'
 import { eachDayOfInterval } from 'date-fns'
 import { asDateString, parseDate } from '~~/src/core'
 import { memoryQuery, querySource, sharedKeysSource } from './pendingQuery'
-import { useAccessAnalysis, type AccessRequest, type UseAccessAnalysisDeps } from './useAccessAnalysis'
+import { useAccessAnalysis, type AccessMapState, type AccessRequest, type UseAccessAnalysisDeps } from './useAccessAnalysis'
 
 const SHARED_KEYS = ['isoArriveBy', 'isoCutoffs', 'isoMaxWalk']
 // The second analysis's own keys, copied from the first as a comparison starts
@@ -70,6 +70,12 @@ export function useAccessComparison (deps: UseAccessComparisonDeps) {
     linked.value = value
   }
 
+  // What the first map draws. Its zoom takes in both areas, as the maps move
+  // together.
+  const firstMapState = computed((): AccessMapState => comparing.value
+    ? { ...first.mapState, zoomTo: [...first.mapState.bands, ...second.mapState.bands] }
+    : first.mapState)
+
   // While linked, a move on either map moves both
   function requestSecond (request: AccessRequest) {
     (linked.value ? first : second).request(request)
@@ -84,6 +90,7 @@ export function useAccessComparison (deps: UseAccessComparisonDeps) {
 
   return {
     access: first,
+    accessMapState: firstMapState,
     accessComparison: reactive({
       comparing,
       linked,

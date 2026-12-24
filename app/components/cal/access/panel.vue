@@ -79,6 +79,17 @@
         </div>
       </cat-field>
 
+      <!-- Of the settings above, so with them -->
+      <cat-button
+        v-if="canCompare"
+        class="mb-3"
+        size="small"
+        icon-left="compare"
+        @click="$emit('compare')"
+      >
+        Compare with another place, day or time
+      </cat-button>
+
       <!-- The result's status and actions. While a request runs, once it
              has taken a while, they're covered; a click on the cover, or its
              Cancel button, cancels the request, and a change to a setting
@@ -121,15 +132,6 @@
             :filename="download?.filename ?? ''"
             :data="download?.features ?? []"
           />
-          <cat-button
-            v-if="canCompare"
-            size="small"
-            icon-left="compare"
-            title="Split the map to compare places, days, times or ride types"
-            @click="$emit('compare')"
-          >
-            Compare
-          </cat-button>
         </div>
       </div>
 

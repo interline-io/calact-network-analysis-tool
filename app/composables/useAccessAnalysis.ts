@@ -44,8 +44,9 @@ export interface AccessMapState {
   // The place, while an analysis is open: a destination for arrive-by
   place?: Point
   arriveBy: boolean
-  // Increments to fit the map to the bands
+  // Increments to fit the map to the bands, or to zoomTo
   zoomKey: number
+  zoomTo?: Feature[]
   // The bands and place to download, once there are bands
   download?: IsochroneDownload
 }

@@ -160,7 +160,7 @@ watch(() => !!props.access?.offered, (offered) => {
 })
 
 watch(() => props.access?.zoomKey, () => {
-  const bands = props.access?.bands
+  const bands = props.access?.zoomTo ?? props.access?.bands
   if (map && bands?.length) {
     // Its new size, if the page has just split
     map.resize()

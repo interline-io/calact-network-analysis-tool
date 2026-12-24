@@ -5,17 +5,15 @@
       <slot />
     </div>
     <div class="cal-access-compare-shared">
-      <cat-field label="Place" label-size="small">
-        <cat-checkbox :model-value="linked" @update:model-value="$emit('update:linked', !!$event)">
-          Same on both maps
-        </cat-checkbox>
-      </cat-field>
       <cat-field label="Direction" label-size="small">
         <cal-access-direction-field :arrive-by="params.arriveBy" @update="$emit('update', $event)" />
       </cat-field>
       <cal-access-cutoffs-field :cutoffs="params.cutoffs" @update="$emit('update', $event)" />
       <cal-access-max-walk-field :max-walk="params.maxWalk" :unit-system="unitSystem" @update="$emit('update', $event)" />
-      <div class="cal-access-compare-drawer-end">
+      <div class="buttons cal-access-compare-drawer-end">
+        <cat-button icon-left="image-filter-center-focus" :disabled="!hasArea" @click="$emit('zoom')">
+          Zoom to both areas
+        </cat-button>
         <cat-button @click="$emit('end')">
           Exit comparison
         </cat-button>
@@ -34,14 +32,15 @@ import { usePublishedHeight } from '~/composables/usePublishedHeight'
 
 defineProps<{
   params: IsochroneParams
-  linked: boolean
+  // There's an area on either map to zoom to
+  hasArea: boolean
   unitSystem: UnitSystem
 }>()
 
 defineEmits<{
-  'update': [next: Partial<IsochroneParams>]
-  'update:linked': [linked: boolean]
-  'end': []
+  update: [next: Partial<IsochroneParams>]
+  zoom: []
+  end: []
 }>()
 
 // The maps take the height the drawer leaves them
@@ -56,10 +55,12 @@ usePublishedHeight(rootEl, '--cal-compare-drawer-height')
 }
 
 .cal-access-compare-maps {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  // As the maps above divide their width, so the lines between them meet
+  display: flex;
 
   > :deep(*) {
+    flex: 1 1 0;
+    min-width: 0;
     padding: 0.5rem;
   }
 

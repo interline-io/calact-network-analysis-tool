@@ -5,8 +5,8 @@
     :model-value="placeText"
     :model-modifiers="{ lazy: true, trim: true }"
     :icon="arriveBy ? 'flag-checkered' : 'circle'"
-    icon-right="content-copy"
-    icon-right-clickable
+    :icon-right="compact ? undefined : 'content-copy'"
+    :icon-right-clickable="!compact"
     icon-right-aria-label="Copy coordinates"
     :variant="placeInvalid ? 'danger' : undefined"
     v-bind="{ ariaLabel: 'Latitude, longitude' }"
@@ -24,6 +24,8 @@ import { formatIsochronePlace, parseIsochronePlace } from '~~/src/tl'
 const props = defineProps<{
   place: Point
   arriveBy: boolean
+  // No copy button, where there's little room
+  compact?: boolean
 }>()
 
 // The place was typed in

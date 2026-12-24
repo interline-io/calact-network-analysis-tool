@@ -178,7 +178,7 @@
               :focus="mapFocus"
               :selected-geoid="selectedAggregationGeoid"
               :camera="mapsSplit ? linkedCamera : undefined"
-              :access="access.mapState"
+              :access="accessMapState"
               :access-comparison="accessComparison.comparing ? 'A' : undefined"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
@@ -252,9 +252,18 @@
             <div v-if="comparing" class="cal-map-pane-label">
               Current query
             </div>
-            <div v-else-if="accessComparison.comparing" class="cal-map-pane-label">
-              A
-            </div>
+            <cal-access-map-badge
+              v-else-if="accessCompareRows.length === 2"
+              class="cal-map-pane-label"
+              :label="accessCompareRows[0]!.label"
+              :stop-name="accessCompareRows[0]!.stopName"
+              :loading="accessCompareRows[0]!.analysis.showLoading"
+              :error="accessCompareRows[0]!.analysis.error"
+              :empty="accessCompareRows[0]!.analysis.empty"
+              :cancelled="accessCompareRows[0]!.analysis.cancelled"
+              @cancel="accessCompareRows[0]!.analysis.cancel()"
+              @retry="accessCompareRows[0]!.analysis.retry()"
+            />
             <div v-if="acsDatasetLabel" class="cal-acs-vintage">
               Showing data for {{ acsDatasetLabel }}
             </div>
@@ -317,19 +326,28 @@
               @select-aggregation="onSelectAggregation"
               @access="accessComparison.request"
             />
-            <div class="cal-map-pane-label">
-              B
-            </div>
+            <cal-access-map-badge
+              v-if="accessCompareRows.length === 2"
+              class="cal-map-pane-label"
+              :label="accessCompareRows[1]!.label"
+              :stop-name="accessCompareRows[1]!.stopName"
+              :loading="accessCompareRows[1]!.analysis.showLoading"
+              :error="accessCompareRows[1]!.analysis.error"
+              :empty="accessCompareRows[1]!.analysis.empty"
+              :cancelled="accessCompareRows[1]!.analysis.cancelled"
+              @cancel="accessCompareRows[1]!.analysis.cancel()"
+              @retry="accessCompareRows[1]!.analysis.retry()"
+            />
           </div>
         </div>
 
         <cal-access-compare-drawer
           v-if="accessComparison.comparing && access.params"
           :params="access.params"
-          :linked="accessComparison.linked"
+          :has-area="accessCompareRows.some(m => m.analysis.bands.length > 0 && !m.analysis.empty)"
           :unit-system="unitSystem"
           @update="access.update"
-          @update:linked="accessComparison.setLinked"
+          @zoom="access.zoom()"
           @end="accessComparison.stop()"
         >
           <cal-access-compare-row
@@ -337,18 +355,11 @@
             :key="m.label"
             :label="m.label"
             :params="m.analysis.params!"
-            :stop-name="m.stopName"
             :dates="accessComparison.dates ?? []"
-            :has-area="m.analysis.bands.length > 0 && !m.analysis.empty"
-            :loading="m.analysis.showLoading"
-            :error="m.analysis.error"
-            :empty="m.analysis.empty"
-            :cancelled="m.analysis.cancelled"
+            :locked="accessComparison.linked"
             @update="m.analysis.update"
             @move="(place: Point) => m.request({ kind: 'move', place })"
-            @zoom="m.analysis.zoom()"
-            @cancel="m.analysis.cancel()"
-            @retry="m.analysis.retry()"
+            @update:locked="accessComparison.setLinked"
           />
         </cal-access-compare-drawer>
 
@@ -1363,7 +1374,7 @@ function onTripPanelClose () {
 // stop's popup or the map's right-click menu (useAccessAnalysis.ts). It
 // shares the sidebar with the trip panel: opening one closes the other.
 // Two can be compared on a split map (useAccessComparison.ts).
-const { access, accessComparison } = useAccessComparison({
+const { access, accessMapState, accessComparison } = useAccessComparison({
   source: urlQuery,
   date: computed(() => runInputs.value?.startDate),
   endDate: computed(() => runInputs.value?.endDate),
