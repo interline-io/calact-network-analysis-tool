@@ -8,6 +8,8 @@
     "types": ["node"]
   },
   "include": [
+    // The auto-imports that app code uses, for tests that import some
+    "./.nuxt/nuxt.d.ts",
     "src/**/*",
     "test/**/*",
     "vitest.config.ts",

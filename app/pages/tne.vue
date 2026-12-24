@@ -238,7 +238,9 @@
                   :unit-system="unitSystem"
                   :stop-buffer-radius="stopBufferRadius"
                   :in-table="fixedRouteEnabled"
+                  geoid-link
                   @close="selectedAggregationGeoid = null"
+                  @show-on-map="selectedAggregationGeoid && focusOnMap({ kind: 'geography', geoid: selectedAggregationGeoid })"
                   @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined)"
                   @see-in-table="selectedAggregationGeoid && seeInTable({ kind: 'geography', geoid: selectedAggregationGeoid })"
                 />
@@ -418,6 +420,7 @@
           :entries="censusDetailsEntries"
           :layer-label="aggregateLayerLabel"
           :highlighted-geoid="highlightedCensusGeoid ?? undefined"
+          geoid-links
           @select-geography="onSelectGeographyFromDetails"
           @clear-filter="highlightedCensusGeoid = null"
         />
@@ -461,6 +464,7 @@ import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendin
 import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scenarioParams'
 import { fetchModeBackend, sameInputValues } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
+import { confirmDiscard, useNavGuard } from '~/composables/useNavGuard'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { useAccessAnalysis } from '~/composables/useAccessAnalysis'
 import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
@@ -510,6 +514,7 @@ const {
   unitSystem,
   dataDisplayMode,
   geomLayer,
+  onlyWithStops,
 } = scenarioParams.display
 const {
   bbox,
@@ -606,9 +611,8 @@ definePageMeta({
 
 const router = useRouter()
 
-// Clears all loaded scenario and analysis result state
+// Clears all loaded scenario state
 function clearScenario () {
-  const { clearAllResults } = useAnalysisResults()
   clearScenarioData()
   exitComparison()
   exportFeatures.value = []
@@ -619,16 +623,13 @@ function clearScenario () {
   showTripTable.value = false
   // Shared with the trip table, so this forgets both views' details.
   clearTripPanelDetails()
-  clearAllResults()
 }
 
 // Loaded results, and trip details kept across runs, come from one backend, so
 // a switch to or from the hybrid backend clears them.
 watch(() => fetchModeBackend(fetchMode.value), () => { clearScenario() })
 
-// Resets the query and the Transfer Analyst for a new query. Kept apart from
-// clearScenario, which the leave guard also calls: a URL write there would
-// cancel the navigation the guard just allowed.
+// Resets the query and the Transfer Analyst for a new query
 function resetScenario () {
   clearScenario()
   // Its access analysis ran against this query: a new one starts without it.
@@ -638,33 +639,12 @@ function resetScenario () {
   transferView.value = 'summary'
 }
 
-// Route navigation guard to prevent accidentally leaving /tne with loaded scenario or analysis data
-router.beforeEach((to, from) => {
-  if (from.path !== '/tne' || to.path === '/tne') {
-    return true
-  }
-
-  const { hasAnyResults } = useAnalysisResults()
-  const hasScenarioData = !!scenarioData.value
-
-  if (!hasScenarioData && !hasAnyResults.value) {
-    return true
-  }
-
-  let message: string
-  if (hasAnyResults.value) {
-    message = 'You have analysis results displayed. Navigating away will clear your query and analysis results — you\'ll need to run them again. Do you want to continue?'
-  } else {
-    message = 'You have a loaded scenario. Navigating away will clear your query results — you\'ll need to run the query again to see them. Do you want to continue?'
-  }
-
-  const confirmed = confirm(message)
-  if (!confirmed) {
-    return false
-  }
-
-  clearScenario()
-  return true
+// Loaded results, and runs in progress, ask before the user discards them.
+// Each analysis guards its own.
+useNavGuard({
+  kind: 'query',
+  running: () => runInFlight.value > 0 || comparison.runInFlight > 0,
+  hasResults: () => !!scenarioData.value,
 })
 
 /////////////////
@@ -876,22 +856,13 @@ interface Tab {
   sub: string
 }
 
-function setTab (v: Tab) {
-  if (activeTab.value.tab === v.tab) {
-    activeTab.value = { tab: 'map', sub: '' }
-    return
-  }
+function setTab (tab: Tab) {
+  // Choosing the open tab closes it
+  const v = activeTab.value.tab === tab.tab ? { tab: 'map', sub: '' } : tab
 
-  // Check if we're leaving the analysis tab and have results
-  if (activeTab.value.tab === 'analysis') {
-    const { hasAnyResults, clearAllResults } = useAnalysisResults()
-    if (hasAnyResults.value) {
-      const confirmed = confirm('You have analysis results displayed. Switching tabs will clear these results — you\'ll need to run the analysis again to see them. Do you want to continue?')
-      if (!confirmed) {
-        return
-      }
-      clearAllResults()
-    }
+  // An analysis goes with its tab
+  if (activeTab.value.tab === 'analysis' && !confirmDiscard('analysis')) {
+    return
   }
 
   activeTab.value = v
@@ -1029,8 +1000,9 @@ function clearGeographies () {
   geographyIds.value = []
 }
 
-// Fit map to selected geographies — only on explicit user request: the "Show
-// on map" button, or picking a geography from the search.
+// Fit map to selected geographies: once when the page opens on a link that
+// names some, and then only on explicit user request, by the "Show on map"
+// button or picking a geography from the search.
 const fitOverlayKey = ref(0)
 const geographyFitPending = ref(false)
 function fitToGeographies () {
@@ -1058,6 +1030,12 @@ watch([geographyFitPending, selectedGeographiesLoaded], ([pending, loaded]) => {
   if (pending && loaded) {
     geographyFitPending.value = false
     fitOverlayKey.value++
+  }
+})
+// Once mounted, when there is a map to fit
+onMounted(() => {
+  if (geomSource.value === 'adminBoundary' && queryGeographyIds.value.length > 0) {
+    fitToGeographies()
   }
 })
 
@@ -1098,12 +1076,14 @@ const {
   loadGeometry: loadBufferGeometry,
 } = useBufferDetails()
 
-// Force the overlay on so the selection actually renders on the map, leaving
-// an already-chosen clip alone.
+// A geography picked in the census details, shown on the map. The Reports tab
+// covers the map, so it gives way; the Query and Filter panels stay open.
 function onSelectGeographyFromDetails (geoid: string) {
   showCensusDetails.value = false
-  showAggAreas.value = true
-  selectedAggregationGeoid.value = geoid
+  if (activeTab.value.tab === 'report') {
+    activeTab.value = { tab: 'map', sub: '' }
+  }
+  focusOnMap({ kind: 'geography', geoid })
 }
 
 // The map's marked features, which the Reports tab exports.
@@ -1371,15 +1351,27 @@ function seeInTable (target: CrossrefTarget) {
 }
 
 // "See on map": the feature selected and in view, its row kept highlighted
-// for the way back. A geography shows on the aggregation overlay, turned on
-// for it, and opens its census panel; a flex area turns on flex services,
-// without which the map draws no flex areas.
+// for the way back.
 function seeOnMap (target: CrossrefTarget) {
   tableHighlight.value = target
   tableRevealKey.value = undefined
   activeTab.value = { tab: 'map', sub: '' }
+  focusOnMap(target)
+}
+
+// Selects a feature on the map and brings it into view. A geography shows on
+// the aggregation overlay, turned on for it, and opens its census panel; a
+// flex area turns on flex services, without which the map draws no flex areas.
+function focusOnMap (target: CrossrefTarget) {
   if (target.kind === 'geography') {
     showAggAreas.value = true
+    // While the overlay shows only geographies with stops, one without has
+    // no row, so no census panel either; the selection stays as it was.
+    if (onlyWithStops.value && !aggregateRows.value.some(r => r.geoid === target.geoid)) {
+      mapFocus.value = null
+      showToast('Not drawn on the map while it shows only geographies with stops', 'warning')
+      return
+    }
     selectedAggregationGeoid.value = target.geoid
     // The overlay leaves out an area its clip doesn't reach; its census
     // panel still opens.

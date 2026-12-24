@@ -193,14 +193,9 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
-// Track if results are loaded
-const { setHasResults } = useAnalysisResults()
+// Whether results are loaded, which also collapses the about message
 const hasResults = computed(() => report.value !== undefined)
-
-// Sync hasResults state with the composable (using watch to avoid side-effects in computed)
-watch(hasResults, (value) => {
-  setHasResults('visioneval', value)
-}, { immediate: true })
+useNavGuard({ kind: 'analysis', hasResults, running: loading })
 
 const canRun = computed(() => {
   return configState.value && configYear.value
@@ -209,11 +204,6 @@ const canRun = computed(() => {
 const handleCancel = () => {
   emit('cancel')
 }
-
-// Expose hasResults to parent component
-defineExpose({
-  hasResults
-})
 
 // Read the analysis's progress stream
 const processStream = async (stream: ReadableStream<Uint8Array>): Promise<VisionEvalReport | null> => {

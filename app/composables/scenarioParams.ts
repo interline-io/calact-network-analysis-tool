@@ -37,7 +37,7 @@ export function createScenarioParams (source: QuerySource): ScenarioParams {
   return {
     inputs: createScenarioInputs(source),
     fetchSettings,
-    filters: createScenarioFilters(source),
+    filters: createScenarioFilters(source, fetchSettings),
     display: createScenarioDisplay(source, fetchSettings.aggClipMode),
   }
 }

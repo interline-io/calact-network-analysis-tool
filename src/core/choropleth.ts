@@ -16,7 +16,7 @@ export function choroplethDefaultElement (mode: AggClipMode): string {
 // Stop-aggregation choropleth elements (not census). Listed alongside
 // CENSUS_COLUMNS in the "Shade map by" dropdown. None are density-eligible:
 // the numerator is the bbox slice while the divisor would be the full
-// geometry area, so partial-coverage geographies under-report.
+// land area, so partial-coverage geographies under-report.
 export interface StopAggChoroplethOption {
   value: string
   label: string
@@ -77,7 +77,7 @@ export function pickChoroplethValue (
   const geo = geographies?.get(agg.geoid as string)
   // Density is clip-invariant — a clip scales the value and the area it covers
   // by the same ratio — so it always reports over the full geography.
-  if (isDensity) { return densityPerArea(n, geo?.geometryArea, unitSystem) }
+  if (isDensity) { return densityPerArea(n, geo?.landArea, unitSystem) }
   if (!geo) { return n }
   const ratio = censusApportionRatio(geo, mode)
   // Stop-aggregation elements count what the query actually returned, so
@@ -86,10 +86,11 @@ export function pickChoroplethValue (
   return deriveApportionedColumn(geo.values, ratio, element)
 }
 
-// Counts per km² (eu) or per mi² (us). Returns null when value/area missing.
+// Counts per km² (eu) or per mi² (us). Returns null when the value or area is
+// missing, or the area is 0, as the land area of an all-water tract is.
 export function densityPerArea (
   value: number | null,
-  areaM2: number | undefined,
+  areaM2: number | null | undefined,
   unitSystem: UnitSystem,
 ): number | null {
   if (value === null || !Number.isFinite(value) || !areaM2 || areaM2 <= 0) {

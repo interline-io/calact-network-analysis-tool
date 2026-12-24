@@ -157,6 +157,7 @@ const {
   phaseFractions: scenarioPhaseFractions,
   stopDepartureCount,
   showLoadingModal,
+  running,
   wsdotReport,
   wsdotReportConfig,
   geoDatasetLockedReason,
@@ -173,20 +174,11 @@ const {
   },
 })
 
-// Track if results are loaded, to collapse the about message, also for navigation guard
-const { setHasResults } = useAnalysisResults()
-const hasResults = computed(() => {
-  const hasResultsValue = wsdotStopsRoutesReport.value !== undefined
-  setHasResults('wsdot-stops-routes', hasResultsValue)
-  return hasResultsValue
-})
+// Whether results are loaded, which also collapses the about message
+const hasResults = computed(() => wsdotStopsRoutesReport.value !== undefined)
+useNavGuard({ kind: 'analysis', hasResults, running })
 
 const handleCancel = () => {
   emit('cancel')
 }
-
-// Expose hasResults to parent component
-defineExpose({
-  hasResults
-})
 </script>

@@ -627,6 +627,36 @@ describe('applyScenarioResultFilter — route frequency vs stop visits (#243)', 
     expect(stops).toEqual([S_FAST, S_SLOW, S_BOTH])
   })
 
+  it('marks only the selected route types and agencies, with their stops', () => {
+    const data = buildData()
+    data.routes.find(r => r.id === FAST)!.route_type = 0
+    const rail = applyScenarioResultFilter(data, baseConfig, { selectedRouteTypes: [0] })
+    expect(markedIds(rail.routes)).toEqual([FAST])
+    expect(markedIds(rail.stops)).toEqual([S_FAST, S_BOTH])
+
+    const agency = run({ selectedAgencies: [`Agency ${AGENCY_SLOW}`] })
+    expect(agency.routes).toEqual([SLOW])
+    expect(agency.stops).toEqual([S_SLOW, S_BOTH])
+
+    // None selected, as opposed to no agency filter
+    const none = run({ selectedAgencies: [] })
+    expect(none.routes).toEqual([])
+    expect(none.stops).toEqual([])
+  })
+
+  it('needs service on every selected weekday in "All" mode, and on one in "Any"', () => {
+    const data = buildData()
+    addRouteTrips(data.stopDepartureCache, FAST, [S_FAST, S_BOTH], '2024-01-20', FAST_TIMES)
+    const config = { ...baseConfig, endDate: new Date('2024-01-20T00:00:00') }
+    const selectedWeekdays: Weekday[] = ['friday', 'saturday']
+    const any = applyScenarioResultFilter(data, config, { selectedWeekdays, selectedWeekdayMode: 'Any' })
+    const all = applyScenarioResultFilter(data, config, { selectedWeekdays, selectedWeekdayMode: 'All' })
+    expect(markedIds(any.routes)).toEqual([FAST, SLOW])
+    expect(markedIds(any.stops)).toEqual([S_FAST, S_SLOW, S_BOTH])
+    expect(markedIds(all.routes)).toEqual([FAST])
+    expect(markedIds(all.stops)).toEqual([S_FAST, S_BOTH])
+  })
+
   describe('fare categories (#454)', () => {
     // FAST is free, SLOW always paid. A third route with no summary stands in
     // for one whose fares have not loaded.

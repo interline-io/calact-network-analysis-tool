@@ -4,7 +4,7 @@
 // same state), run() for one run's lifecycle, and runQuery() for the
 // modal/toast framing around it.
 
-import { computed, nextTick, ref, toValue, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, toValue, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useToastNotification } from './useToastNotification'
 import { useOpenStream } from './useOpenStream'
 import type { FetchMode } from './scenarioInputs'
@@ -26,6 +26,9 @@ export interface UseScenarioStreamReturn {
   // Requests that failed after all retries; non-fatal, but the results are
   // incomplete and the user has to see that.
   requestErrors: Ref<RequestFailure[]>
+  // Whether a run is streaming or processing. A failed request doesn't end a
+  // run, so this isn't the inverse of `failed`.
+  running: Ref<boolean>
   // A fatal error or a failed request, either of which holds the modal open
   failed: ComputedRef<boolean>
   // Weighted progress-bar state, accumulated in foldProgress so no events are
@@ -59,6 +62,7 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
   const loadingProgress = ref<ScenarioProgress>()
   const error = ref<Error>()
   const requestErrors = ref<RequestFailure[]>([])
+  const running = ref(false)
   const failed = computed(() => !!error.value || requestErrors.value.length > 0)
   const phasePlan = ref<ScenarioPhaseName[] | undefined>()
   const phaseFractions = ref<Partial<Record<ScenarioPhaseName, number>>>({})
@@ -91,11 +95,8 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
   // Run identity is the run's own AbortController: a new run aborts its
   // predecessor, and everything the old run might still do is gated on its
   // signal.
-  //
-  // TODO: before direct mode ships, also abort on scope dispose. Otherwise a
-  // run outlives its unmounted component, and in direct mode its worker keeps
-  // fetching until the run finishes.
   let abort: AbortController | undefined
+  let disposed = false
 
   // Clears a run's progress, errors and counts
   const resetState = (): void => {
@@ -108,10 +109,25 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
   }
 
   const run = async (receiver: ScenarioDataReceiver, endpoint: StreamEndpoint, body: unknown): Promise<boolean> => {
+    // A caller's checks can outlast its component
+    if (disposed) {
+      return false
+    }
     abort?.abort()
     const controller = new AbortController()
     abort = controller
+    running.value = true
+    try {
+      return await consume(controller, receiver, endpoint, body)
+    } finally {
+      // A newer run is the one running now
+      if (abort === controller) {
+        running.value = false
+      }
+    }
+  }
 
+  const consume = async (controller: AbortController, receiver: ScenarioDataReceiver, endpoint: StreamEndpoint, body: unknown): Promise<boolean> => {
     // Clear state left by a prior run so a fresh run starts clean — a stale
     // error would keep the success path (gated on !error) suppressed.
     resetState()
@@ -214,14 +230,22 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
     // A runQuery still awaiting its run is no longer the latest, so it leaves
     // the modal and toasts alone.
     queryToken++
+    running.value = false
     showLoadingModal.value = false
     resetState()
   }
+
+  // A run doesn't outlive its component
+  onScopeDispose(() => {
+    disposed = true
+    cancel()
+  })
 
   return {
     loadingProgress,
     error,
     requestErrors,
+    running,
     failed,
     phasePlan,
     phaseFractions,

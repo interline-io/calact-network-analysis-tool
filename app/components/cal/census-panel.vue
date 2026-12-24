@@ -11,7 +11,18 @@
       <div class="cal-census-panel-meta">
         <div>
           <span class="cal-census-panel-meta-label">{{ layerLabel || 'GEOID' }}:</span>
-          <span class="cal-census-panel-meta-value">{{ row.geoid }}</span>
+          <span class="cal-census-panel-meta-value">
+            <button
+              v-if="geoidLink"
+              type="button"
+              class="cal-link-button"
+              title="Show this geography on the map"
+              @click="$emit('showOnMap')"
+            >
+              {{ row.geoid }}
+            </button>
+            <template v-else>{{ row.geoid }}</template>
+          </span>
         </div>
         <div v-if="geography">
           <span class="cal-census-panel-meta-label">Area:</span>
@@ -115,10 +126,13 @@ const props = defineProps<{
   stopBufferRadius: number
   // A row of the Stops (Aggregated) table, which "See in data table" opens.
   inTable?: boolean
+  // Whether the GEOID is a button that emits showOnMap.
+  geoidLink?: boolean
 }>()
 
 defineEmits<{
   close: []
+  showOnMap: []
   viewDetails: []
   seeInTable: []
 }>()

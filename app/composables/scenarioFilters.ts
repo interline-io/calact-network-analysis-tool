@@ -1,4 +1,4 @@
-import { computed, type WritableComputedRef } from 'vue'
+import { computed, type Ref, type WritableComputedRef } from 'vue'
 import {
   asTimeString,
   parseTime,
@@ -8,6 +8,7 @@ import {
 } from '~~/src/core'
 import { FARE_CATEGORIES, type FareCategory } from '~~/src/tl'
 import type { QuerySource } from './pendingQuery'
+import type { ScenarioFetchSettings } from './scenarioFetchSettings'
 
 export interface ScenarioFilters {
   startTime: WritableComputedRef<Date | undefined>
@@ -28,6 +29,7 @@ export interface ScenarioFilters {
   fareMin: WritableComputedRef<number | undefined>
   // Whether the map and reports show fixed-route features
   fixedRouteEnabled: WritableComputedRef<boolean | undefined>
+  // Whether the map shows flex areas
   flexServicesEnabled: WritableComputedRef<boolean | undefined>
   flexAdvanceNotice: WritableComputedRef<string[] | undefined>
   flexAreaTypesSelected: WritableComputedRef<string[] | undefined>
@@ -42,8 +44,12 @@ export interface ScenarioFilters {
   setTimeRange: (start: Date | undefined, end: Date | undefined) => void
 }
 
-// Post-fetch filters, kept in a query.
-export function createScenarioFilters (source: QuerySource): ScenarioFilters {
+// Post-fetch filters, kept in a query. Which service types show by default
+// follows which ones a run fetches, from the fetch settings.
+export function createScenarioFilters (
+  source: QuerySource,
+  fetched: Pick<ScenarioFetchSettings, 'includeFixedRoute' | 'includeFlexAreas'>,
+): ScenarioFilters {
   const { query, setQuery, getArrayParam, setArrayParam } = source
 
   const startTime = computed<Date | undefined>({
@@ -122,18 +128,23 @@ export function createScenarioFilters (source: QuerySource): ScenarioFilters {
     set: (v) => { setArrayParam('fareCategories', v) }
   })
 
-  // On by default; only the off state is persisted to the URL.
-  const fixedRouteEnabled = computed<boolean | undefined>({
-    get: () => query.value.fixedRouteEnabled?.toString() !== 'false',
-    set: (v) => { setQuery({ fixedRouteEnabled: v ? undefined : 'false' }) }
-  })
+  // A boolean whose default depends on other settings. Only a choice that
+  // differs from the default is persisted to the URL.
+  function toggle (key: string, defaultValue: Ref<boolean>) {
+    return computed<boolean | undefined>({
+      get: () => {
+        const raw = query.value[key]?.toString()
+        return raw === 'true' || raw === 'false' ? raw === 'true' : defaultValue.value
+      },
+      set: (v) => { setQuery({ [key]: !!v === defaultValue.value ? undefined : String(!!v) }) }
+    })
+  }
 
-  // Off by default. Independent of includeFixedRoute — both fetch toggles
-  // can be off, leaving the map empty until the user enables one.
-  const flexServicesEnabled = computed<boolean | undefined>({
-    get: () => query.value.flexServicesEnabled?.toString() === 'true',
-    set: (v) => { setQuery({ flexServicesEnabled: v ? 'true' : undefined }) }
-  })
+  // Fixed routes show and flex areas don't, unless the query fetches only
+  // flex areas, which would otherwise leave the map empty (#505).
+  const flexOnly = computed(() => !fetched.includeFixedRoute.value && !!fetched.includeFlexAreas.value)
+  const fixedRouteEnabled = toggle('fixedRouteEnabled', computed(() => !flexOnly.value))
+  const flexServicesEnabled = toggle('flexServicesEnabled', flexOnly)
 
   const flexAdvanceNotice = computed<string[] | undefined>({
     get: () => getArrayParam('flexAdvanceNotice'),

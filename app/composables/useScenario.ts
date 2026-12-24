@@ -2,7 +2,7 @@
 // config and filter the parameters describe, the run and refetches that load
 // the data, and what the map and reports draw from the filtered result.
 
-import { computed, shallowRef, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, onScopeDispose, shallowRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { until } from '@vueuse/core'
 import { useApolloClient, useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
@@ -536,6 +536,9 @@ export function useScenario (deps: UseScenarioDeps) {
     scenarioFilterResult.value = undefined
     resetCensusClip()
   }
+
+  // A run still being checked mustn't start once its page is gone
+  onScopeDispose(() => { clears++ })
 
   return {
     scenarioData,

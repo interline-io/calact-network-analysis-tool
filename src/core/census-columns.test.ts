@@ -29,6 +29,7 @@ function geo (over: Partial<CensusGeographyData> = {}): CensusGeographyData {
     name: 'Tract 1',
     values: {},
     geometryArea: 1000,
+    landArea: 1000,
     intersectionArea: 600,
     intersectionRatio: 0.6,
     ...over,
