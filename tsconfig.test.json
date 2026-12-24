@@ -10,6 +10,8 @@
   "include": [
     // The auto-imports that app code uses, for tests that import some
     "./.nuxt/nuxt.d.ts",
+    // tlv2-auth's proxy hook, for the test of the plugin that uses it
+    "./.nuxt/types/tlv2-auth-proxy.d.ts",
     "src/**/*",
     "test/**/*",
     "vitest.config.ts",
