@@ -7,7 +7,7 @@
 // bands come from the Transitland routing API (useTransitlandIsochroneApi).
 // tne.vue calls this and wires the result to the panel and the map.
 
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 import { fmtTime, type Feature, type Point, type RouteType } from '~~/src/core'
 import {
   ISOCHRONE_DEFAULT_CUTOFFS,
@@ -62,6 +62,9 @@ export interface UseAccessAnalysisDeps {
   // The loaded browse query's start date (yyyy-MM-dd); undefined while none
   // is loaded, when there's nothing to run an analysis against
   date: Ref<string | undefined>
+  // Days to choose another date from, as while comparing two analyses; the
+  // date is fixed without them. A chosen day isn't kept in the URL.
+  dates?: Ref<string[] | undefined>
   // Its filter's start time and route types, which the settings default to
   startTime: Ref<Date | undefined>
   selectedRouteTypes: Ref<RouteType[] | undefined>
@@ -83,13 +86,17 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
     maxWalk: ISOCHRONE_DEFAULT_MAX_WALK,
   }))
 
+  // The day chosen from `dates`, forgotten when there's no longer a choice
+  const chosenDate = ref<string>()
+  watch(() => !!deps.dates?.value, () => { chosenDate.value = undefined }, { flush: 'sync' })
+  const date = computed(() => deps.dates?.value?.find(d => d === chosenDate.value) ?? deps.date.value)
+
   // The open analysis's settings; undefined while none is open, or no query
   // is loaded to run it against
   const params = computed((): IsochroneParams | undefined => {
     const q = query.value
     const place = parseIsochronePlace(q.isoPlace?.toString())
-    const date = deps.date.value
-    if (!place || !date) {
+    if (!place || !deps.date.value || !date.value) {
       return undefined
     }
     const d = defaults.value
@@ -98,7 +105,7 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
     return {
       place,
       arriveBy: q.isoArriveBy === 'true',
-      date,
+      date: date.value,
       time: isClockTime(time) ? time : d.time,
       cutoffs: parseIsochroneUrlCutoffs(q.isoCutoffs?.toString()) ?? d.cutoffs,
       mode: parseIsochroneUrlMode(q.isoMode?.toString()) ?? d.mode,
@@ -147,6 +154,9 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
   function update (next: Partial<IsochroneParams>): Promise<void> {
     const d = defaults.value
     const out: Record<string, string | undefined> = {}
+    if (next.date !== undefined) {
+      chosenDate.value = next.date
+    }
     if (next.place) {
       out.isoPlace = formatIsochronePlace(next.place)
     }

@@ -1157,7 +1157,7 @@ watch(() => props.sidebarPanelOpen, (panelOpen) => {
     legendOpen.value = true
     legendAutoCollapsed = false
   }
-})
+}, { immediate: true })
 
 function onLegendToggle (value: boolean) {
   legendOpen.value = value

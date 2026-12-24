@@ -257,3 +257,34 @@ test.describe('Starting an access analysis', () => {
     await expect(page).not.toHaveURL(/isoPlace|isoCutoffs/)
   })
 })
+
+test.describe('Comparing two access analyses', () => {
+  test('splits the map within the loaded query, linked until unlinked', async ({ page }) => {
+    const requests = await routeIsochrone(page, 'leaving-from')
+    await runQuery(page, `isoPlace=${PLACE}`)
+    await panel(page).getByRole('button', { name: 'Compare' }).click({ timeout: 15000 })
+    const panes = page.locator('.cal-map-pane')
+    await expect(panes).toHaveCount(2)
+    const place = (i: number) => panes.nth(i).getByLabel('Latitude, longitude')
+    await expect(place(1)).toHaveValue(PLACE)
+
+    // One map's day
+    await panes.nth(1).getByLabel('Date').selectOption('2025-11-22')
+    await expect.poll(() => requests.at(-1)!.searchParams.get('date')).toBe('2025-11-22')
+    await expect(panes.nth(0).getByLabel('Date')).toHaveValue('2025-11-17')
+
+    // Both maps' place, then one's
+    await place(1).fill('45.53,-122.66')
+    await place(1).press('Enter')
+    await expect(place(0)).toHaveValue('45.530000,-122.660000')
+    await page.getByLabel('Same on both maps').uncheck()
+    await place(1).fill('45.52,-122.68')
+    await place(1).press('Enter')
+    await expect(place(1)).toHaveValue('45.520000,-122.680000')
+    await expect(place(0)).toHaveValue('45.530000,-122.660000')
+
+    await page.getByRole('button', { name: 'End comparison' }).click()
+    await expect(panes).toHaveCount(1)
+    await expect(panel(page).getByLabel('Latitude, longitude')).toHaveValue('45.530000,-122.660000')
+  })
+})

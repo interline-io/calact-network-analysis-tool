@@ -1,9 +1,9 @@
 <template>
   <div class="cal-sidebar-panel cal-access-panel">
     <cat-msg
-      :title="stopName ? `Access analysis: ${stopName}` : 'Access analysis'"
+      :title="title"
       expandable
-      closable
+      :closable="!mapLabel"
       :open="true"
       variant="dark"
       @close="requestClose"
@@ -11,20 +11,7 @@
       <!-- Toggle buttons bind ariaPressed and ariaLabel in an object: vue-tsc
              reads the hyphenated attributes lint asks for as native ones. -->
       <div class="cal-access-row">
-        <div role="group" aria-label="Direction">
-          <cat-field addons>
-            <div v-for="d of directions" :key="d.label" class="control">
-              <cat-button
-                size="small"
-                :variant="params.arriveBy === d.arriveBy ? 'primary' : undefined"
-                v-bind="{ ariaPressed: params.arriveBy === d.arriveBy }"
-                @click="update({ arriveBy: d.arriveBy })"
-              >
-                {{ d.label }}
-              </cat-button>
-            </div>
-          </cat-field>
-        </div>
+        <cal-access-direction-field v-if="!mapLabel" :arrive-by="params.arriveBy" @update="update" />
         <!-- Typed, pasted or copied; the icon is the marker's shape. -->
         <cat-input
           class="cal-access-place"
@@ -43,9 +30,22 @@
       </div>
 
       <div class="cal-access-row">
-        <!-- The loaded browse query's start date, which the analysis runs
+        <!-- While comparing, any day of the loaded browse query. -->
+        <cat-field v-if="dates" label="Date" label-size="small" class="cal-access-date">
+          <cat-select
+            size="small"
+            :model-value="params.date"
+            v-bind="{ ariaLabel: 'Date' }"
+            @update:model-value="update({ date: String($event) })"
+          >
+            <option v-for="d of dates" :key="d" :value="d">
+              {{ fmtDate(parseDate(d), 'EEE, MMM d') }}
+            </option>
+          </cat-select>
+        </cat-field>
+        <!-- Otherwise the query's start date, which the analysis runs
              against: shown, not chosen. -->
-        <cat-field label-size="small" class="cal-access-date">
+        <cat-field v-else label-size="small" class="cal-access-date">
           <template #label>
             Date
             <cat-tooltip text="The browse query's start date, which the analysis runs against." position="right">
@@ -72,69 +72,19 @@
             />
           </cat-field>
         </div>
-        <cat-field label-size="small" class="cal-access-walk">
-          <template #label>
-            Max walk
-            <cat-tooltip text="The farthest walk to the first stop, or from the last." position="left">
-              <i class="mdi mdi-information-outline" />
-            </cat-tooltip>
-          </template>
-          <cat-select
-            size="small"
-            :model-value="String(params.maxWalk)"
-            @update:model-value="update({ maxWalk: Number($event) })"
-          >
-            <option v-for="m of maxWalkChoices" :key="m" :value="String(m)">
-              {{ formatDistance(m) }}
-            </option>
-          </cat-select>
-        </cat-field>
+        <cal-access-max-walk-field
+          v-if="!mapLabel"
+          class="cal-access-walk"
+          :max-walk="params.maxWalk"
+          :unit-system="unitSystem"
+          @update="update"
+        />
       </div>
 
-      <div role="group" aria-label="Travel time">
-        <cat-field label="Travel time" label-size="small" addons class="cal-access-cutoffs">
-          <div v-for="m of cutoffChoices" :key="m" class="control is-expanded">
-            <cat-button
-              size="small"
-              fullwidth
-              :style="cutoffStyle(m)"
-              v-bind="{ ariaPressed: params.cutoffs.includes(m), ariaLabel: `${m} minutes` }"
-              :disabled="params.cutoffs.includes(m) ? params.cutoffs.length === 1 : cutoffsFull"
-              @click="toggleCutoff(m)"
-            >
-              {{ cutoffLabel(m) }}
-            </cat-button>
-          </div>
-          <div class="control">
-            <cat-button
-              size="small"
-              icon-left="plus"
-              v-bind="{ ariaLabel: 'Add a travel time', ariaExpanded: addingCutoff }"
-              :title="cutoffsFull ? `At most ${ISOCHRONE_MAX_CUTOFFS} travel times` : 'Add a travel time'"
-              :disabled="cutoffsFull"
-              @click="startAddingCutoff"
-            />
-          </div>
-        </cat-field>
-      </div>
-      <cat-field v-if="addingCutoff">
-        <cat-input
-          ref="cutoffInput"
-          size="small"
-          placeholder="Add a time: 90, 1h30m, 2h"
-          :model-value="''"
-          :model-modifiers="{ lazy: true, trim: true }"
-          :variant="cutoffInvalid ? 'danger' : undefined"
-          v-bind="{ ariaLabel: 'Travel time to add' }"
-          @update:model-value="addCutoff"
-        />
-      </cat-field>
-      <p v-if="cutoffInvalid" class="cal-access-error">
-        A time from 1 minute to 4 hours, such as 90, 1h30m or 2h.
-      </p>
+      <cal-access-cutoffs-field v-if="!mapLabel" :cutoffs="params.cutoffs" @update="update" />
 
       <!-- Walking alone, or transit of the route types beside it. -->
-      <cat-field label="Ride" label-size="small" grouped>
+      <cat-field label="Ride" label-size="small" grouped class="cal-access-ride">
         <div class="control" role="group" aria-label="Ride">
           <cat-field addons>
             <div v-for="r of rides" :key="r.label" class="control">
@@ -209,6 +159,15 @@
             :filename="download?.filename ?? ''"
             :data="download?.features ?? []"
           />
+          <cat-button
+            v-if="canCompare"
+            size="small"
+            icon-left="compare"
+            title="Split the map to compare places, days, times or ride types"
+            @click="$emit('compare')"
+          >
+            Compare
+          </cat-button>
         </div>
       </div>
 
@@ -262,16 +221,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import { fmtTime, formatDuration, parseTime, routeTypeIcons, routeTypeNames, type Point, type RouteType, type UnitSystem } from '~~/src/core'
+import { computed, ref, watch } from 'vue'
+import { fmtDate, fmtTime, parseDate, parseTime, routeTypeIcons, routeTypeNames, type Point, type RouteType, type UnitSystem } from '~~/src/core'
 import {
-  ISOCHRONE_CUTOFF_CHOICES,
-  ISOCHRONE_MAX_CUTOFFS,
-  ISOCHRONE_MAX_WALK_CHOICES,
   ISOCHRONE_ROUTE_TYPES,
   formatIsochronePlace,
-  isochroneCutoffColors,
-  parseIsochroneCutoff,
   parseIsochronePlace,
   type IsochroneBand,
   type IsochroneMode,
@@ -288,6 +242,13 @@ const props = defineProps<{
   defaultMode: IsochroneMode
   // Max walk's unit
   unitSystem: UnitSystem
+  // Which map of a comparison this is, as "Map A". The settings both maps
+  // share are in the comparison's drawer, so the panel leaves them out.
+  mapLabel?: string
+  // The days to choose from, while comparing (yyyy-MM-dd)
+  dates?: string[]
+  // Offer to compare this analysis with another
+  canCompare?: boolean
   // Shortest time first.
   bands: IsochroneBand[]
   loading: boolean
@@ -313,7 +274,11 @@ const emit = defineEmits<{
   'cancel': []
   // Ask again, after a cancel.
   'retry': []
+  // Split the map to compare this analysis with another
+  'compare': []
 }>()
+
+const title = computed(() => [props.mapLabel ?? 'Access analysis', props.stopName].filter(Boolean).join(': '))
 
 const debug = useDebugMenu()
 
@@ -344,11 +309,6 @@ async function copyPlace () {
   }
 }
 
-const directions = [
-  { label: 'Leaving from', arriveBy: false },
-  { label: 'Arriving at', arriveBy: true },
-]
-
 function update (next: Partial<IsochroneParams>) {
   emit('update', next)
 }
@@ -370,65 +330,6 @@ function restoreTime (e: FocusEvent) {
     timeIncomplete = false
     timeKey.value++
   }
-}
-
-// Offered cutoffs, plus any a link asked for that aren't among them.
-const cutoffChoices = computed(() => [...new Set([...ISOCHRONE_CUTOFF_CHOICES, ...props.params.cutoffs])].sort((a, b) => a - b))
-
-// As many as the router takes: none more can be chosen.
-const cutoffsFull = computed(() => props.params.cutoffs.length >= ISOCHRONE_MAX_CUTOFFS)
-
-// Filled while typing one in: there's no room for it.
-watch(cutoffsFull, (full) => {
-  if (full) {
-    addingCutoff.value = false
-    cutoffInvalid.value = false
-  }
-})
-
-// Compact, to fit the row: "1h30m".
-function cutoffLabel (m: number): string {
-  return formatDuration(m * 60).replace(' ', '')
-}
-
-// Typing a travel time in; it joins the row, chosen, and leaves it once
-// unchosen, as presets don't.
-const addingCutoff = ref(false)
-const cutoffInvalid = ref(false)
-const cutoffInput = ref<{ focus: () => void } | null>(null)
-
-async function startAddingCutoff () {
-  addingCutoff.value = !addingCutoff.value
-  cutoffInvalid.value = false
-  await nextTick()
-  cutoffInput.value?.focus()
-}
-
-function addCutoff (text: string | number) {
-  if (String(text) === '') {
-    addingCutoff.value = false
-    cutoffInvalid.value = false
-    return
-  }
-  const m = parseIsochroneCutoff(String(text))
-  cutoffInvalid.value = m === undefined
-  if (m === undefined) {
-    return
-  }
-  addingCutoff.value = false
-  if (!props.params.cutoffs.includes(m)) {
-    toggleCutoff(m)
-  }
-}
-
-// Never drops one travel time to make room for another: at the limit, a
-// new one isn't added.
-function toggleCutoff (m: number) {
-  const chosen = props.params.cutoffs.includes(m)
-  if (chosen ? props.params.cutoffs.length === 1 : cutoffsFull.value) {
-    return
-  }
-  update({ cutoffs: chosen ? props.params.cutoffs.filter(c => c !== m) : [...props.params.cutoffs, m].sort((a, b) => a - b) })
 }
 
 // Unlimited transit is every type the panel offers.
@@ -459,24 +360,6 @@ function setWalkOnly (walkOnly: boolean) {
   } else {
     update({ mode: props.defaultMode.walkOnly ? { walkOnly: false } : props.defaultMode })
   }
-}
-
-// A chosen travel time wears its band's color, so the row keys the map.
-function cutoffStyle (m: number): Record<string, string> | undefined {
-  if (!props.params.cutoffs.includes(m)) {
-    return undefined
-  }
-  const { fill, text } = isochroneCutoffColors(m, props.params.cutoffs)
-  return { background: fill, borderColor: fill, color: text }
-}
-
-const maxWalkChoices = computed(() => [...new Set([...ISOCHRONE_MAX_WALK_CHOICES, props.params.maxWalk])].sort((a, b) => a - b))
-
-function formatDistance (m: number): string {
-  if (props.unitSystem === 'us') {
-    return `${(m / 1609.344).toLocaleString(undefined, { maximumFractionDigits: 2 })} mi`
-  }
-  return m >= 1000 ? `${(m / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} km` : `${m} m`
 }
 
 // The close button clears the analysis, its place, bands and settings, so it
@@ -516,6 +399,12 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
   }
 }
 
+// The route types wrap under the rides in a comparison's narrower panel
+.cal-access-ride :deep(.is-grouped) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
 // The loading cover sits over these, tall enough for its spinner.
 .cal-access-results {
   position: relative;
@@ -535,13 +424,6 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
 // Holds the status line, empty while there's nothing to say.
 .cal-access-status:empty {
   display: none;
-}
-
-// Presets, typed-in times and +: as many as 15 buttons, so they wrap onto
-// more lines rather than run off the panel.
-.cal-access-cutoffs :deep(.field.has-addons) {
-  flex-wrap: wrap;
-  row-gap: 4px;
 }
 
 .cal-access-place {

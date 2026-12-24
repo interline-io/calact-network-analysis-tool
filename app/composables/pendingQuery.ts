@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, ref, type ComputedRef, type Ref } from 'vue'
+import { computed, nextTick, reactive, ref, toValue, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import type { LocationQuery, LocationQueryRaw } from 'vue-router'
 
 // A value written to the URL query. null and undefined remove the key.
@@ -115,14 +115,16 @@ export function querySource (pq: PendingQuery): QuerySource {
 }
 
 // A query whose `keys` are read from and written to `shared`, and every other
-// key to `own`: two parameter sets that share some of their settings.
-export function sharedKeysSource (own: QuerySource, shared: QuerySource, keys: readonly string[]): QuerySource {
-  const sharedKeys = new Set(keys)
+// key to `own`: two parameter sets that share some of their settings. A getter
+// lets which keys they share change.
+export function sharedKeysSource (own: QuerySource, shared: QuerySource, keys: MaybeRefOrGetter<readonly string[]>): QuerySource {
+  const sharedKeySet = computed(() => new Set(toValue(keys)))
 
   // Keeps the previous object when the content is the same, as PendingQuery
   // does, so a change to the other keys of `shared` doesn't refilter this set.
   const query = computed((previous?: LocationQuery) => {
     const next: LocationQuery = {}
+    const sharedKeys = sharedKeySet.value
     for (const [k, v] of Object.entries(own.query.value)) {
       if (!sharedKeys.has(k)) {
         next[k] = v
@@ -139,6 +141,7 @@ export function sharedKeysSource (own: QuerySource, shared: QuerySource, keys: r
   return sourceOf(query, async (params) => {
     const ownParams: Record<string, QueryValue> = {}
     const sharedParams: Record<string, QueryValue> = {}
+    const sharedKeys = sharedKeySet.value
     for (const [k, v] of Object.entries(params)) {
       if (sharedKeys.has(k)) {
         sharedParams[k] = v
