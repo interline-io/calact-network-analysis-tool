@@ -1,18 +1,22 @@
 <template>
   <div class="cal-access-compare-row" role="group" :aria-label="`Map ${label}`">
     <strong>{{ label }}</strong>
-    <div class="cal-access-compare-place">
-      <cal-access-place-field compact :place="params.place" :arrive-by="params.arriveBy" @move="$emit('move', $event)" />
-      <!-- One lock, shown by both maps' places -->
-      <cat-button
-        size="small"
-        :icon="locked ? 'lock' : 'lock-open-variant'"
-        :variant="locked ? 'primary' : undefined"
-        :title="locked ? 'Same place on both maps. Unlock to move each on its own.' : 'Lock both maps to A\'s place'"
-        v-bind="{ ariaLabel: 'Same place on both maps', ariaPressed: locked }"
-        @click="$emit('update:locked', !locked)"
-      />
-    </div>
+    <!-- One lock, on both maps' places -->
+    <cat-field addons class="cal-access-compare-place">
+      <div class="control is-expanded">
+        <cal-access-place-field compact :place="params.place" :arrive-by="params.arriveBy" @move="$emit('move', $event)" />
+      </div>
+      <div class="control">
+        <cat-button
+          size="small"
+          :icon="locked ? 'lock' : 'lock-open-variant'"
+          :variant="locked ? 'primary' : undefined"
+          :title="locked ? 'Same place on both maps. Unlock to move each on its own.' : 'Lock both maps to A\'s place'"
+          v-bind="{ ariaLabel: 'Same place on both maps', ariaPressed: locked }"
+          @click="$emit('update:locked', !locked)"
+        />
+      </div>
+    </cat-field>
     <cat-select
       size="small"
       :model-value="params.date"
@@ -59,14 +63,12 @@ defineEmits<{
 }
 
 .cal-access-compare-place {
-  display: flex;
-  gap: 2px;
   flex: 0 1 226px;
+  margin-bottom: 0;
 
-  // The coordinates take what the lock leaves
-  > :first-child {
-    flex: 1;
-    min-width: 0;
+  // Catenary nests the row of addons in the field
+  :deep(.has-addons) {
+    margin-bottom: 0;
   }
 }
 </style>

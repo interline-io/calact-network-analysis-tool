@@ -11,7 +11,7 @@
       <cal-access-cutoffs-field :cutoffs="params.cutoffs" @update="$emit('update', $event)" />
       <cal-access-max-walk-field :max-walk="params.maxWalk" :unit-system="unitSystem" @update="$emit('update', $event)" />
       <div class="buttons cal-access-compare-drawer-end">
-        <cat-button icon-left="image-filter-center-focus" :disabled="!hasArea" @click="$emit('zoom')">
+        <cat-button icon-left="image-filter-center-focus" :disabled="!canZoom" @click="$emit('zoom')">
           Zoom to both areas
         </cat-button>
         <cat-button @click="$emit('end')">
@@ -32,8 +32,8 @@ import { usePublishedHeight } from '~/composables/usePublishedHeight'
 
 defineProps<{
   params: IsochroneParams
-  // There's an area on either map to zoom to
-  hasArea: boolean
+  // The areas are in, and there's one to zoom to
+  canZoom: boolean
   unitSystem: UnitSystem
 }>()
 

@@ -344,7 +344,7 @@
         <cal-access-compare-drawer
           v-if="accessComparison.comparing && access.params"
           :params="access.params"
-          :has-area="accessCompareRows.some(m => m.analysis.bands.length > 0 && !m.analysis.empty)"
+          :can-zoom="canZoomToAccess"
           :unit-system="unitSystem"
           @update="access.update"
           @zoom="access.zoom()"
@@ -1512,6 +1512,13 @@ const accessCompareRows = computed(() => [
   { label: 'A', analysis: access, stopName: access.stopName, request: access.request },
   { label: 'B', analysis: accessComparison.second, stopName: accessComparison.stopName, request: accessComparison.request },
 ].filter(m => !!m.analysis.params))
+
+// Once neither area is still on its way, and there's one to zoom to
+const canZoomToAccess = computed(() => {
+  const analyses = accessCompareRows.value.map(m => m.analysis)
+  return analyses.every(a => a.bands.length > 0 || a.error || a.cancelled)
+    && analyses.some(a => a.bands.length > 0 && !a.empty)
+})
 
 // Splits the map to compare access analyses, with the open one's area in view
 async function compareAccess () {
