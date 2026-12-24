@@ -1,9 +1,9 @@
 <template>
   <div class="cal-sidebar-panel cal-access-panel">
     <cat-msg
-      :title="title"
+      :title="stopName ? `Access analysis: ${stopName}` : 'Access analysis'"
       expandable
-      :closable="!mapLabel"
+      closable
       :open="true"
       variant="dark"
       @close="requestClose"
@@ -11,41 +11,14 @@
       <!-- Toggle buttons bind ariaPressed and ariaLabel in an object: vue-tsc
              reads the hyphenated attributes lint asks for as native ones. -->
       <div class="cal-access-row">
-        <cal-access-direction-field v-if="!mapLabel" :arrive-by="params.arriveBy" @update="update" />
-        <!-- Typed, pasted or copied; the icon is the marker's shape. -->
-        <cat-input
-          class="cal-access-place"
-          size="small"
-          :model-value="placeText"
-          :model-modifiers="{ lazy: true, trim: true }"
-          :icon="params.arriveBy ? 'flag-checkered' : 'circle'"
-          icon-right="content-copy"
-          icon-right-clickable
-          icon-right-aria-label="Copy coordinates"
-          :variant="placeInvalid ? 'danger' : undefined"
-          v-bind="{ ariaLabel: 'Latitude, longitude' }"
-          @update:model-value="onPlace"
-          @icon-right-click="copyPlace"
-        />
+        <cal-access-direction-field :arrive-by="params.arriveBy" @update="update" />
+        <cal-access-place-field class="cal-access-place" :place="params.place" :arrive-by="params.arriveBy" @move="$emit('move', $event)" />
       </div>
 
       <div class="cal-access-row">
-        <!-- While comparing, any day of the loaded browse query. -->
-        <cat-field v-if="dates" label="Date" label-size="small" class="cal-access-date">
-          <cat-select
-            size="small"
-            :model-value="params.date"
-            v-bind="{ ariaLabel: 'Date' }"
-            @update:model-value="update({ date: String($event) })"
-          >
-            <option v-for="d of dates" :key="d" :value="d">
-              {{ fmtDate(parseDate(d), 'EEE, MMM d') }}
-            </option>
-          </cat-select>
-        </cat-field>
-        <!-- Otherwise the query's start date, which the analysis runs
+        <!-- The loaded browse query's start date, which the analysis runs
              against: shown, not chosen. -->
-        <cat-field v-else label-size="small" class="cal-access-date">
+        <cat-field label-size="small" class="cal-access-date">
           <template #label>
             Date
             <cat-tooltip text="The browse query's start date, which the analysis runs against." position="right">
@@ -59,21 +32,10 @@
             v-bind="{ ariaLabel: 'Date, the browse query\'s start date' }"
           />
         </cat-field>
-        <!-- A time left blank shows the one in use again once the field
-               loses focus. -->
-        <div class="cal-access-time" @focusout="restoreTime">
-          <cat-field :label="params.arriveBy ? 'Arrive by' : 'Leave at'" label-size="small">
-            <cal-timepicker
-              :key="timeKey"
-              size="small"
-              icon="clock"
-              :model-value="parseTime(`${params.time}:00`)"
-              @update:model-value="onTime"
-            />
-          </cat-field>
-        </div>
+        <cat-field class="cal-access-time" :label="params.arriveBy ? 'Arrive by' : 'Leave at'" label-size="small">
+          <cal-access-time-field :time="params.time" @update="update" />
+        </cat-field>
         <cal-access-max-walk-field
-          v-if="!mapLabel"
           class="cal-access-walk"
           :max-walk="params.maxWalk"
           :unit-system="unitSystem"
@@ -81,10 +43,10 @@
         />
       </div>
 
-      <cal-access-cutoffs-field v-if="!mapLabel" :cutoffs="params.cutoffs" @update="update" />
+      <cal-access-cutoffs-field :cutoffs="params.cutoffs" @update="update" />
 
       <!-- Walking alone, or transit of the route types beside it. -->
-      <cat-field label="Ride" label-size="small" grouped class="cal-access-ride">
+      <cat-field label="Ride" label-size="small" grouped>
         <div class="control" role="group" aria-label="Ride">
           <cat-field addons>
             <div v-for="r of rides" :key="r.label" class="control">
@@ -221,12 +183,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { fmtDate, fmtTime, parseDate, parseTime, routeTypeIcons, routeTypeNames, type Point, type RouteType, type UnitSystem } from '~~/src/core'
+import { computed, ref } from 'vue'
+import { routeTypeIcons, routeTypeNames, type Point, type RouteType, type UnitSystem } from '~~/src/core'
 import {
   ISOCHRONE_ROUTE_TYPES,
-  formatIsochronePlace,
-  parseIsochronePlace,
   type IsochroneBand,
   type IsochroneMode,
   type IsochroneParams,
@@ -242,11 +202,6 @@ const props = defineProps<{
   defaultMode: IsochroneMode
   // Max walk's unit
   unitSystem: UnitSystem
-  // Which map of a comparison this is, as "Map A". The settings both maps
-  // share are in the comparison's drawer, so the panel leaves them out.
-  mapLabel?: string
-  // The days to choose from, while comparing (yyyy-MM-dd)
-  dates?: string[]
   // Offer to compare this analysis with another
   canCompare?: boolean
   // Shortest time first.
@@ -278,58 +233,10 @@ const emit = defineEmits<{
   'compare': []
 }>()
 
-const title = computed(() => [props.mapLabel ?? 'Access analysis', props.stopName].filter(Boolean).join(': '))
-
 const debug = useDebugMenu()
-
-// As the URL holds it, so a copy pastes into either.
-const placeText = computed(() => formatIsochronePlace(props.params.place))
-
-// Typed coordinates that don't parse stay in the box, flagged, until fixed.
-const placeInvalid = ref(false)
-// By value: params are rebuilt on any URL change, the place with them.
-watch(placeText, () => {
-  placeInvalid.value = false
-})
-
-function onPlace (text: string | number) {
-  const place = parseIsochronePlace(String(text).replace(/\s+/g, ''))
-  placeInvalid.value = !place
-  if (place) {
-    emit('move', place)
-  }
-}
-
-async function copyPlace () {
-  try {
-    await navigator.clipboard.writeText(placeText.value)
-    useToastNotification().showToast('Copied to clipboard')
-  } catch (err) {
-    console.warn('clipboard write failed', err)
-  }
-}
 
 function update (next: Partial<IsochroneParams>) {
   emit('update', next)
-}
-
-// Undefined while a time is half typed or cleared: wait for the rest, and
-// if the field is left that way, show the time in use again.
-const timeKey = ref(0)
-let timeIncomplete = false
-function onTime (d: Date | undefined) {
-  timeIncomplete = !d
-  if (d) {
-    update({ time: fmtTime(d, 'HH:mm') })
-  }
-}
-
-function restoreTime (e: FocusEvent) {
-  const stillInside = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)
-  if (timeIncomplete && !stillInside) {
-    timeIncomplete = false
-    timeKey.value++
-  }
 }
 
 // Unlimited transit is every type the panel offers.
@@ -397,12 +304,6 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
   > .field {
     margin-bottom: 0;
   }
-}
-
-// The route types wrap under the rides in a comparison's narrower panel
-.cal-access-ride :deep(.is-grouped) {
-  flex-wrap: wrap;
-  row-gap: 6px;
 }
 
 // The loading cover sits over these, tall enough for its spinner.

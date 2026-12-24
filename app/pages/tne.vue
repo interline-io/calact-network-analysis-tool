@@ -156,7 +156,7 @@
 
         <!-- The map and its legend; while comparing, the other query's map
              beside the current one, moving in step -->
-        <div class="cal-map-panes" :class="{ 'has-access-comparison': accessComparison.comparing }">
+        <div class="cal-map-panes">
           <div class="cal-map-pane">
             <cal-map
               :scenario-params="scenarioParams"
@@ -173,12 +173,13 @@
               :loading-stage="loadingProgress?.currentStage"
               :panel-width="activeTabPanelWidth"
               :fit-overlay-key="fitOverlayKey"
-              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row || !!access.params"
+              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row || (!!access.params && !accessComparison.comparing)"
               :clear-selection-key="mapSelectionClearKey"
               :focus="mapFocus"
               :selected-geoid="selectedAggregationGeoid"
               :camera="mapsSplit ? linkedCamera : undefined"
               :access="access.mapState"
+              :access-comparison="accessComparison.comparing ? 'A' : undefined"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
               @toggle-geography="toggleGeography"
@@ -193,7 +194,7 @@
             >
               <template #sidebar-top>
                 <cal-access-panel
-                  v-if="access.params"
+                  v-if="access.params && !accessComparison.comparing"
                   :params="access.params"
                   :stop-name="access.stopName"
                   :default-mode="access.defaultMode"
@@ -205,11 +206,9 @@
                   :cancelled="access.cancelled"
                   :render="access.render"
                   :download="access.download"
-                  :map-label="accessComparison.comparing ? 'Map A' : undefined"
-                  :dates="accessComparison.dates"
                   :can-compare="!mapsSplit"
                   @update="access.update"
-                  @compare="accessComparison.start()"
+                  @compare="compareAccess"
                   @move="(place: Point) => access.request({ kind: 'move', place })"
                   @update:render="Object.assign(access.render, $event)"
                   @zoom="access.zoom()"
@@ -252,6 +251,9 @@
             </cal-map>
             <div v-if="comparing" class="cal-map-pane-label">
               Current query
+            </div>
+            <div v-else-if="accessComparison.comparing" class="cal-map-pane-label">
+              A
             </div>
             <div v-if="acsDatasetLabel" class="cal-acs-vintage">
               Showing data for {{ acsDatasetLabel }}
@@ -309,37 +311,15 @@
               :stop-buffer-features="stopBufferFeatures"
               :choropleth-classification="choroplethClassification"
               :flex-display-features="flexDisplayFeatures"
-              :sidebar-panel-open="true"
               :selected-geoid="selectedAggregationGeoid"
               :access="accessComparison.second.mapState"
+              access-comparison="B"
               @select-aggregation="onSelectAggregation"
               @access="accessComparison.request"
-            >
-              <template #sidebar-top>
-                <cal-access-panel
-                  v-if="accessComparison.second.params"
-                  map-label="Map B"
-                  :params="accessComparison.second.params"
-                  :stop-name="accessComparison.stopName"
-                  :default-mode="accessComparison.second.defaultMode"
-                  :unit-system="unitSystem"
-                  :dates="accessComparison.dates"
-                  :bands="accessComparison.second.bands"
-                  :loading="accessComparison.second.showLoading"
-                  :error="accessComparison.second.error"
-                  :empty="accessComparison.second.empty"
-                  :cancelled="accessComparison.second.cancelled"
-                  :render="accessComparison.second.render"
-                  :download="accessComparison.second.download"
-                  @update="accessComparison.second.update"
-                  @move="(place: Point) => accessComparison.request({ kind: 'move', place })"
-                  @update:render="Object.assign(accessComparison.second.render, $event)"
-                  @zoom="accessComparison.second.zoom()"
-                  @cancel="accessComparison.second.cancel()"
-                  @retry="accessComparison.second.retry()"
-                />
-              </template>
-            </cal-map>
+            />
+            <div class="cal-map-pane-label">
+              B
+            </div>
           </div>
         </div>
 
@@ -351,7 +331,26 @@
           @update="access.update"
           @update:linked="accessComparison.setLinked"
           @end="accessComparison.stop()"
-        />
+        >
+          <cal-access-compare-row
+            v-for="m of accessCompareRows"
+            :key="m.label"
+            :label="m.label"
+            :params="m.analysis.params!"
+            :stop-name="m.stopName"
+            :dates="accessComparison.dates ?? []"
+            :has-area="m.analysis.bands.length > 0 && !m.analysis.empty"
+            :loading="m.analysis.showLoading"
+            :error="m.analysis.error"
+            :empty="m.analysis.empty"
+            :cancelled="m.analysis.cancelled"
+            @update="m.analysis.update"
+            @move="(place: Point) => m.request({ kind: 'move', place })"
+            @zoom="m.analysis.zoom()"
+            @cancel="m.analysis.cancel()"
+            @retry="m.analysis.retry()"
+          />
+        </cal-access-compare-drawer>
 
         <cal-compare-drawer
           v-if="comparing"
@@ -509,7 +508,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { useLazyQuery } from '@vue/apollo-composable'
 import { useBufferDetails } from '~/composables/useBufferDetails'
@@ -1496,6 +1495,19 @@ const comparing = computed(() => comparisonName.value !== undefined)
 // Two maps side by side: another query's, or this query's with a second
 // access analysis
 const mapsSplit = computed(() => comparing.value || accessComparison.comparing)
+
+// An access comparison's two analyses, a row of settings for each
+const accessCompareRows = computed(() => [
+  { label: 'A', analysis: access, stopName: access.stopName, request: access.request },
+  { label: 'B', analysis: accessComparison.second, stopName: accessComparison.stopName, request: accessComparison.request },
+].filter(m => !!m.analysis.params))
+
+// Splits the map to compare access analyses, with the open one's area in view
+async function compareAccess () {
+  accessComparison.start()
+  await nextTick()
+  access.zoom()
+}
 const showComparisonPicker = ref(false)
 
 // The view both maps share while comparing: the current map's last view
@@ -1772,11 +1784,6 @@ function itemHelper (p: string): string {
   & + & {
     border-left: 2px solid var(--bulma-border);
   }
-}
-
-// Half a map has less room for a panel
-.has-access-comparison :deep(.cal-map-sidebar) {
-  width: 300px;
 }
 
 // Labels over a map pane's corner

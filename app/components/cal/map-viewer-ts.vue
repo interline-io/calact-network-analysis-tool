@@ -92,6 +92,8 @@ const props = withDefaults(defineProps<{
   // The access analysis this map draws and offers; none for a map that
   // offers none
   access?: AccessMapState
+  // Fade the routes, stops and flex areas, so an access analysis stands out
+  fadeService?: boolean
 }>(), {
   unitSystem: 'us',
   isAllDayMode: true,
@@ -160,8 +162,14 @@ watch(() => !!props.access?.offered, (offered) => {
 watch(() => props.access?.zoomKey, () => {
   const bands = props.access?.bands
   if (map && bands?.length) {
+    // Its new size, if the page has just split
+    map.resize()
     fitFeatures(bands)
   }
+})
+
+watch(() => props.fadeService, () => {
+  applyServiceFade()
 })
 
 watch(() => selectableGeographies.value, (v) => {
@@ -401,6 +409,7 @@ function initMap () {
     updateChoroplethFeatures(choroplethFeatures.value)
     updateIsochroneFeatures(props.access?.bands || [])
     applyIsochroneFill()
+    applyServiceFade()
     drawAccessPlace()
     setSourceData('selectedArea', selectedAreaFeatures.value, isPolygon)
     updateSelectableGeographies(selectableGeographies.value)
@@ -1030,6 +1039,25 @@ function applyIsochroneFill () {
   if (map?.getLayer('isochrone-fill')) {
     map.setPaintProperty('isochrone-fill', 'fill-opacity', isochroneOutlineOnly.value ? 0 : ISOCHRONE_FILL_OPACITY)
     map.setPaintProperty('isochrone-outline', 'line-width', isochroneOutlineOnly.value ? 2.5 : 1.5)
+  }
+}
+
+// The paint that sets how strongly each layer of the service shows, as drawn
+// when it isn't faded
+const SERVICE_OPACITY: [layer: string, paint: 'fill-opacity' | 'line-opacity' | 'circle-opacity', opacity: maplibre.ExpressionSpecification][] = [
+  ['flex-polygons', 'fill-opacity', ['coalesce', ['get', 'fill-opacity'], 0.25]],
+  ['flex-polygons-outline-solid', 'line-opacity', ['coalesce', ['get', 'stroke-opacity'], 0.8]],
+  ['flex-polygons-outline-dashed', 'line-opacity', ['coalesce', ['get', 'stroke-opacity'], 0.8]],
+  ['lines', 'line-opacity', ['coalesce', ['get', 'stroke-opacity'], 1.0]],
+  ['points', 'circle-opacity', ['coalesce', ['get', 'marker-opacity'], 1.0]],
+]
+const SERVICE_FADE = 0.15
+
+function applyServiceFade () {
+  for (const [layer, paint, opacity] of SERVICE_OPACITY) {
+    if (map?.getLayer(layer)) {
+      map.setPaintProperty(layer, paint, props.fadeService ? ['*', opacity, SERVICE_FADE] : opacity)
+    }
   }
 }
 

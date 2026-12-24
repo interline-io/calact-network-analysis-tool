@@ -4,10 +4,12 @@
       Share
     </div>
     <div class="message-body">
-      <cat-button @click="copyUrlToClipboard">
-        Copy URL to Clipboard
-      </cat-button>
-      <br><br>
+      <template v-if="!hideLink">
+        <cat-button @click="copyUrlToClipboard">
+          Copy URL to Clipboard
+        </cat-button>
+        <br><br>
+      </template>
       <cal-geojson-download :data="exportFeatures" />
       <br>
       <template v-if="accessDownload">
@@ -44,6 +46,8 @@ const props = defineProps<{
   exportFeatures?: Feature[]
   // The open access analysis's bands and place, while there are bands
   accessDownload?: IsochroneDownload
+  // The page's link doesn't hold what this map shows
+  hideLink?: boolean
 }>()
 
 const windowUrl = computed(() => {

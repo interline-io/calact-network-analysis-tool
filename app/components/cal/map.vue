@@ -12,6 +12,7 @@
         :census-geographies-selected="censusGeographiesSelected"
         :export-features="exportFeatures"
         :access-download="props.access?.download"
+        :hide-link="props.accessComparison === 'B'"
       />
     </div>
 
@@ -19,6 +20,7 @@
     <div class="cal-map-sidebar">
       <slot name="sidebar-top" />
       <cal-legend
+        v-if="!props.accessComparison"
         :open="legendOpen"
         :style-data="styleData"
         :has-data="hasData"
@@ -73,6 +75,7 @@
       :is-all-day-mode="isAllDayMode"
       :camera="props.camera"
       :access="props.access"
+      :fade-service="!!props.accessComparison"
       @update:camera="emit('update:camera', $event)"
       @map-move="mapMove"
       @map-click-features="mapClickFeatures"
@@ -162,6 +165,10 @@ const props = defineProps<{
   // The access analysis this map draws and offers; none for a map that
   // offers none, as the comparison's
   access?: AccessMapState
+  // Which map of an access comparison this is. Its service fades behind the
+  // analysis, whose settings key it in place of the legend. Only A's settings
+  // are in the page's link.
+  accessComparison?: 'A' | 'B'
 }>()
 
 const { dataDisplayMode, hideUnmarked, unitSystem, geomLayer, isAllDayMode } = props.scenarioParams.display
@@ -1157,7 +1164,7 @@ watch(() => props.sidebarPanelOpen, (panelOpen) => {
     legendOpen.value = true
     legendAutoCollapsed = false
   }
-}, { immediate: true })
+})
 
 function onLegendToggle (value: boolean) {
   legendOpen.value = value
