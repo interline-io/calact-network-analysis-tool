@@ -94,6 +94,8 @@ const props = withDefaults(defineProps<{
   access?: AccessMapState
   // Fade the routes, stops and flex areas, so an access analysis stands out
   fadeService?: boolean
+  // Popups leave out the actions that lead away from the map
+  mapOnly?: boolean
 }>(), {
   unitSystem: 'us',
   isAllDayMode: true,
@@ -1301,6 +1303,7 @@ function showPopupAtIndex (index: number) {
       // A map that offers an access analysis offers one from a stop's
       // popup, as from its right-click menu.
       offersAccess: !!props.access?.offered,
+      mapOnly: props.mapOnly,
       onClose: closePopup,
       onPrev: () => {
         if (currentPopupIndex > 0) {

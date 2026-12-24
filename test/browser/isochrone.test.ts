@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Download, type Page, type Route } from '@playwright/test'
 import { isochroneRecording } from '../isochrone-recordings'
-import { loadScenario, openExplorer } from './helpers'
+import { loadScenario, openExplorer, openRail } from './helpers'
 
 // Access analysis (#486). It runs only against a loaded browse query, so
 // each test runs one on the local tlserver test database. tlrouter can't run
@@ -262,9 +262,12 @@ test.describe('Comparing two access analyses', () => {
   test('splits the map within the loaded query, linked until unlinked', async ({ page }) => {
     const requests = await routeIsochrone(page, 'leaving-from')
     await runQuery(page, `isoPlace=${PLACE}`)
+    // From beside another tab, which gives way to the maps
+    await openRail(page, 'Filter')
     await panel(page).getByRole('button', { name: 'Compare with another place, day or time' }).click({ timeout: 15000 })
     const panes = page.locator('.cal-map-pane')
     await expect(panes).toHaveCount(2)
+    await expect(page.locator('.cal-filter')).toHaveCount(0)
     const row = (label: string) => page.getByRole('group', { name: `Map ${label}` })
     const place = (label: string) => row(label).getByLabel('Latitude, longitude')
     await expect(panel(page)).toHaveCount(0)

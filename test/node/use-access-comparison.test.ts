@@ -103,4 +103,34 @@ describe('useAccessComparison', () => {
     await settle()
     expect(comparison.comparing).toBe(false)
   })
+
+  it('names the second\'s place for its stop, which its download carries', async () => {
+    const { access, comparison } = setup()
+    access.request({ kind: 'open', place: PLACE, arriveBy: false, stopName: 'Stop X' })
+    comparison.start()
+    await settle()
+    expect(comparison.second.stopName).toBe('Stop X')
+    expect(comparison.second.download?.features.at(-1)?.properties?.name).toBe('Stop X')
+
+    await comparison.setLinked(false)
+    comparison.request({ kind: 'open', place: ELSEWHERE, arriveBy: false, stopName: 'Stop Y' })
+    expect(comparison.second.stopName).toBe('Stop Y')
+    expect(access.stopName).toBe('Stop X')
+
+    await comparison.setLinked(true)
+    expect(comparison.second.stopName).toBe('Stop X')
+    comparison.request({ kind: 'move', place: ELSEWHERE })
+    expect(comparison.second.stopName).toBeUndefined()
+  })
+
+  it('draws the second with the first\'s contouring', async () => {
+    const { queries, access, comparison } = setup()
+    access.render.expansion = 'disk'
+    await settle()
+    const asked = queries.length
+    comparison.start()
+    await settle()
+    expect(comparison.second.render.expansion).toBe('disk')
+    expect(queries).toHaveLength(asked)
+  })
 })

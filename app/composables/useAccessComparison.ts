@@ -54,6 +54,8 @@ export function useAccessComparison (deps: UseAccessComparisonDeps) {
   function start () {
     const query = deps.source.query.value
     store.value = Object.fromEntries(OWN_KEYS.filter(k => query[k] != null).map(k => [k, query[k]!]))
+    // The debug menu's contouring, which the panel keeps
+    Object.assign(second.render, first.render)
     linked.value = true
     comparing.value = true
   }
@@ -68,10 +70,16 @@ export function useAccessComparison (deps: UseAccessComparisonDeps) {
   async function setLinked (value: boolean) {
     if (!value) {
       await own.setQuery({ isoPlace: deps.source.query.value.isoPlace?.toString() })
-      second.stopName = first.stopName
     }
     linked.value = value
   }
+
+  // While linked, the second's place is at the same stop
+  watch([linked, () => first.stopName], ([together, stopName]) => {
+    if (together) {
+      second.stopName = stopName
+    }
+  }, { immediate: true, flush: 'sync' })
 
   // What the first map draws. Its zoom takes in both areas, as the maps move
   // together.
@@ -99,8 +107,6 @@ export function useAccessComparison (deps: UseAccessComparisonDeps) {
       linked,
       dates,
       second,
-      // The stop the second one's place is at
-      stopName: computed(() => linked.value ? first.stopName : second.stopName),
       start,
       stop,
       setLinked,

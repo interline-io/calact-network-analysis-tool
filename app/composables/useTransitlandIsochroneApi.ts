@@ -34,7 +34,8 @@ export function isochroneFetcher (url: string): IsochroneFetcher {
 }
 
 // Answers a query itself when it's the one just answered, as when a copy of an
-// analysis opens beside it. A failure isn't kept, so a retry asks again.
+// analysis opens beside it. A failure isn't kept, whatever its status, so a
+// retry asks again.
 export function rememberLastIsochrone (fetcher: IsochroneFetcher): IsochroneFetcher {
   let last: { key: string, answer: Awaited<ReturnType<IsochroneFetcher>> } | undefined
   return async (query, signal) => {
@@ -43,7 +44,8 @@ export function rememberLastIsochrone (fetcher: IsochroneFetcher): IsochroneFetc
       return last.answer
     }
     const answer = await fetcher(query, signal)
-    last = answer.status === 200 ? { key, answer } : undefined
+    const failed = parseIsochroneResponse(answer.status, answer.body, []).error !== undefined
+    last = failed ? undefined : { key, answer }
     return answer
   }
 }

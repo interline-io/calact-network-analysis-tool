@@ -76,6 +76,7 @@
       :camera="props.camera"
       :access="props.access"
       :fade-service="props.fadeService"
+      :map-only="props.mapOnly"
       @update:camera="emit('update:camera', $event)"
       @map-move="mapMove"
       @map-click-features="mapClickFeatures"
@@ -168,6 +169,9 @@ const props = defineProps<{
   // Fade the routes, stops and flex areas, so what's drawn over them stands out
   fadeService?: boolean
   hideLegend?: boolean
+  // Popups leave out the actions that lead away from the map: trips, transfers
+  // and tables
+  mapOnly?: boolean
   // The page's link doesn't hold what this map shows
   hideLink?: boolean
 }>()

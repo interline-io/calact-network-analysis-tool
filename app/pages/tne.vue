@@ -181,6 +181,8 @@
               :access="accessMapState"
               :fade-service="accessComparison.comparing"
               :hide-legend="accessComparison.comparing"
+              :hide-link="accessComparison.comparing"
+              :map-only="accessComparison.comparing"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
               @toggle-geography="toggleGeography"
@@ -322,6 +324,7 @@
               fade-service
               hide-legend
               hide-link
+              map-only
               @select-aggregation="onSelectAggregation"
               @access="accessComparison.request"
             />
@@ -1508,7 +1511,7 @@ const accessPair = computed(() => {
   return access.params && second.params
     ? {
         a: { label: 'A', analysis: access, status: accessStatus(access), stopName: access.stopName, request: access.request },
-        b: { label: 'B', analysis: second, status: accessStatus(second), stopName: accessComparison.stopName, request: accessComparison.request },
+        b: { label: 'B', analysis: second, status: accessStatus(second), stopName: second.stopName, request: accessComparison.request },
       }
     : undefined
 })
@@ -1520,11 +1523,14 @@ function accessStatus ({ showLoading: loading, error, empty, cancelled }: typeof
 // Once neither area is still on its way, and there's one to zoom to
 const canZoomToAccess = computed(() => {
   const analyses = [access, accessComparison.second]
-  return analyses.every(a => a.bands.length > 0 || a.error || a.cancelled) && analyses.some(a => a.download)
+  return analyses.every(a => a.bands.length > 0 || a.empty || a.error || a.cancelled) && analyses.some(a => a.download)
 })
 
 // Splits the map to compare access analyses, with the open one's area in view
 async function compareAccess () {
+  activeTab.value = { tab: 'map', sub: '' }
+  // An open popup would offer what leads away from the maps
+  mapSelectionClearKey.value++
   accessComparison.start()
   await nextTick()
   access.zoom()
