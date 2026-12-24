@@ -36,7 +36,7 @@ export interface UseWsdotReportDeps {
 // The stream state plus the report refs and its run entry point.
 export interface UseWsdotReportReturn extends Pick<UseScenarioStreamReturn,
   'loadingProgress' | 'error' | 'requestErrors' | 'phasePlan' | 'phaseFractions'
-  | 'stopDepartureCount' | 'showLoadingModal'> {
+  | 'stopDepartureCount' | 'showLoadingModal' | 'running'> {
   wsdotReport: ShallowRef<WSDOTReport | undefined>
   wsdotReportConfig: Ref<WSDOTReportConfig>
   // Why the report's census geography dataset can't change, if it can't
@@ -171,6 +171,7 @@ export function useWsdotReport (deps: UseWsdotReportDeps): UseWsdotReportReturn 
     phaseFractions: stream.phaseFractions,
     stopDepartureCount: stream.stopDepartureCount,
     showLoadingModal: stream.showLoadingModal,
+    running: stream.running,
     wsdotReport,
     wsdotReportConfig,
     geoDatasetLockedReason,

@@ -181,6 +181,7 @@ const {
   phaseFractions: scenarioPhaseFractions,
   stopDepartureCount,
   showLoadingModal,
+  running,
   wsdotReport,
   wsdotReportConfig,
   geoDatasetLockedReason,
@@ -215,12 +216,7 @@ watch(showStopBuffers, (show) => {
 
 // Whether results are loaded, which also collapses the about message
 const hasResults = computed(() => wsdotReport.value !== undefined)
-useNavGuard({
-  kind: 'analysis',
-  hasResults,
-  // The loading modal stays open on a run that failed
-  running: computed(() => showLoadingModal.value && !error.value && requestErrors.value.length === 0),
-})
+useNavGuard({ kind: 'analysis', hasResults, running })
 
 const handleCancel = () => {
   emit('cancel')

@@ -647,12 +647,6 @@ useNavGuard({
   hasResults: () => !!scenarioData.value,
 })
 
-// A run the user leaves stops with the page
-onBeforeUnmount(() => {
-  clearScenarioData()
-  comparison.clear()
-})
-
 /////////////////
 // Query and filter panels
 /////////////////
