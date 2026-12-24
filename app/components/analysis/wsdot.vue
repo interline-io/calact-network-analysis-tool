@@ -213,20 +213,16 @@ watch(showStopBuffers, (show) => {
   }
 })
 
-// Track if results are loaded, to collapse the about message, also for navigation guard
-const { setHasResults } = useAnalysisResults()
-const hasResults = computed(() => {
-  const hasResultsValue = wsdotReport.value !== undefined
-  setHasResults('wsdot', hasResultsValue)
-  return hasResultsValue
+// Whether results are loaded, which also collapses the about message
+const hasResults = computed(() => wsdotReport.value !== undefined)
+useNavGuard({
+  kind: 'analysis',
+  hasResults,
+  // The loading modal stays open on a run that failed
+  running: computed(() => showLoadingModal.value && !error.value && requestErrors.value.length === 0),
 })
 
 const handleCancel = () => {
   emit('cancel')
 }
-
-// Expose hasResults to parent component
-defineExpose({
-  hasResults,
-})
 </script>

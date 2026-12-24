@@ -464,6 +464,7 @@ import { memoryQuery, querySource, sharedKeysSource } from '~/composables/pendin
 import { COMPARISON_SHARED_KEYS, createScenarioParams } from '~/composables/scenarioParams'
 import { fetchModeBackend, sameInputValues } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
+import { confirmDiscard, useNavGuard } from '~/composables/useNavGuard'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { useAccessAnalysis } from '~/composables/useAccessAnalysis'
 import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
@@ -610,9 +611,8 @@ definePageMeta({
 
 const router = useRouter()
 
-// Clears all loaded scenario and analysis result state
+// Clears all loaded scenario state
 function clearScenario () {
-  const { clearAllResults } = useAnalysisResults()
   clearScenarioData()
   exitComparison()
   exportFeatures.value = []
@@ -623,16 +623,13 @@ function clearScenario () {
   showTripTable.value = false
   // Shared with the trip table, so this forgets both views' details.
   clearTripPanelDetails()
-  clearAllResults()
 }
 
 // Loaded results, and trip details kept across runs, come from one backend, so
 // a switch to or from the hybrid backend clears them.
 watch(() => fetchModeBackend(fetchMode.value), () => { clearScenario() })
 
-// Resets the query and the Transfer Analyst for a new query. Kept apart from
-// clearScenario, which the leave guard also calls: a URL write there would
-// cancel the navigation the guard just allowed.
+// Resets the query and the Transfer Analyst for a new query
 function resetScenario () {
   clearScenario()
   // Its access analysis ran against this query: a new one starts without it.
@@ -642,33 +639,18 @@ function resetScenario () {
   transferView.value = 'summary'
 }
 
-// Route navigation guard to prevent accidentally leaving /tne with loaded scenario or analysis data
-router.beforeEach((to, from) => {
-  if (from.path !== '/tne' || to.path === '/tne') {
-    return true
-  }
+// Loaded results, and runs in progress, ask before the user discards them.
+// Each analysis guards its own.
+useNavGuard({
+  kind: 'query',
+  running: () => runInFlight.value > 0 || comparison.runInFlight > 0,
+  hasResults: () => !!scenarioData.value,
+})
 
-  const { hasAnyResults } = useAnalysisResults()
-  const hasScenarioData = !!scenarioData.value
-
-  if (!hasScenarioData && !hasAnyResults.value) {
-    return true
-  }
-
-  let message: string
-  if (hasAnyResults.value) {
-    message = 'You have analysis results displayed. Navigating away will clear your query and analysis results — you\'ll need to run them again. Do you want to continue?'
-  } else {
-    message = 'You have a loaded scenario. Navigating away will clear your query results — you\'ll need to run the query again to see them. Do you want to continue?'
-  }
-
-  const confirmed = confirm(message)
-  if (!confirmed) {
-    return false
-  }
-
-  clearScenario()
-  return true
+// A run the user leaves stops with the page
+onBeforeUnmount(() => {
+  clearScenarioData()
+  comparison.clear()
 })
 
 /////////////////
@@ -880,22 +862,13 @@ interface Tab {
   sub: string
 }
 
-function setTab (v: Tab) {
-  if (activeTab.value.tab === v.tab) {
-    activeTab.value = { tab: 'map', sub: '' }
-    return
-  }
+function setTab (tab: Tab) {
+  // Choosing the open tab closes it
+  const v = activeTab.value.tab === tab.tab ? { tab: 'map', sub: '' } : tab
 
-  // Check if we're leaving the analysis tab and have results
-  if (activeTab.value.tab === 'analysis') {
-    const { hasAnyResults, clearAllResults } = useAnalysisResults()
-    if (hasAnyResults.value) {
-      const confirmed = confirm('You have analysis results displayed. Switching tabs will clear these results — you\'ll need to run the analysis again to see them. Do you want to continue?')
-      if (!confirmed) {
-        return
-      }
-      clearAllResults()
-    }
+  // An analysis goes with its tab
+  if (activeTab.value.tab === 'analysis' && !confirmDiscard('analysis')) {
+    return
   }
 
   activeTab.value = v
