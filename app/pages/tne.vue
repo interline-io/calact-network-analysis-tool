@@ -261,8 +261,12 @@
               :error="accessCompareRows[0]!.analysis.error"
               :empty="accessCompareRows[0]!.analysis.empty"
               :cancelled="accessCompareRows[0]!.analysis.cancelled"
-              @cancel="accessCompareRows[0]!.analysis.cancel()"
               @retry="accessCompareRows[0]!.analysis.retry()"
+            />
+            <cal-access-map-loading
+              v-if="accessCompareRows.length === 2"
+              :loading="accessCompareRows[0]!.analysis.showLoading"
+              @cancel="accessCompareRows[0]!.analysis.cancel()"
             />
             <div v-if="acsDatasetLabel" class="cal-acs-vintage">
               Showing data for {{ acsDatasetLabel }}
@@ -335,8 +339,12 @@
               :error="accessCompareRows[1]!.analysis.error"
               :empty="accessCompareRows[1]!.analysis.empty"
               :cancelled="accessCompareRows[1]!.analysis.cancelled"
-              @cancel="accessCompareRows[1]!.analysis.cancel()"
               @retry="accessCompareRows[1]!.analysis.retry()"
+            />
+            <cal-access-map-loading
+              v-if="accessCompareRows.length === 2"
+              :loading="accessCompareRows[1]!.analysis.showLoading"
+              @cancel="accessCompareRows[1]!.analysis.cancel()"
             />
           </div>
         </div>

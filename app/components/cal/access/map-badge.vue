@@ -8,13 +8,8 @@
         Retry
       </cat-button>
     </template>
-    <template v-else-if="loading">
-      <cat-icon icon="loading" size="small" class="cal-access-map-badge-spinner" />
-      <span>Calculating…</span>
-      <cat-button variant="ghost" size="small" @click="$emit('cancel')">
-        Cancel
-      </cat-button>
-    </template>
+    <!-- Shown by the spinner over the map -->
+    <span v-else-if="loading" class="is-sr-only">Calculating…</span>
     <span v-else-if="empty">Nothing reachable within these settings.</span>
     <span v-else-if="stopName">{{ stopName }}</span>
   </div>
@@ -36,7 +31,6 @@ defineProps<{
 }>()
 
 defineEmits<{
-  cancel: []
   retry: []
 }>()
 </script>
@@ -54,22 +48,6 @@ defineEmits<{
   // The page lets clicks through a map's labels
   .button {
     pointer-events: auto;
-  }
-}
-
-.cal-access-map-badge-spinner {
-  animation: cal-access-spin 1s linear infinite;
-}
-
-@keyframes cal-access-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cal-access-map-badge-spinner {
-    animation: none;
   }
 }
 </style>
