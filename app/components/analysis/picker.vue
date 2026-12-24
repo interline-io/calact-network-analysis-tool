@@ -93,33 +93,16 @@ const analysisComponents: Record<string, { component: any }> = {
 // The selected report type.
 const selectedReportType = defineModel<string>('advancedReport', { default: '' })
 
-const { hasResultsState } = useAnalysisResults()
-
 const emit = defineEmits<{
   cancel: []
   // A report started running.
   run: []
 }>()
 
-// Check if any analysis has results
-const hasAnalysisResults = computed(() => {
-  if (!scenarioData.value || selectedReportType.value === '') {
-    return false
-  }
-  // Use the persistent state
-  const hasResults = hasResultsState.value[selectedReportType.value] || false
-  return hasResults
-})
-
 const handleCancel = () => {
   selectedReportType.value = ''
   emit('cancel')
 }
-
-// Expose hasAnalysisResults to parent component
-defineExpose({
-  hasAnalysisResults,
-})
 </script>
 
 <style scoped lang="scss">

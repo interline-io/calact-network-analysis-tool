@@ -17,10 +17,14 @@ test('a link that names administrative boundaries opens the map on them', async 
   })
   await openExplorer(page, `geomSource=adminBoundary&geomLayer=county&geographyIds=${SPOKANE.id}`)
   await expect(page.getByRole('button', { name: /^Remove Spokane/ })).toBeVisible()
-  // Without basemap tiles, the map reports its view only after a further move.
-  // One zoom step is too small to reach Spokane from Portland.
-  await page.getByRole('button', { name: 'Zoom out' }).click()
-  await expect.poll(() => !!view
-    && view.min_lon < SPOKANE.lon && SPOKANE.lon < view.max_lon
-    && view.min_lat < SPOKANE.lat && SPOKANE.lat < view.max_lat).toBe(true)
+  // Without basemap tiles, the map reports its view only once a further move
+  // has let it load. Zooming out and back in stays far from Spokane, were the
+  // map still on Portland.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Zoom out' }).click()
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    await expect.poll(() => !!view
+      && view.min_lon < SPOKANE.lon && SPOKANE.lon < view.max_lon
+      && view.min_lat < SPOKANE.lat && SPOKANE.lat < view.max_lat, { timeout: 2000 }).toBe(true)
+  }).toPass({ timeout: 15000 })
 })

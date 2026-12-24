@@ -7,7 +7,7 @@
 ```
 Browser SPA              Nitro server endpoint            Transitland GraphQL
 ─────────────            ───────────────────────          ──────────────────
-useAnalysisResults
+useScenarioRun
   ┌──────────────┐  POST  ┌────────────────────┐  query  ┌──────────────┐
   │ POST /api/   │ ─────▶ │ scenario.post.ts   │ ──────▶ │  /query      │
   │ scenario     │        │   streamScenario() │ ◀────── │              │
@@ -136,4 +136,4 @@ If you're adding a new pass:
 - `src/core/task-queue.ts` — concurrency-capped task queue used by every pass that fans out.
 - `src/core/census-intersection.ts` — the shared `fetchCensusIntersection` helper used by `fetchCensusValues` and the WSDOT analysis.
 - `server/api/scenario.post.ts` — the Nitro endpoint that wraps `streamScenario`.
-- `app/composables/useAnalysisResults.ts` — browser-side wrapper that POSTs to the endpoint and consumes the NDJSON stream.
+- `app/composables/useScenarioRun.ts` and `useScenarioStream.ts` — a browse run in the browser: POST to the endpoint and consume the NDJSON stream.

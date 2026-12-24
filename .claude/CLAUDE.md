@@ -59,7 +59,7 @@ To use local copies of dependencies: run `pnpm link ../catenary` or `pnpm link .
 - `app/components/cal/saved-geography/` — Saved boundaries: the Query tab's picker, and the profile page's manager
 - `app/components/cal/saved-query/` — Saved queries, each a page's URL query: the comparison picker's list, and the profile page's manager
 - `app/components/analysis/` — Analysis-specific views: WSDOT service levels, WSDOT stops/routes, VisionEval
-- `app/composables/` — `useAnalysisResults`, `useFlexAreaFormatting`, `useDebugMenu`, `useToastNotification`
+- `app/composables/` — `useNavGuard` (declares work to ask about before the user discards it), `useFlexAreaFormatting`, `useDebugMenu`, `useToastNotification`
 - `app/layouts/` — `default` (sidebar + login-gated content area)
 - `src/core/` — Shared utilities: GraphQL client, date/time helpers, geometry, streaming, constants, colors, task queue
 - `src/tl/` — Transitland API integration: stops, routes, departures, agencies, feed versions, census geographies, GTFS-Flex
