@@ -20,8 +20,8 @@ function queryAreaResponse () {
         geographies: ['served', 'unserved'].map((geoid, i) => ({
           id: 100 + i,
           name: `Tract ${geoid}`,
-          aland: 0,
-          awater: 0,
+          aland: 900,
+          awater: 100,
           geoid,
           layer_name: 'tract',
           adm0_name: 'United States',
@@ -96,6 +96,7 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
     expect(unserved.bufferIntersectionArea).toBe(0)
     expect(unserved.bufferIntersectionRatio).toBe(0)
     expect(unserved.geometryArea).toBe(1000)
+    expect(unserved.landArea).toBe(900)
   })
 
   // Threading the stop buffer into pass 1 would collapse the row universe:

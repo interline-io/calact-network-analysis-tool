@@ -256,8 +256,8 @@ const shouldShowLegend = computed(() => !!props.accessPlace || props.hasData || 
 function bucketLabel (i: number): string {
   const c = props.choroplethClassification
   if (!c) { return '' }
-  const base = formatCensusBucketLabel(i, c.breaks, c.palette.length, c.format)
-  return c.isDensity ? `${base} ${densityUnitLabel(props.unitSystem)}` : base
+  // A density's unit is in the heading
+  return formatCensusBucketLabel(i, c.breaks, c.palette.length, c.format)
 }
 </script>
 

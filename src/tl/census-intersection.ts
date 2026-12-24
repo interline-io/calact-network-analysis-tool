@@ -19,6 +19,8 @@ export interface CensusGeographyFeature {
     adm1_iso?: string
     adm1_name?: string
     geometry_area: number
+    /** Land area in m², from TIGER; null where the dataset has none */
+    land_area: number | null
     intersection_area: number
     /** intersection_area / geometry_area, clamped to [0, 1] */
     intersection_ratio: number
@@ -45,8 +47,8 @@ interface geographyIntersectionResponse {
   geographies: {
     id: number
     name: string
-    aland: number
-    awater: number
+    aland: number | null
+    awater: number | null
     geoid: string
     layer_name: string
     geometry_area: number
@@ -370,6 +372,7 @@ export async function fetchCensusIntersection (
           adm1_iso: geography.adm1_iso,
           adm1_name: geography.adm1_name,
           geometry_area: totalArea,
+          land_area: geography.aland ?? null,
           intersection_area: intersectionArea,
           intersection_ratio: intersectionRatio,
           values,
