@@ -12,7 +12,7 @@
         :census-geographies-selected="censusGeographiesSelected"
         :export-features="exportFeatures"
         :access-download="props.access?.download"
-        :hide-link="props.accessComparison === 'B'"
+        :hide-link="props.hideLink"
       />
     </div>
 
@@ -20,7 +20,7 @@
     <div class="cal-map-sidebar">
       <slot name="sidebar-top" />
       <cal-legend
-        v-if="!props.accessComparison"
+        v-if="!props.hideLegend"
         :open="legendOpen"
         :style-data="styleData"
         :has-data="hasData"
@@ -75,7 +75,7 @@
       :is-all-day-mode="isAllDayMode"
       :camera="props.camera"
       :access="props.access"
-      :fade-service="!!props.accessComparison"
+      :fade-service="props.fadeService"
       @update:camera="emit('update:camera', $event)"
       @map-move="mapMove"
       @map-click-features="mapClickFeatures"
@@ -165,10 +165,11 @@ const props = defineProps<{
   // The access analysis this map draws and offers; none for a map that
   // offers none, as the comparison's
   access?: AccessMapState
-  // Which map of an access comparison this is. Its service fades behind the
-  // analysis, whose settings key it in place of the legend. Only A's settings
-  // are in the page's link.
-  accessComparison?: 'A' | 'B'
+  // Fade the routes, stops and flex areas, so what's drawn over them stands out
+  fadeService?: boolean
+  hideLegend?: boolean
+  // The page's link doesn't hold what this map shows
+  hideLink?: boolean
 }>()
 
 const { dataDisplayMode, hideUnmarked, unitSystem, geomLayer, isAllDayMode } = props.scenarioParams.display

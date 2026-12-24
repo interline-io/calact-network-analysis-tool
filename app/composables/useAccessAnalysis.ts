@@ -1,11 +1,12 @@
 // An access analysis (#486): the area a rider can reach from a place, or the
 // area that can reach it, within a set of travel times. It runs only against
-// a loaded browse query, on that query's start date. Its other settings live
-// in the URL, so a link reopens it once its query runs: isoPlace is set while
-// one is open, and every other key is written only when it differs from its
-// default, which follows the query's filter start time and route types. Its
+// a loaded browse query, on that query's start date, or another of its days
+// while two are compared. Its other settings live in a query, the URL for the
+// page's own, so a link reopens it once its browse query runs: isoPlace is set
+// while one is open, and every other key is written only when it differs from
+// its default, which follows the filter's start time and route types. Its
 // bands come from the Transitland routing API (useTransitlandIsochroneApi).
-// tne.vue calls this and wires the result to the panel and the map.
+// useAccessComparison calls this for the page's analysis and the second one.
 
 import { computed, ref, watch, type Ref } from 'vue'
 import { fmtTime, type Feature, type Point, type RouteType } from '~~/src/core'
@@ -58,7 +59,7 @@ export type AccessRequest
     | { kind: 'move', place: Point }
 
 export interface UseAccessAnalysisDeps {
-  // The query the settings are kept in, the page's URL
+  // The query the settings are kept in
   source: QuerySource
   // The loaded browse query's start date (yyyy-MM-dd); undefined while none
   // is loaded, when there's nothing to run an analysis against
@@ -97,7 +98,7 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
   const params = computed((): IsochroneParams | undefined => {
     const q = query.value
     const place = parseIsochronePlace(q.isoPlace?.toString())
-    if (!place || !deps.date.value || !date.value) {
+    if (!place || !date.value) {
       return undefined
     }
     const d = defaults.value

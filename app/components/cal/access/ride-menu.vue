@@ -26,7 +26,7 @@
 // the route types chosen
 import { computed } from 'vue'
 import { routeTypeNames, type RouteType } from '~~/src/core'
-import { ISOCHRONE_ROUTE_TYPES, type IsochroneMode, type IsochroneParams } from '~~/src/tl'
+import { ISOCHRONE_ROUTE_TYPES, isochroneModeRouteTypes, type IsochroneMode, type IsochroneParams } from '~~/src/tl'
 
 const props = defineProps<{ mode: IsochroneMode }>()
 const emit = defineEmits<{ update: [next: Partial<IsochroneParams>] }>()
@@ -34,13 +34,13 @@ const emit = defineEmits<{ update: [next: Partial<IsochroneParams>] }>()
 const WALK = 'walk'
 
 const chosen = computed((): (RouteType | typeof WALK)[] =>
-  props.mode.walkOnly ? [WALK] : [...(props.mode.routeTypes ?? ISOCHRONE_ROUTE_TYPES)])
+  props.mode.walkOnly ? [WALK] : isochroneModeRouteTypes(props.mode))
 
 const label = computed((): string => {
   if (props.mode.walkOnly) {
     return 'Walk only'
   }
-  const types = props.mode.routeTypes ?? ISOCHRONE_ROUTE_TYPES
+  const types = isochroneModeRouteTypes(props.mode)
   if (types.length === ISOCHRONE_ROUTE_TYPES.length) {
     return 'All transit'
   }

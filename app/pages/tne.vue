@@ -154,8 +154,8 @@
           />
         </div>
 
-        <!-- The map and its legend; while comparing, the other query's map
-             beside the current one, moving in step -->
+        <!-- The map and its legend; while comparing queries or access
+             analyses, a second map beside it, moving in step -->
         <div class="cal-map-panes">
           <div class="cal-map-pane">
             <cal-map
@@ -179,7 +179,8 @@
               :selected-geoid="selectedAggregationGeoid"
               :camera="mapsSplit ? linkedCamera : undefined"
               :access="accessMapState"
-              :access-comparison="accessComparison.comparing ? 'A' : undefined"
+              :fade-service="accessComparison.comparing"
+              :hide-legend="accessComparison.comparing"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
               @toggle-geography="toggleGeography"
@@ -252,21 +253,13 @@
             <div v-if="comparing" class="cal-map-pane-label">
               Current query
             </div>
-            <cal-access-map-badge
-              v-else-if="accessCompareRows.length === 2"
-              class="cal-map-pane-label"
-              :label="accessCompareRows[0]!.label"
-              :stop-name="accessCompareRows[0]!.stopName"
-              :loading="accessCompareRows[0]!.analysis.showLoading"
-              :error="accessCompareRows[0]!.analysis.error"
-              :empty="accessCompareRows[0]!.analysis.empty"
-              :cancelled="accessCompareRows[0]!.analysis.cancelled"
-              @retry="accessCompareRows[0]!.analysis.retry()"
-            />
-            <cal-access-map-loading
-              v-if="accessCompareRows.length === 2"
-              :loading="accessCompareRows[0]!.analysis.showLoading"
-              @cancel="accessCompareRows[0]!.analysis.cancel()"
+            <cal-access-map-status
+              v-else-if="accessPair"
+              :label="accessPair.a.label"
+              :stop-name="accessPair.a.stopName"
+              v-bind="accessPair.a.status"
+              @cancel="accessPair.a.analysis.cancel()"
+              @retry="accessPair.a.analysis.retry()"
             />
             <div v-if="acsDatasetLabel" class="cal-acs-vintage">
               Showing data for {{ acsDatasetLabel }}
@@ -326,31 +319,25 @@
               :flex-display-features="flexDisplayFeatures"
               :selected-geoid="selectedAggregationGeoid"
               :access="accessComparison.second.mapState"
-              access-comparison="B"
+              fade-service
+              hide-legend
+              hide-link
               @select-aggregation="onSelectAggregation"
               @access="accessComparison.request"
             />
-            <cal-access-map-badge
-              v-if="accessCompareRows.length === 2"
-              class="cal-map-pane-label"
-              :label="accessCompareRows[1]!.label"
-              :stop-name="accessCompareRows[1]!.stopName"
-              :loading="accessCompareRows[1]!.analysis.showLoading"
-              :error="accessCompareRows[1]!.analysis.error"
-              :empty="accessCompareRows[1]!.analysis.empty"
-              :cancelled="accessCompareRows[1]!.analysis.cancelled"
-              @retry="accessCompareRows[1]!.analysis.retry()"
-            />
-            <cal-access-map-loading
-              v-if="accessCompareRows.length === 2"
-              :loading="accessCompareRows[1]!.analysis.showLoading"
-              @cancel="accessCompareRows[1]!.analysis.cancel()"
+            <cal-access-map-status
+              v-if="accessPair"
+              :label="accessPair.b.label"
+              :stop-name="accessPair.b.stopName"
+              v-bind="accessPair.b.status"
+              @cancel="accessPair.b.analysis.cancel()"
+              @retry="accessPair.b.analysis.retry()"
             />
           </div>
         </div>
 
         <cal-access-compare-drawer
-          v-if="accessComparison.comparing && access.params"
+          v-if="accessPair && access.params"
           :params="access.params"
           :can-zoom="canZoomToAccess"
           :unit-system="unitSystem"
@@ -359,7 +346,7 @@
           @end="accessComparison.stop()"
         >
           <cal-access-compare-row
-            v-for="m of accessCompareRows"
+            v-for="m of [accessPair.a, accessPair.b]"
             :key="m.label"
             :label="m.label"
             :params="m.analysis.params!"
@@ -1515,17 +1502,25 @@ const comparing = computed(() => comparisonName.value !== undefined)
 // access analysis
 const mapsSplit = computed(() => comparing.value || accessComparison.comparing)
 
-// An access comparison's two analyses, a row of settings for each
-const accessCompareRows = computed(() => [
-  { label: 'A', analysis: access, stopName: access.stopName, request: access.request },
-  { label: 'B', analysis: accessComparison.second, stopName: accessComparison.stopName, request: accessComparison.request },
-].filter(m => !!m.analysis.params))
+// An access comparison's two analyses, while there is one
+const accessPair = computed(() => {
+  const second = accessComparison.second
+  return access.params && second.params
+    ? {
+        a: { label: 'A', analysis: access, status: accessStatus(access), stopName: access.stopName, request: access.request },
+        b: { label: 'B', analysis: second, status: accessStatus(second), stopName: accessComparison.stopName, request: accessComparison.request },
+      }
+    : undefined
+})
+
+function accessStatus ({ showLoading: loading, error, empty, cancelled }: typeof access) {
+  return { loading, error, empty, cancelled }
+}
 
 // Once neither area is still on its way, and there's one to zoom to
 const canZoomToAccess = computed(() => {
-  const analyses = accessCompareRows.value.map(m => m.analysis)
-  return analyses.every(a => a.bands.length > 0 || a.error || a.cancelled)
-    && analyses.some(a => a.bands.length > 0 && !a.empty)
+  const analyses = [access, accessComparison.second]
+  return analyses.every(a => a.bands.length > 0 || a.error || a.cancelled) && analyses.some(a => a.download)
 })
 
 // Splits the map to compare access analyses, with the open one's area in view
@@ -1825,7 +1820,7 @@ function itemHelper (p: string): string {
   pointer-events: none;
 }
 
-// Which query each map of a comparison shows
+// Which query each map of a query comparison shows
 .cal-map-pane-label {
   top: 12px;
 }

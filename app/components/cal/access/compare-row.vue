@@ -24,7 +24,7 @@
       @update:model-value="$emit('update', { date: String($event) })"
     >
       <option v-for="d of dates" :key="d" :value="d">
-        {{ fmtDate(parseDate(d), 'EEE, MMM d') }}
+        {{ formatServiceDate(d, 'EEE, MMM d') }}
       </option>
     </cat-select>
     <cal-access-time-field :time="params.time" @update="$emit('update', $event)" />
@@ -34,7 +34,7 @@
 
 <script setup lang="ts">
 // One map's own settings in an access comparison, in a row under that map
-import { fmtDate, parseDate, type Point } from '~~/src/core'
+import { formatServiceDate, type Point } from '~~/src/core'
 import type { IsochroneParams } from '~~/src/tl'
 
 defineProps<{

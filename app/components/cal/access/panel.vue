@@ -8,8 +8,6 @@
       variant="dark"
       @close="requestClose"
     >
-      <!-- Toggle buttons bind ariaPressed and ariaLabel in an object: vue-tsc
-             reads the hyphenated attributes lint asks for as native ones. -->
       <div class="cal-access-row">
         <cal-access-direction-field :arrive-by="params.arriveBy" @update="update" />
         <cal-access-place-field class="cal-access-place" :place="params.place" :arrive-by="params.arriveBy" @move="$emit('move', $event)" />
@@ -46,6 +44,8 @@
       <cal-access-cutoffs-field :cutoffs="params.cutoffs" @update="update" />
 
       <!-- Walking alone, or transit of the route types beside it. -->
+      <!-- Toggle buttons bind ariaPressed and ariaLabel in an object: vue-tsc
+             reads the hyphenated attributes lint asks for as native ones. -->
       <cat-field label="Ride" label-size="small" grouped>
         <div class="control" role="group" aria-label="Ride">
           <cat-field addons>
@@ -103,17 +103,7 @@
             Cancel
           </cat-button>
         </div>
-        <p class="cal-access-status" aria-live="polite">
-          <span v-if="error" class="cal-access-error">Could not run the access analysis: {{ error }}</span>
-          <span v-else-if="empty">Nothing reachable within these settings.</span>
-          <template v-else-if="cancelled">
-            Calculation cancelled.
-            <cat-button variant="ghost" size="small" @click="$emit('retry')">
-              Retry
-            </cat-button>
-          </template>
-          <span v-else-if="loading" class="is-sr-only">Running the access analysis…</span>
-        </p>
+        <cal-access-status class="cal-access-panel-status" :loading="loading" :error="error" :empty="empty" :cancelled="cancelled" @retry="$emit('retry')" />
 
         <!-- The result's actions -->
         <div class="buttons cal-access-actions">
@@ -189,6 +179,7 @@ import { computed, ref } from 'vue'
 import { routeTypeIcons, routeTypeNames, type Point, type RouteType, type UnitSystem } from '~~/src/core'
 import {
   ISOCHRONE_ROUTE_TYPES,
+  isochroneModeRouteTypes,
   type IsochroneBand,
   type IsochroneMode,
   type IsochroneParams,
@@ -242,10 +233,7 @@ function update (next: Partial<IsochroneParams>) {
 }
 
 // Unlimited transit is every type the panel offers.
-const selectedRouteTypes = computed((): RouteType[] => {
-  const mode = props.params.mode
-  return mode.walkOnly ? [] : (mode.routeTypes ?? ISOCHRONE_ROUTE_TYPES)
-})
+const selectedRouteTypes = computed((): RouteType[] => isochroneModeRouteTypes(props.params.mode))
 
 function toggleRouteType (rt: RouteType, on: boolean) {
   const current = selectedRouteTypes.value
@@ -324,11 +312,6 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
   z-index: 30;
 }
 
-// Holds the status line, empty while there's nothing to say.
-.cal-access-status:empty {
-  display: none;
-}
-
 .cal-access-place {
   flex: 1;
   min-width: 0;
@@ -346,14 +329,8 @@ function setRender<K extends keyof IsochroneRenderOptions> (k: K, v: IsochroneRe
   flex: 0.9;
 }
 
-// As the trip panel's empty and error notes.
-.cal-access-status,
-.cal-access-error {
-  font-size: 12px;
+// As the trip panel's empty and error notes
+.cal-access-panel-status {
   margin: 6px 0;
-}
-
-.cal-access-error {
-  color: var(--bulma-danger);
 }
 </style>

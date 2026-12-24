@@ -52,6 +52,9 @@ describe('useAccessComparison', () => {
     await settle()
     expect(comparison.second.params).toEqual(access.params)
     expect(comparison.dates).toHaveLength(7)
+    // Its area is the first's, already in
+    expect(comparison.second.bands.length).toBeGreaterThan(0)
+    expect(queries).toHaveLength(1)
   })
 
   it('shares travel times, direction and walk, and keeps each one\'s day, time and ride', async () => {

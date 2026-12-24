@@ -103,6 +103,13 @@ const props = withDefaults(defineProps<{
 const skipUpdateStages = new Set(['departures'])
 
 let map: (maplibre.Map | undefined) = undefined
+// How strongly the service's layers show, unless faded
+const SERVICE_OPACITY = {
+  flexFill: ['coalesce', ['get', 'fill-opacity'], 0.25],
+  flexOutline: ['coalesce', ['get', 'stroke-opacity'], 0.8],
+  lines: ['coalesce', ['get', 'stroke-opacity'], 1.0],
+  points: ['coalesce', ['get', 'marker-opacity'], 1.0],
+} satisfies Record<string, maplibre.ExpressionSpecification>
 // Selected features, and the selected aggregation area, draw in this color.
 const HIGHLIGHT_COLOR = '#00FF00'
 const markerLayer = ref<maplibre.Marker[]>([])
@@ -828,7 +835,7 @@ function createLayers () {
       // Color from feature properties, fallback to gray
       'fill-color': ['coalesce', ['get', 'fill'], '#888888'],
       // Lower opacity for overlapping areas - can see through to fixed routes
-      'fill-opacity': ['coalesce', ['get', 'fill-opacity'], 0.25],
+      'fill-opacity': SERVICE_OPACITY.flexFill,
     }
   })
   // Solid outline layer for marked features
@@ -841,7 +848,7 @@ function createLayers () {
     paint: {
       'line-color': ['coalesce', ['get', 'stroke'], '#888888'],
       'line-width': ['coalesce', ['get', 'stroke-width'], 1.5],
-      'line-opacity': ['coalesce', ['get', 'stroke-opacity'], 0.8],
+      'line-opacity': SERVICE_OPACITY.flexOutline,
     }
   })
   // Dashed outline layer for unmarked features
@@ -854,7 +861,7 @@ function createLayers () {
     paint: {
       'line-color': ['coalesce', ['get', 'stroke'], '#888888'],
       'line-width': ['coalesce', ['get', 'stroke-width'], 1.5],
-      'line-opacity': ['coalesce', ['get', 'stroke-opacity'], 0.8],
+      'line-opacity': SERVICE_OPACITY.flexOutline,
       'line-dasharray': [4, 4],
     }
   })
@@ -867,7 +874,7 @@ function createLayers () {
     paint: {
       'line-color': ['coalesce', ['get', 'stroke'], '#000000'],
       'line-width': ['coalesce', ['get', 'stroke-width'], 2],
-      'line-opacity': ['coalesce', ['get', 'stroke-opacity'], 1.0],
+      'line-opacity': SERVICE_OPACITY.lines,
     }
   })
   map?.addLayer({
@@ -888,7 +895,7 @@ function createLayers () {
         14, ['coalesce', ['get', 'marker-radius'], 10], // At zoom 14: full base size
         16, ['*', ['coalesce', ['get', 'marker-radius'], 10], 1.25] // At zoom 16+: 125% of base size
       ],
-      'circle-opacity': ['coalesce', ['get', 'marker-opacity'], 1.0],
+      'circle-opacity': SERVICE_OPACITY.points,
     }
   })
 
@@ -1042,19 +1049,18 @@ function applyIsochroneFill () {
   }
 }
 
-// The paint that sets how strongly each layer of the service shows, as drawn
-// when it isn't faded
-const SERVICE_OPACITY: [layer: string, paint: 'fill-opacity' | 'line-opacity' | 'circle-opacity', opacity: maplibre.ExpressionSpecification][] = [
-  ['flex-polygons', 'fill-opacity', ['coalesce', ['get', 'fill-opacity'], 0.25]],
-  ['flex-polygons-outline-solid', 'line-opacity', ['coalesce', ['get', 'stroke-opacity'], 0.8]],
-  ['flex-polygons-outline-dashed', 'line-opacity', ['coalesce', ['get', 'stroke-opacity'], 0.8]],
-  ['lines', 'line-opacity', ['coalesce', ['get', 'stroke-opacity'], 1.0]],
-  ['points', 'circle-opacity', ['coalesce', ['get', 'marker-opacity'], 1.0]],
+// Which paint sets how strongly each layer of the service shows
+const SERVICE_LAYERS: [layer: string, paint: 'fill-opacity' | 'line-opacity' | 'circle-opacity', opacity: maplibre.ExpressionSpecification][] = [
+  ['flex-polygons', 'fill-opacity', SERVICE_OPACITY.flexFill],
+  ['flex-polygons-outline-solid', 'line-opacity', SERVICE_OPACITY.flexOutline],
+  ['flex-polygons-outline-dashed', 'line-opacity', SERVICE_OPACITY.flexOutline],
+  ['lines', 'line-opacity', SERVICE_OPACITY.lines],
+  ['points', 'circle-opacity', SERVICE_OPACITY.points],
 ]
 const SERVICE_FADE = 0.15
 
 function applyServiceFade () {
-  for (const [layer, paint, opacity] of SERVICE_OPACITY) {
+  for (const [layer, paint, opacity] of SERVICE_LAYERS) {
     if (map?.getLayer(layer)) {
       map.setPaintProperty(layer, paint, props.fadeService ? ['*', opacity, SERVICE_FADE] : opacity)
     }

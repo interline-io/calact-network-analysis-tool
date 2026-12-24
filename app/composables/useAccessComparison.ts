@@ -9,6 +9,7 @@ import { eachDayOfInterval } from 'date-fns'
 import { asDateString, parseDate } from '~~/src/core'
 import { memoryQuery, querySource, sharedKeysSource } from './pendingQuery'
 import { useAccessAnalysis, type AccessMapState, type AccessRequest, type UseAccessAnalysisDeps } from './useAccessAnalysis'
+import { isochroneFetcher, rememberLastIsochrone } from './useTransitlandIsochroneApi'
 
 const SHARED_KEYS = ['isoArriveBy', 'isoCutoffs', 'isoMaxWalk']
 // The second analysis's own keys, copied from the first as a comparison starts
@@ -34,7 +35,10 @@ export function useAccessComparison (deps: UseAccessComparisonDeps) {
     return eachDayOfInterval({ start, end }).map(d => asDateString(d)!)
   })
 
-  const first = reactive(useAccessAnalysis({ ...deps, dates }))
+  // The second starts as a copy, whose area is already in
+  const fetcher = rememberLastIsochrone(deps.fetcher ?? isochroneFetcher(deps.endpoint))
+
+  const first = reactive(useAccessAnalysis({ ...deps, dates, fetcher }))
 
   const { store, pending } = memoryQuery()
   const own = querySource(pending)
@@ -44,7 +48,7 @@ export function useAccessComparison (deps: UseAccessComparisonDeps) {
     // Closed, and asking the router for nothing, unless comparing
     date: computed(() => comparing.value ? deps.date.value : undefined),
     dates,
-    beforeOpen: undefined,
+    fetcher,
   }))
 
   function start () {
@@ -57,7 +61,6 @@ export function useAccessComparison (deps: UseAccessComparisonDeps) {
   function stop () {
     comparing.value = false
     pending.discard()
-    store.value = {}
   }
 
   // Unlinked, the second analysis stays where it is until it's moved. Linked
