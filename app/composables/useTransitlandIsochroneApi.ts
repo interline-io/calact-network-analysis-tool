@@ -33,6 +33,23 @@ export function isochroneFetcher (url: string): IsochroneFetcher {
   }
 }
 
+// Answers a query itself when it's the one just answered, as when a copy of an
+// analysis opens beside it. A failure isn't kept, whatever its status, so a
+// retry asks again.
+export function rememberLastIsochrone (fetcher: IsochroneFetcher): IsochroneFetcher {
+  let last: { key: string, answer: Awaited<ReturnType<IsochroneFetcher>> } | undefined
+  return async (query, signal) => {
+    const key = query.toString()
+    if (last?.key === key) {
+      return last.answer
+    }
+    const answer = await fetcher(query, signal)
+    const failed = parseIsochroneResponse(answer.status, answer.body, []).error !== undefined
+    last = failed ? undefined : { key, answer }
+    return answer
+  }
+}
+
 export interface UseTransitlandIsochroneApiReturn {
   // Shortest time first; empty while none are open, or none have arrived.
   bands: ShallowRef<IsochroneBand[]>

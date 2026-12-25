@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Download, type Page, type Route } from '@playwright/test'
 import { isochroneRecording } from '../isochrone-recordings'
-import { loadScenario, openExplorer } from './helpers'
+import { loadScenario, openExplorer, openRail } from './helpers'
 
 // Access analysis (#486). It runs only against a loaded browse query, so
 // each test runs one on the local tlserver test database. tlrouter can't run
@@ -255,5 +255,50 @@ test.describe('Starting an access analysis', () => {
     await page.getByRole('button', { name: 'Reset and start a new query' }).click()
     await expect(panel(page)).toHaveCount(0)
     await expect(page).not.toHaveURL(/isoPlace|isoCutoffs/)
+  })
+})
+
+test.describe('Comparing two access analyses', () => {
+  test('splits the map within the loaded query, linked until unlinked', async ({ page }) => {
+    const requests = await routeIsochrone(page, 'leaving-from')
+    await runQuery(page, `isoPlace=${PLACE}`)
+    // From beside another tab, which gives way to the maps
+    await openRail(page, 'Filter')
+    await panel(page).getByRole('button', { name: 'Compare with another place, day or time' }).click({ timeout: 15000 })
+    const panes = page.locator('.cal-map-pane')
+    await expect(panes).toHaveCount(2)
+    await expect(page.locator('.cal-filter')).toHaveCount(0)
+    const row = (label: string) => page.getByRole('group', { name: `Map ${label}` })
+    const place = (label: string) => row(label).getByLabel('Latitude, longitude')
+    await expect(panel(page)).toHaveCount(0)
+    await expect(place('B')).toHaveValue(PLACE)
+
+    // One map's day
+    await row('B').getByLabel('Date').selectOption('2025-11-22')
+    await expect.poll(() => requests.at(-1)!.searchParams.get('date')).toBe('2025-11-22')
+    await expect(row('A').getByLabel('Date')).toHaveValue('2025-11-17')
+
+    await row('B').getByRole('button', { name: 'Ride: All transit' }).click()
+    await page.getByRole('option', { name: 'Walk only' }).click()
+    await expect.poll(() => requests.at(-1)!.searchParams.get('mode')).toBe('WALK')
+    await page.keyboard.press('Escape')
+    await expect(row('A').getByRole('button', { name: 'Ride: All transit' })).toBeVisible()
+
+    // Both maps' place, then one's
+    await place('B').fill('45.53,-122.66')
+    await place('B').press('Enter')
+    await expect(place('A')).toHaveValue('45.530000,-122.660000')
+    const lock = row('B').getByRole('button', { name: 'Same place on both maps' })
+    await expect(lock).toHaveAttribute('aria-pressed', 'true')
+    await lock.click()
+    await expect(row('A').getByRole('button', { name: 'Same place on both maps' })).toHaveAttribute('aria-pressed', 'false')
+    await place('B').fill('45.52,-122.68')
+    await place('B').press('Enter')
+    await expect(place('B')).toHaveValue('45.520000,-122.680000')
+    await expect(place('A')).toHaveValue('45.530000,-122.660000')
+
+    await page.getByRole('button', { name: 'Exit comparison' }).click()
+    await expect(panes).toHaveCount(1)
+    await expect(panel(page).getByLabel('Latitude, longitude')).toHaveValue('45.530000,-122.660000')
   })
 })
