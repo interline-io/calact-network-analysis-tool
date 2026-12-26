@@ -13,6 +13,16 @@
         <cal-access-place-field class="cal-access-place" :place="params.place" :arrive-by="params.arriveBy" @move="$emit('move', $event)" />
       </div>
 
+      <cat-button
+        v-if="canCompare"
+        class="mb-3"
+        size="small"
+        icon-left="compare"
+        @click="$emit('compare')"
+      >
+        Compare with another place, day or time
+      </cat-button>
+
       <div class="cal-access-row">
         <!-- The loaded browse query's start date, which the analysis runs
              against: shown, not chosen. -->
@@ -78,17 +88,6 @@
           </cat-field>
         </div>
       </cat-field>
-
-      <!-- Of the settings above, so with them -->
-      <cat-button
-        v-if="canCompare"
-        class="mb-3"
-        size="small"
-        icon-left="compare"
-        @click="$emit('compare')"
-      >
-        Compare with another place, day or time
-      </cat-button>
 
       <!-- The result's status and actions. While a request runs, once it
              has taken a while, they're covered; a click on the cover, or its
