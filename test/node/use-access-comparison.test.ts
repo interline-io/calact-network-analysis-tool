@@ -89,6 +89,18 @@ describe('useAccessComparison', () => {
     expect(comparison.second.params?.place).toEqual(ELSEWHERE)
   })
 
+  it('asks once for a change to both while they match', async () => {
+    const { queries, access, comparison } = setup()
+    comparison.start()
+    await settle()
+    const asked = queries.length
+    await access.update({ arriveBy: true })
+    await settle()
+    expect(queries).toHaveLength(asked + 1)
+    expect(access.bands.length).toBeGreaterThan(0)
+    expect(comparison.second.bands.length).toBeGreaterThan(0)
+  })
+
   it('returns the first to the query\'s date as it stops, and stops with it', async () => {
     const { date, access, comparison } = setup()
     comparison.start()

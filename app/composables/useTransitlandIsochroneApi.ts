@@ -33,20 +33,58 @@ export function isochroneFetcher (url: string): IsochroneFetcher {
   }
 }
 
-// Answers a query itself when it's the one just answered, as when a copy of an
-// analysis opens beside it. A failure isn't kept, whatever its status, so a
-// retry asks again.
-export function rememberLastIsochrone (fetcher: IsochroneFetcher): IsochroneFetcher {
-  let last: { key: string, answer: Awaited<ReturnType<IsochroneFetcher>> } | undefined
+// Shares the router's answers between analyses: one request for those asking
+// the same query at once, and none for the query just answered, as when a copy
+// of an analysis opens beside it. An asker that aborts stops waiting, and the
+// request stops with the last of them. A failure isn't kept, whatever its
+// status, so a retry asks again.
+export function shareIsochrones (fetcher: IsochroneFetcher): IsochroneFetcher {
+  type Answer = Awaited<ReturnType<IsochroneFetcher>>
+  interface Running { answer: Promise<Answer>, controller: AbortController, askers: number }
+  const running = new Map<string, Running>()
+  let last: { key: string, answer: Answer } | undefined
+
+  function run (key: string, query: URLSearchParams): Running {
+    const controller = new AbortController()
+    const request: Running = {
+      controller,
+      askers: 0,
+      answer: fetcher(query, controller.signal).then((answer) => {
+        const failed = parseIsochroneResponse(answer.status, answer.body, []).error !== undefined
+        last = failed ? undefined : { key, answer }
+        return answer
+      }).finally(() => { forget(key, request) }),
+    }
+    running.set(key, request)
+    return request
+  }
+
+  // A later request for the same query may have taken its place
+  function forget (key: string, request: Running) {
+    if (running.get(key) === request) {
+      running.delete(key)
+    }
+  }
+
   return async (query, signal) => {
+    signal.throwIfAborted()
     const key = query.toString()
     if (last?.key === key) {
       return last.answer
     }
-    const answer = await fetcher(query, signal)
-    const failed = parseIsochroneResponse(answer.status, answer.body, []).error !== undefined
-    last = failed ? undefined : { key, answer }
-    return answer
+    const request = running.get(key) ?? run(key, query)
+    request.askers++
+    return new Promise<Answer>((resolve, reject) => {
+      const leave = () => {
+        reject(signal.reason)
+        if (--request.askers === 0) {
+          forget(key, request)
+          request.controller.abort()
+        }
+      }
+      signal.addEventListener('abort', leave, { once: true })
+      request.answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', leave))
+    })
   }
 }
 

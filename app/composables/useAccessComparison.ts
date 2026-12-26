@@ -9,7 +9,7 @@ import { eachDayOfInterval } from 'date-fns'
 import { asDateString, parseDate } from '~~/src/core'
 import { memoryQuery, querySource, sharedKeysSource } from './pendingQuery'
 import { useAccessAnalysis, type AccessMapState, type AccessRequest, type UseAccessAnalysisDeps } from './useAccessAnalysis'
-import { isochroneFetcher, rememberLastIsochrone } from './useTransitlandIsochroneApi'
+import { isochroneFetcher, shareIsochrones } from './useTransitlandIsochroneApi'
 
 const SHARED_KEYS = ['isoArriveBy', 'isoCutoffs', 'isoMaxWalk']
 // The second analysis's own keys, copied from the first as a comparison starts
@@ -35,8 +35,9 @@ export function useAccessComparison (deps: UseAccessComparisonDeps) {
     return eachDayOfInterval({ start, end }).map(d => asDateString(d)!)
   })
 
-  // The second starts as a copy, whose area is already in
-  const fetcher = rememberLastIsochrone(deps.fetcher ?? isochroneFetcher(deps.endpoint))
+  // The second starts as a copy, whose area is already in, and may ask what the
+  // first is asking
+  const fetcher = shareIsochrones(deps.fetcher ?? isochroneFetcher(deps.endpoint))
 
   const first = reactive(useAccessAnalysis({ ...deps, dates, fetcher }))
 
