@@ -272,6 +272,7 @@ test.describe('Comparing two access analyses', () => {
     const place = (label: string) => row(label).getByLabel('Latitude, longitude')
     await expect(panel(page)).toHaveCount(0)
     await expect(place('B')).toHaveValue(PLACE)
+    await expect(row('B').getByLabel('Leave at')).toHaveValue('08:00')
 
     // One map's day
     await row('B').getByLabel('Date').selectOption('2025-11-22')

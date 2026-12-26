@@ -6,6 +6,7 @@
       :key="timeKey"
       size="small"
       icon="clock"
+      v-bind="{ ariaLabel: arriveBy ? 'Arrive by' : 'Leave at' }"
       :model-value="parseTime(`${time}:00`)"
       @update:model-value="onTime"
     />
@@ -18,7 +19,7 @@ import { ref } from 'vue'
 import { fmtTime, parseTime } from '~~/src/core'
 import type { IsochroneParams } from '~~/src/tl'
 
-defineProps<{ time: string }>()
+defineProps<{ time: string, arriveBy: boolean }>()
 const emit = defineEmits<{ update: [next: Partial<IsochroneParams>] }>()
 
 // Undefined while a time is half typed or cleared: wait for the rest, and

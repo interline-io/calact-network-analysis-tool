@@ -27,7 +27,7 @@
         {{ formatServiceDate(d, 'EEE, MMM d') }}
       </option>
     </cat-select>
-    <cal-access-time-field :time="params.time" @update="$emit('update', $event)" />
+    <cal-access-time-field :time="params.time" :arrive-by="params.arriveBy" @update="$emit('update', $event)" />
     <cal-access-ride-menu :mode="params.mode" @update="$emit('update', $event)" />
   </div>
 </template>

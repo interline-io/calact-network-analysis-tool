@@ -31,7 +31,7 @@
           />
         </cat-field>
         <cat-field class="cal-access-time" :label="params.arriveBy ? 'Arrive by' : 'Leave at'" label-size="small">
-          <cal-access-time-field :time="params.time" @update="update" />
+          <cal-access-time-field :time="params.time" :arrive-by="params.arriveBy" @update="update" />
         </cat-field>
         <cal-access-max-walk-field
           class="cal-access-walk"

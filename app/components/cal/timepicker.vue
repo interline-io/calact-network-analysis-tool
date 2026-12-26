@@ -7,6 +7,7 @@
       :class="inputClasses"
       :value="timeString"
       :disabled="disabled"
+      :aria-label="ariaLabel"
       @input="handleInput"
     >
     <span v-if="icon" class="icon is-left">
@@ -39,6 +40,11 @@ interface Props {
    * Whether the input is disabled.
    */
   disabled?: boolean
+
+  /**
+   * The input's name, where no visible label gives it one.
+   */
+  ariaLabel?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {

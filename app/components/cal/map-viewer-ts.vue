@@ -1061,7 +1061,15 @@ const SERVICE_LAYERS: [layer: string, paint: 'fill-opacity' | 'line-opacity' | '
 ]
 const SERVICE_FADE = 0.15
 
+// Cluster markers are elements over the map, outside its layers
+function clusterMarkerOpacity (): string {
+  return props.fadeService ? String(SERVICE_FADE) : '1'
+}
+
 function applyServiceFade () {
+  for (const marker of clusterMarkerLayer.value) {
+    marker.setOpacity(clusterMarkerOpacity())
+  }
   for (const [layer, paint, opacity] of SERVICE_LAYERS) {
     if (map?.getLayer(layer)) {
       map.setPaintProperty(layer, paint, props.fadeService ? ['*', opacity, SERVICE_FADE] : opacity)
@@ -1398,7 +1406,7 @@ function drawClusterMarkers (specs: { id: string, point: Point, colors: string[]
     el.style.boxShadow = '0 0 2px rgba(0, 0, 0, 0.5)'
     el.style.background = clusterConicGradient(spec.colors)
     el.style.pointerEvents = 'none'
-    const marker = new maplibre.Marker({ element: el })
+    const marker = new maplibre.Marker({ element: el, opacity: clusterMarkerOpacity() })
       .setLngLat([spec.point.lon, spec.point.lat])
       .addTo(map)
     created.push(marker)
