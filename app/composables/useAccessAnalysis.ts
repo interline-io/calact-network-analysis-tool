@@ -1,13 +1,14 @@
 // An access analysis (#486): the area a rider can reach from a place, or the
 // area that can reach it, within a set of travel times. It runs only against
-// a loaded browse query, on that query's start date. Its other settings live
-// in the URL, so a link reopens it once its query runs: isoPlace is set while
-// one is open, and every other key is written only when it differs from its
-// default, which follows the query's filter start time and route types. Its
+// a loaded browse query, on that query's start date, or another of its days
+// while two are compared. Its other settings live in a query, the URL for the
+// page's own, so a link reopens it once its browse query runs: isoPlace is set
+// while one is open, and every other key is written only when it differs from
+// its default, which follows the filter's start time and route types. Its
 // bands come from the Transitland routing API (useTransitlandIsochroneApi).
-// tne.vue calls this and wires the result to the panel and the map.
+// useAccessComparison calls this for the page's analysis and the second one.
 
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 import { fmtTime, type Feature, type Point, type RouteType } from '~~/src/core'
 import {
   ISOCHRONE_DEFAULT_CUTOFFS,
@@ -44,8 +45,9 @@ export interface AccessMapState {
   // The place, while an analysis is open: a destination for arrive-by
   place?: Point
   arriveBy: boolean
-  // Increments to fit the map to the bands
+  // Increments to fit the map to the bands, or to zoomTo
   zoomKey: number
+  zoomTo?: Feature[]
   // The bands and place to download, once there are bands
   download?: IsochroneDownload
 }
@@ -57,11 +59,14 @@ export type AccessRequest
     | { kind: 'move', place: Point }
 
 export interface UseAccessAnalysisDeps {
-  // The query the settings are kept in, the page's URL
+  // The query the settings are kept in
   source: QuerySource
   // The loaded browse query's start date (yyyy-MM-dd); undefined while none
   // is loaded, when there's nothing to run an analysis against
   date: Ref<string | undefined>
+  // Days to choose another date from, as while comparing two analyses; the
+  // date is fixed without them. A chosen day isn't kept in the URL.
+  dates?: Ref<string[] | undefined>
   // Its filter's start time and route types, which the settings default to
   startTime: Ref<Date | undefined>
   selectedRouteTypes: Ref<RouteType[] | undefined>
@@ -83,13 +88,17 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
     maxWalk: ISOCHRONE_DEFAULT_MAX_WALK,
   }))
 
+  // The day chosen from `dates`, forgotten when there's no longer a choice
+  const chosenDate = ref<string>()
+  watch(() => !!deps.dates?.value, () => { chosenDate.value = undefined }, { flush: 'sync' })
+  const date = computed(() => deps.dates?.value?.find(d => d === chosenDate.value) ?? deps.date.value)
+
   // The open analysis's settings; undefined while none is open, or no query
   // is loaded to run it against
   const params = computed((): IsochroneParams | undefined => {
     const q = query.value
     const place = parseIsochronePlace(q.isoPlace?.toString())
-    const date = deps.date.value
-    if (!place || !date) {
+    if (!place || !date.value) {
       return undefined
     }
     const d = defaults.value
@@ -98,7 +107,7 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
     return {
       place,
       arriveBy: q.isoArriveBy === 'true',
-      date,
+      date: date.value,
       time: isClockTime(time) ? time : d.time,
       cutoffs: parseIsochroneUrlCutoffs(q.isoCutoffs?.toString()) ?? d.cutoffs,
       mode: parseIsochroneUrlMode(q.isoMode?.toString()) ?? d.mode,
@@ -147,6 +156,9 @@ export function useAccessAnalysis (deps: UseAccessAnalysisDeps) {
   function update (next: Partial<IsochroneParams>): Promise<void> {
     const d = defaults.value
     const out: Record<string, string | undefined> = {}
+    if (next.date !== undefined) {
+      chosenDate.value = next.date
+    }
     if (next.place) {
       out.isoPlace = formatIsochronePlace(next.place)
     }

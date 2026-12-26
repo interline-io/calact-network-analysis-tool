@@ -82,6 +82,12 @@ export function isochroneModeParam (mode: IsochroneMode): string {
   return ['TRANSIT', ...subtypes].join(',')
 }
 
+// The route types a mode rides: none for walking alone, and every one for
+// transit that names none
+export function isochroneModeRouteTypes (mode: IsochroneMode): RouteType[] {
+  return mode.walkOnly ? [] : [...(mode.routeTypes ?? ISOCHRONE_ROUTE_TYPES)]
+}
+
 // A mode in one form for each choice: route types the router knows, in
 // order; none is walking alone, and all is every type (none named), as the
 // router reads them.

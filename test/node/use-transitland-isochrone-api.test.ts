@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
-import { useTransitlandIsochroneApi, type IsochroneFetcher } from '../../app/composables/useTransitlandIsochroneApi'
+import { shareIsochrones, useTransitlandIsochroneApi, type IsochroneFetcher } from '../../app/composables/useTransitlandIsochroneApi'
 import type { IsochroneParams } from '../../src/tl'
 import { isochroneRecording } from '../isochrone-recordings'
 
@@ -246,5 +246,62 @@ describe('useTransitlandIsochroneApi', () => {
     await settle()
     expect(calls[1]!.query.get('cellSize')).toBe('50')
     scope.stop()
+  })
+})
+
+describe('shareIsochrones', () => {
+  const ask = (fetcher: IsochroneFetcher, time: string) => fetcher(new URLSearchParams({ time }), new AbortController().signal)
+
+  it('answers the query just answered itself, and asks any other', async () => {
+    const { status, body } = isochroneRecording('leaving-from')
+    const fetcher = vi.fn<IsochroneFetcher>(async () => ({ status, body }))
+    const remembering = shareIsochrones(fetcher)
+    await ask(remembering, '08:00')
+    expect(await ask(remembering, '08:00')).toEqual({ status, body })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    await ask(remembering, '09:00')
+    await ask(remembering, '08:00')
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('asks again after a failure, whatever its status', async () => {
+    for (const failure of [{ status: 500, body: '' }, { status: 200, body: '<html>' }, { status: 200, body: '{"error":"down"}' }]) {
+      const fetcher = vi.fn<IsochroneFetcher>(async () => failure)
+      const remembering = shareIsochrones(fetcher)
+      await ask(remembering, '08:00')
+      await ask(remembering, '08:00')
+      expect(fetcher).toHaveBeenCalledTimes(2)
+    }
+  })
+
+  it('sends one request for those asking the same query at once', async () => {
+    const { calls, fetcher } = controlledFetcher()
+    const sharing = shareIsochrones(fetcher)
+    const answers = [ask(sharing, '08:00'), ask(sharing, '08:00')]
+    ask(sharing, '09:00')
+    expect(calls).toHaveLength(2)
+    calls[0]!.resolve(isochroneRecording('leaving-from'))
+    const [a, b] = await Promise.all(answers)
+    expect(a).toBe(b)
+  })
+
+  it('lets one asker stop without the other, and stops the request with the last', async () => {
+    const { calls, fetcher } = controlledFetcher()
+    const sharing = shareIsochrones(fetcher)
+    const query = new URLSearchParams({ time: '08:00' })
+    const [one, two] = [new AbortController(), new AbortController()]
+    const first = sharing(query, one.signal)
+    const second = sharing(query, two.signal)
+    one.abort()
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+    expect(calls[0]!.signal.aborted).toBe(false)
+    two.abort()
+    await expect(second).rejects.toMatchObject({ name: 'AbortError' })
+    expect(calls[0]!.signal.aborted).toBe(true)
+    // Asked again, it isn't left waiting on the stopped one
+    const again = ask(sharing, '08:00')
+    expect(calls).toHaveLength(2)
+    calls[1]!.resolve(isochroneRecording('leaving-from'))
+    expect((await again).status).toBe(200)
   })
 })

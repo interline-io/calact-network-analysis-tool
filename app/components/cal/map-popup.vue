@@ -117,7 +117,7 @@
           <span>Show trip information</span>
         </button>
         <button
-          v-if="feature.featureType === 'stop' && offersAccess"
+          v-if="hasAccessAction"
           class="button is-small"
           @click="$emit('accessAnalysis', feature.featureId)"
         >
@@ -134,7 +134,7 @@
         </button>
         <!-- Its row in the Reports tab's table, where it is one. -->
         <button
-          v-if="feature.inTable"
+          v-if="hasTableAction"
           class="button is-small"
           @click="$emit('seeInTable')"
         >
@@ -219,6 +219,8 @@ const props = defineProps<{
   total: number
   // The map offers an access analysis from a stop
   offersAccess?: boolean
+  // Leave out the actions that lead away from the map
+  mapOnly?: boolean
 }>()
 
 defineEmits<{
@@ -236,9 +238,11 @@ defineEmits<{
 
 const hasMultiple = computed(() => props.total > 1)
 
-const hasTripsAction = computed(() => ['stop', 'route', 'cluster'].includes(props.feature.featureType))
-const hasTransfersAction = computed(() => ['stop', 'cluster'].includes(props.feature.featureType))
-const hasActions = computed(() => hasTripsAction.value || !!props.feature.inTable)
+const hasTripsAction = computed(() => !props.mapOnly && ['stop', 'route', 'cluster'].includes(props.feature.featureType))
+const hasTransfersAction = computed(() => !props.mapOnly && ['stop', 'cluster'].includes(props.feature.featureType))
+const hasAccessAction = computed(() => props.feature.featureType === 'stop' && !!props.offersAccess)
+const hasTableAction = computed(() => !props.mapOnly && !!props.feature.inTable)
+const hasActions = computed(() => hasTripsAction.value || hasAccessAction.value || hasTableAction.value)
 </script>
 
 <style scoped lang="scss">

@@ -154,8 +154,8 @@
           />
         </div>
 
-        <!-- The map and its legend; while comparing, the other query's map
-             beside the current one, moving in step -->
+        <!-- The map and its legend; while comparing queries or access
+             analyses, a second map beside it, moving in step -->
         <div class="cal-map-panes">
           <div class="cal-map-pane">
             <cal-map
@@ -173,12 +173,16 @@
               :loading-stage="loadingProgress?.currentStage"
               :panel-width="activeTabPanelWidth"
               :fit-overlay-key="fitOverlayKey"
-              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row || !!access.params"
+              :sidebar-panel-open="!!tripPanelSubject || !!selectedPanelData?.row || (!!access.params && !accessComparison.comparing)"
               :clear-selection-key="mapSelectionClearKey"
               :focus="mapFocus"
               :selected-geoid="selectedAggregationGeoid"
-              :camera="comparing ? linkedCamera : undefined"
-              :access="access.mapState"
+              :camera="mapsSplit ? linkedCamera : undefined"
+              :access="accessMapState"
+              :fade-service="accessComparison.comparing"
+              :hide-legend="accessComparison.comparing"
+              :hide-link="accessComparison.comparing"
+              :map-only="accessComparison.comparing"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
               @toggle-geography="toggleGeography"
@@ -193,7 +197,7 @@
             >
               <template #sidebar-top>
                 <cal-access-panel
-                  v-if="access.params"
+                  v-if="access.params && !accessComparison.comparing"
                   :params="access.params"
                   :stop-name="access.stopName"
                   :default-mode="access.defaultMode"
@@ -205,7 +209,9 @@
                   :cancelled="access.cancelled"
                   :render="access.render"
                   :download="access.download"
+                  :can-compare="!mapsSplit"
                   @update="access.update"
+                  @compare="compareAccess"
                   @move="(place: Point) => access.request({ kind: 'move', place })"
                   @update:render="Object.assign(access.render, $event)"
                   @zoom="access.zoom()"
@@ -249,6 +255,14 @@
             <div v-if="comparing" class="cal-map-pane-label">
               Current query
             </div>
+            <cal-access-map-status
+              v-else-if="accessPair"
+              :label="accessPair.a.label"
+              :stop-name="accessPair.a.stopName"
+              v-bind="accessPair.a.status"
+              @cancel="accessPair.a.analysis.cancel()"
+              @retry="accessPair.a.analysis.retry()"
+            />
             <div v-if="acsDatasetLabel" class="cal-acs-vintage">
               Showing data for {{ acsDatasetLabel }}
             </div>
@@ -291,7 +305,61 @@
               {{ comparisonName }}
             </div>
           </div>
+
+          <!-- The same query again, with the second access analysis -->
+          <div v-if="accessComparison.comparing" class="cal-map-pane">
+            <cal-map
+              v-model:camera="linkedCamera"
+              :scenario-params="scenarioParams"
+              :census-geographies-selected="censusGeographiesSelected"
+              :query-polygon="queryPolygon"
+              :scenario-filter-result="scenarioFilterResult"
+              :show-bbox="showBbox"
+              :choropleth-features="choroplethFeatures"
+              :stop-buffer-features="stopBufferFeatures"
+              :choropleth-classification="choroplethClassification"
+              :flex-display-features="flexDisplayFeatures"
+              :selected-geoid="selectedAggregationGeoid"
+              :access="accessComparison.second.mapState"
+              fade-service
+              hide-legend
+              hide-link
+              map-only
+              @select-aggregation="onSelectAggregation"
+              @access="accessComparison.request"
+            />
+            <cal-access-map-status
+              v-if="accessPair"
+              :label="accessPair.b.label"
+              :stop-name="accessPair.b.stopName"
+              v-bind="accessPair.b.status"
+              @cancel="accessPair.b.analysis.cancel()"
+              @retry="accessPair.b.analysis.retry()"
+            />
+          </div>
         </div>
+
+        <cal-access-compare-drawer
+          v-if="accessPair && access.params"
+          :params="access.params"
+          :can-zoom="canZoomToAccess"
+          :unit-system="unitSystem"
+          @update="access.update"
+          @zoom="access.zoom()"
+          @end="accessComparison.stop()"
+        >
+          <cal-access-compare-row
+            v-for="m of [accessPair.a, accessPair.b]"
+            :key="m.label"
+            :label="m.label"
+            :params="m.analysis.params!"
+            :dates="accessComparison.dates ?? []"
+            :locked="accessComparison.linked"
+            @update="m.analysis.update"
+            @move="(place: Point) => m.request({ kind: 'move', place })"
+            @update:locked="accessComparison.setLinked"
+          />
+        </cal-access-compare-drawer>
 
         <cal-compare-drawer
           v-if="comparing"
@@ -449,7 +517,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { useLazyQuery } from '@vue/apollo-composable'
 import { useBufferDetails } from '~/composables/useBufferDetails'
@@ -466,7 +534,7 @@ import { fetchModeBackend, sameInputValues } from '~/composables/scenarioInputs'
 import { useScenario } from '~/composables/useScenario'
 import { confirmDiscard, useNavGuard } from '~/composables/useNavGuard'
 import { useToastNotification } from '~/composables/useToastNotification'
-import { useAccessAnalysis } from '~/composables/useAccessAnalysis'
+import { useAccessComparison } from '~/composables/useAccessComparison'
 import { fvidsForVersions, geographyBboxQuery } from '~~/src/tl'
 import type {
   CensusDataset,
@@ -1303,9 +1371,11 @@ function onTripPanelClose () {
 // it, run against the loaded browse query's start date, and opened from a
 // stop's popup or the map's right-click menu (useAccessAnalysis.ts). It
 // shares the sidebar with the trip panel: opening one closes the other.
-const access = reactive(useAccessAnalysis({
+// Two can be compared on a split map (useAccessComparison.ts).
+const { access, accessMapState, accessComparison } = useAccessComparison({
   source: urlQuery,
   date: computed(() => runInputs.value?.startDate),
+  endDate: computed(() => runInputs.value?.endDate),
   startTime,
   selectedRouteTypes: scenarioParams.filters.selectedRouteTypes,
   endpoint: useApiEndpoint('/routing/isochrone', 'default'),
@@ -1314,7 +1384,7 @@ const access = reactive(useAccessAnalysis({
       onTripPanelClose()
     }
   },
-}))
+})
 // Kept, not only shown: one hidden while a run loads, or after one fails,
 // would come back beside the trip panel with the next run.
 watch(tripPanelOpenedSubject, (subject) => {
@@ -1431,6 +1501,40 @@ watch(() => [scenarioData.value, scenarioData.value?.stops.length, scenarioData.
 // The query on the right-hand map, while comparing
 const comparisonName = ref<string>()
 const comparing = computed(() => comparisonName.value !== undefined)
+// Two maps side by side: another query's, or this query's with a second
+// access analysis
+const mapsSplit = computed(() => comparing.value || accessComparison.comparing)
+
+// An access comparison's two analyses, while there is one
+const accessPair = computed(() => {
+  const second = accessComparison.second
+  return access.params && second.params
+    ? {
+        a: { label: 'A', analysis: access, status: accessStatus(access), stopName: access.stopName, request: access.request },
+        b: { label: 'B', analysis: second, status: accessStatus(second), stopName: second.stopName, request: accessComparison.request },
+      }
+    : undefined
+})
+
+function accessStatus ({ showLoading: loading, error, empty, cancelled }: typeof access) {
+  return { loading, error, empty, cancelled }
+}
+
+// Once neither area is still on its way, and there's one to zoom to
+const canZoomToAccess = computed(() => {
+  const analyses = [access, accessComparison.second]
+  return analyses.every(a => a.bands.length > 0 || a.empty || a.error || a.cancelled) && analyses.some(a => a.download)
+})
+
+// Splits the map to compare access analyses, with the open one's area in view
+async function compareAccess () {
+  activeTab.value = { tab: 'map', sub: '' }
+  // An open popup would offer what leads away from the maps
+  mapSelectionClearKey.value++
+  accessComparison.start()
+  await nextTick()
+  access.zoom()
+}
 const showComparisonPicker = ref(false)
 
 // The view both maps share while comparing: the current map's last view
@@ -1441,6 +1545,7 @@ const linkedCamera = shallowRef<MapCamera>()
 // can't run gets a notice that offers to open the query in a new tab.
 async function compareQuery (name: string, query: LocationQuery) {
   showComparisonPicker.value = false
+  accessComparison.stop()
   // The previous comparison goes, rather than stay on the map while this
   // one's area loads
   comparison.clear()
@@ -1628,7 +1733,7 @@ const menuRailItems: RailItem[] = [
 // Why a rail tab is unavailable, or '' when it's available. A comparison
 // shows only the maps.
 function railItemBlock (item: RailItem): string {
-  if (comparing.value && item.tab !== 'map') {
+  if (mapsSplit.value && item.tab !== 'map') {
     return 'Exit the comparison first'
   }
   if (item.requiresScenario && !scenarioFilterResult.value) {
@@ -1721,7 +1826,7 @@ function itemHelper (p: string): string {
   pointer-events: none;
 }
 
-// Which query each map of a comparison shows
+// Which query each map of a query comparison shows
 .cal-map-pane-label {
   top: 12px;
 }
