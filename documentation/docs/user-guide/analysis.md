@@ -4,9 +4,9 @@ icon: lucide/route
 
 # Analysis
 
-Select **Advanced Analyses** in the sidebar for additional reports and exports.
+Select **Advanced Analyses** in the sidebar for additional reports and exports. This functionality can also be accessed from the main query builder.
 
-### WSDOT Frequent Transit Service Study
+## WSDOT Frequent Transit Service Study
 
 See how frequent service is at stops in your area and how many people live nearby.
 
@@ -21,7 +21,7 @@ Choose a **weekday date**, a **weekend date**, and the census boundary and popul
 
 The results include a map and tables showing stops by rating and the population living near them.
 
-### WSDOT Transit Stops and Transit Routes
+## WSDOT Transit Stops and Transit Routes
 
 Export stops and routes in your area for planning or mapping. The export includes standard transit schedule fields, stop service levels, and the source feed and version. Only stops served by active routes are included.
 
@@ -31,7 +31,7 @@ Choose a **weekday date**, a **weekend date**, and the census datasets. There is
 
     Download **CSV** for spreadsheets or **GeoJSON** for GIS maps.
 
-### NTD Annual Agency Metrics for VisionEval
+## NTD Annual Agency Metrics for VisionEval
 
 Create CSV files for VisionEval, a policy modeling tool, using annual National Transit Database data. This analysis does **not** use your map area.
 
