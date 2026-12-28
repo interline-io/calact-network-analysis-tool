@@ -15,7 +15,7 @@ The Network Analysis Tool (NAT) was created with two purposes in mind:
 
 NAT uses transit and census data to help users explore service in a selected area and date range. Results can be viewed in maps, tables, and reports.
 
-[insert screenshot: NAT homepage]
+NAT allows users to explore transit service interactively, understanding issues such as geographic and population coverage with filters such as frequent service and time of day. NAT is designed around schedule data—it does not currently integrate realtime data (e.g. GTFS-RT) or historical service data (e.g. TIDES).
 
 ## Who it's for
 

@@ -41,9 +41,3 @@ NAT is a web app for browsing, analyzing, and mapping transit service (stops, ro
 | `src/cli/` | Command line tool |
 | `docker/` | Local Transitland server plus PostGIS |
 | `test/`, `testdata/` | Tests and fixtures (large dumps in Git LFS) |
-
-## Open Questions
-
-- Confirm the request flow against `server/api/scenario.post.ts` and `server/utils/phase-stream.ts`.
-- Decide whether to document the experimental "direct" fetch mode (browser web worker).
-- Confirm how feed version import button and job tracking will work (is job tracking just for debug?)

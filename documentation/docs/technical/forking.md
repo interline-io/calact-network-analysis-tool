@@ -28,8 +28,3 @@ icon: lucide/git-fork
 | Analyses | `src/analysis`, `app/components/analysis`, `server/api` |
 | Data pipeline | `src/scenario/phases` |
 | Deployment | `.github/workflows` |
-
-## Open Questions
-
-- Is a fork expected to keep using Interline-hosted services, or should the docs describe a fully independent setup?
-- Is there Auth0 setup documentation forkers can follow?

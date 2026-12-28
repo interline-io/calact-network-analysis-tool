@@ -20,10 +20,3 @@ Releases are published by maintainers as GitHub releases.
 !!! info "Testing policy"
 
     Integration tests run against the real Transitland test server, not mocked GraphQL responses. If a change needs a newer `transitland-lib`, update the pin in `docker/tlserver/tlserver.docker` in the same branch.
-
-## Open Questions
-
-- Who will review and merge pull requests once deployed? Will we set up branch protection rules?
-- Is a CLA or DCO needed?
-- Preferred commit and PR title style, and issue labels?
-- Is there a code of conduct and a security contact?

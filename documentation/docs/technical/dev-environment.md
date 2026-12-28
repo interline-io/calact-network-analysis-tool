@@ -62,9 +62,3 @@ Set the Transitland base URL and API key and the Protomaps key (see `.env.exampl
 | `pnpm test` | Unit and integration tests (needs Docker services) |
 | `pnpm test:browser` | Playwright browser tests |
 | `pnpm calact` | Command line tool |
-
-## Open Questions
-
-- Can outside contributors access the `@interline-io` packages?
-- Can outside contributors get Transitland and Protomaps keys? How will we manage future access to Transitland?
-- What are the minimum Docker resources and supported operating systems?

@@ -4,12 +4,6 @@ icon: lucide/book-open
 
 # User Manual
 
-The User Manual covers all the basic functionality of NAT: creating an account, building queries, applying filters, understanding the data, and exporting reports.
-
-!!! info "Account Requirements"
-
-    Using NAT requires a Transitland account. [include requirements for signing up]
-
 ## Get started
 
 1. [Create a Transitland account](account.md) and log in to NAT.

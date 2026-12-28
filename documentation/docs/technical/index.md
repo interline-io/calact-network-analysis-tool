@@ -6,10 +6,6 @@ icon: lucide/wrench
 
 The Technical Guide is for anyone who wants to run, modify, or contribute to NAT. It also records the key technical details needed to keep NAT running if the technology ecosystem or the development team changes.
 
-!!! warning "Preliminary draft"
-
-    This guide is based on preliminary notes and should be verified against the NAT repository and deployment.
-
 ## How NAT works
 
 NAT combines a browser application, server routes, and external services such as the Transitland API. See [Architecture](architecture.md) for the components and request flow.

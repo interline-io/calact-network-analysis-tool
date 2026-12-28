@@ -44,16 +44,28 @@ Choose the area to analyze using one of three methods.
 
 === "Area covered by map"
 
-    [insert description]
+    Select **Covering extent of map** from the geographic bounds menu. NAT uses the boundaries of the visible map as the query area and updates them as you move or zoom the map.
 
 === "Administrative boundary"
 
-    [insert description]
+    Select **Administrative boundaries** to choose preset boundaries based on US Census data. Choose a boundary type, then search and select one or more areas. You can combine selections from different boundary types, such as a city and a county. Selected areas appear on the map.
 
-??? question "Can I save or upload a boundary?"
+### Saved or uploaded boundaries
 
-    [insert description of saved and uploaded geographies]
+Select **Saved or uploaded boundaries** to use a custom query area. Choose a GeoJSON file to upload, or drag and drop it into the upload box. You can also use saved boundaries from your profile.
 
 ## Advanced settings
 
-[insert description of advanced settings]
+You can run a query without changing the advanced settings. They let you choose which data to load, change the Census dataset, and change how data is displayed in reports.
+
+### Data to Load
+
+You may exclude certain types of data; all are included by default. For very large geographic bounds (such as entire state areas), removing unnecessary datasets may improve load times and performance.
+
+### Census geography datatset
+
+NAT currently uses the Census geographic boundaries from 2021. 
+
+### Aggregate by Census geographic hierarchy level
+
+This aggregation level is used in tables and reports, and is separate from map view aggregation.

@@ -2,19 +2,7 @@
 icon: lucide/route
 ---
 
-# Common workflows and analyses
-
-## Example workflow
-
-```mermaid
-graph LR
-  A[Set date range] --> B[Choose area]
-  B --> C[Run query]
-  C --> D[Review maps and tables]
-  D --> E[Export data]
-```
-
-## Analyses
+# Analysis
 
 Select **Advanced Analyses** in the sidebar for additional reports and exports.
 

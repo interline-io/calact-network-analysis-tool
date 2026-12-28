@@ -4,12 +4,16 @@ icon: lucide/download
 
 # Exporting data
 
-[insert description of how to export data from NAT for use in other software]
+NAT provides exports for use in spreadsheets, GIS tools, and other analysis workflows.
 
 | Output | Format | Where to find it |
 | ------ | ------ | ---------------- |
-| [insert] | [insert] | [insert] |
+| Current report | CSV | **Reports** tab |
+| Query features | GeoJSON | **Reports** tab |
+| WSDOT Transit Stops and Transit Routes analysis | CSV or GeoJSON | **Advanced Analyses** |
+| Transfer Analyst summary or individual connections | CSV | **Transfer Analyst** Share menu |
+| Transfer Analyst wait or compass chart | SVG | **Transfer Analyst** Share menu |
 
 !!! tip
 
-    [insert tips for working with exported data in other tools]
+    The CSV download exports the current report view. GeoJSON exports query features for use in mapping and GIS tools.
