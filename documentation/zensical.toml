@@ -24,6 +24,7 @@ nav = [
     { "Filters" = "user-guide/filters.md" },
     { "Reports" = "user-guide/reports.md" },
     { "Analysis" = "user-guide/analysis.md" },
+    { "Transfer Analyst" = "user-guide/transfer-analyst.md" },
     { "How NAT calculates results" = "user-guide/calculations.md" },
     { "Exporting data" = "user-guide/exporting.md" },
     { "Help and feature requests" = "user-guide/support.md" },
