@@ -62,3 +62,62 @@ The system groups transfers into the following brackets:
 Transfers with less than -5 minutes or greater than +20 minutes are ignored.
 
 These are the default ranges, but users can set their own ranges by adjusting the settings
+
+![Screenshot 39](../assets/images/user-guide/39.png)
+
+### Report details
+
+The report also shows the percentage of transfers that are close or acceptable and the median wait time.
+
+Each trip displayed in the report can be clicked to show it individually.
+
+![Screenshot 40](../assets/images/user-guide/40.png)
+
+### Views
+
+Users can switch to **Individual** view for the full table by selecting “Individual” from the options under the station drop down menu.
+
+![Screenshot 41](../assets/images/user-guide/41.png)
+
+Individual view will show all incoming trips and list potential transfers underneath. This will show all possible transfers from the selected stop during the time frame selected.
+
+Users can also select **Compass** from the same list of options to see a visualization of all transfers and their locations with respect to the chosen stop or stop cluster.
+
+On the right, users can opt to display some, all, or none of the trip pairs listed.
+
+![Screenshot 42](../assets/images/user-guide/42.png)
+
+### Additional options
+
+From any of the three views, the user can access the additional options available to the right:
+
+- **Stops & Platforms**
+- **Wait & Walking**
+- **Trip Filtering**
+
+![Screenshot 43](../assets/images/user-guide/43.png)
+
+By selecting Stops & Platforms, users can view the selected stop or stops in the selected stop cluster on the map. Stops can be removed in the list to the right of the map.
+
+Under **Wait & Walking**, users can customize walk times and transfer grades. Users can switch between calculating walk times based on a straight line, or based on using the street network. Users can also change the walking speed by increasing or decreasing the number of seconds per meter.
+
+![Screenshot 44](../assets/images/user-guide/44.png)
+
+Users can also change the ranges for the different transfer grades from this menu. Adjusting any of the numbers will automatically adjust the surrounding ranges to coordinate.
+
+![Screenshot 45](../assets/images/user-guide/45.png)
+
+Finally, users can make changes to the connections settings.
+
+- Checking the first box will show all possible connections, instead of just the first available connection on a route.
+- Checking the second box will include all trips going back the way the rider came from on the original trip. Since this is not a typical transfer need, these trips are not counted by default.
+
+![Screenshot 46](../assets/images/user-guide/46.png)
+
+From the **Trip Filtering** menu, users can see a visualization of all transfers and remove specific agencies or trips from the view and report.
+
+![Screenshot 47](../assets/images/user-guide/47.png)
+
+### Export
+
+To export data, select the **Share** button on the right. Users can create a link to the specific view, or opt to download `.csv` copies of the individual or summary views or SVG copies of the compass or wait time charts.
