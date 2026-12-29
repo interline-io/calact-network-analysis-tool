@@ -8,15 +8,15 @@ icon: lucide/wrench
 
 NAT displays a summary of the query and results at the bottom of the Filters tab. Next to this summary is a vertical dot menu.
 
-![Screenshot 25](../assets/images/user-guide/25.png)
+![Query summary and three-dot menu](../assets/images/user-guide/25.png)
 
 Click the menu and select the option “Save query”. A box will pop up allowing you to name your query and then save it to your profile.
 
-![Screenshot 26](../assets/images/user-guide/26.png)
+![Save query dialog](../assets/images/user-guide/26.png)
 
 Saved queries can be accessed through your profile by clicking the bottom icon in the side menu.
 
-![Screenshot 27](../assets/images/user-guide/27.png)
+![Saved queries in the account menu](../assets/images/user-guide/27.png)
 
 From here you can load a saved query, rename a query, or delete saved queries.
 
@@ -24,15 +24,15 @@ From here you can load a saved query, rename a query, or delete saved queries.
 
 From the same menu you can access the ability to compare queries. Click the three dot menu at the bottom of the filters tab and select “Load comparison.”
 
-![Screenshot 28](../assets/images/user-guide/28.png)
+![Load comparison menu option](../assets/images/user-guide/28.png)
 
 From here you can either opt to load a save query or load a query by pasting in the URL.
 
-![Screenshot 29](../assets/images/user-guide/29.png)
+![Saved query or URL comparison selection](../assets/images/user-guide/29.png)
 
 Click the “compare” button and NAT will load your current and selected queries side by side.
 
-![Screenshot 30](../assets/images/user-guide/30.png)
+![Two queries displayed side by side](../assets/images/user-guide/30.png)
 
 Limited filtering options are available in comparison mode. Maps can be color coded by agency, transit mode, route frequency, or stop visits. You can select to show the aggregate areas and you can change what results are aggregated by to options other than census tract.
 
@@ -40,15 +40,15 @@ Limited filtering options are available in comparison mode. Maps can be color co
 
 When viewing a report, users can select “Transfer Analyst” from the list of report options.
 
-![Screenshot 31](../assets/images/user-guide/31.png)
+![Transfer Analyst report tab](../assets/images/user-guide/31.png)
 
 Users can also access Transfer Analyst from the map by clicking on a stop and selecting “Enter Transfer Analyst.”
 
-![Screenshot 37](../assets/images/user-guide/37.png)
+![Enter Transfer Analyst from a map stop](../assets/images/user-guide/37.png)
 
 From the starting page users can choose a stop to analyze from the drop down menu and set a date and time if desired.
 
-![Screenshot 38](../assets/images/user-guide/38.png)
+![Transfer Analyst stop, date, and time selection](../assets/images/user-guide/38.png)
 
 The resulting transfer reports show all potential transfers that a rider can make from an incoming route to an outgoing route, as well as the potential transfers that the rider would have just missed. The reports consider transfer opportunities that a rider would have missed by five minutes up to transfers with 20 minutes to spare.
 
@@ -63,7 +63,7 @@ Transfers with less than -5 minutes or greater than +20 minutes are ignored.
 
 These are the default ranges, but users can set their own ranges by adjusting the settings
 
-![Screenshot 39](../assets/images/user-guide/39.png)
+![Transfer report with transfer grades](../assets/images/user-guide/39.png)
 
 ### Report details
 
@@ -71,13 +71,13 @@ The report also shows the percentage of transfers that are close or acceptable a
 
 Each trip displayed in the report can be clicked to show it individually.
 
-![Screenshot 40](../assets/images/user-guide/40.png)
+![Clickable trip details in a transfer report](../assets/images/user-guide/40.png)
 
 ### Views
 
 Users can switch to **Individual** view for the full table by selecting “Individual” from the options under the station drop down menu.
 
-![Screenshot 41](../assets/images/user-guide/41.png)
+![Individual transfer report view](../assets/images/user-guide/41.png)
 
 Individual view will show all incoming trips and list potential transfers underneath. This will show all possible transfers from the selected stop during the time frame selected.
 
@@ -85,7 +85,7 @@ Users can also select **Compass** from the same list of options to see a visuali
 
 On the right, users can opt to display some, all, or none of the trip pairs listed.
 
-![Screenshot 42](../assets/images/user-guide/42.png)
+![Compass view and trip pair options](../assets/images/user-guide/42.png)
 
 ### Additional options
 
@@ -95,28 +95,28 @@ From any of the three views, the user can access the additional options availabl
 - **Wait & Walking**
 - **Trip Filtering**
 
-![Screenshot 43](../assets/images/user-guide/43.png)
+![Transfer Analyst additional options](../assets/images/user-guide/43.png)
 
 By selecting Stops & Platforms, users can view the selected stop or stops in the selected stop cluster on the map. Stops can be removed in the list to the right of the map.
 
 Under **Wait & Walking**, users can customize walk times and transfer grades. Users can switch between calculating walk times based on a straight line, or based on using the street network. Users can also change the walking speed by increasing or decreasing the number of seconds per meter.
 
-![Screenshot 44](../assets/images/user-guide/44.png)
+![Stops and platforms view](../assets/images/user-guide/44.png)
 
 Users can also change the ranges for the different transfer grades from this menu. Adjusting any of the numbers will automatically adjust the surrounding ranges to coordinate.
 
-![Screenshot 45](../assets/images/user-guide/45.png)
+![Wait and walking settings](../assets/images/user-guide/45.png)
 
 Finally, users can make changes to the connections settings.
 
 - Checking the first box will show all possible connections, instead of just the first available connection on a route.
 - Checking the second box will include all trips going back the way the rider came from on the original trip. Since this is not a typical transfer need, these trips are not counted by default.
 
-![Screenshot 46](../assets/images/user-guide/46.png)
+![Transfer connection settings](../assets/images/user-guide/46.png)
 
 From the **Trip Filtering** menu, users can see a visualization of all transfers and remove specific agencies or trips from the view and report.
 
-![Screenshot 47](../assets/images/user-guide/47.png)
+![Trip filtering menu](../assets/images/user-guide/47.png)
 
 ### Export
 

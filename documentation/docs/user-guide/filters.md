@@ -6,35 +6,35 @@ icon: lucide/list-filter
 
 Once the initial query parameters are set the user can run the query. The results will show on the map and the user can then alter the available filters. 
 
-![Screenshot 11](../assets/images/user-guide/11.png)
+![Map results after a query is run](../assets/images/user-guide/11.png)
 
 The legend in the bottom right corner of the map explains the data already shown. The dots and lines represent stops and routes while the colors show the transit mode. 
 
 Users can access the filter by clicking on the funnel icon in the left side menu. 
 
-![Screenshot 12](../assets/images/user-guide/12.png)
+![Filters funnel icon in the left sidebar](../assets/images/user-guide/12.png)
 
 ## Timeframes
 
-![Screenshot 13](../assets/images/user-guide/13.png)
+![Timeframes filter panel](../assets/images/user-guide/13.png)
 
 By default, NAT shows all days and hours. Select the days of the week and, if desired, a time range to focus on when service operates.
 
 For example, to look at weekday evening service, select the weekdays and set an evening time range. The map will show routes that operate at any of the selected times. Switch the day matching option to **All** to require routes to operate on all selected days instead of any selected day.
 
-![Screenshot 14](../assets/images/user-guide/14.png)
+![Weekday and evening time selections](../assets/images/user-guide/14.png)
 
 ## Modes & Agencies
 
 Choose which service types, modes, and agencies to include. NAT defaults to not showing flex services.
 
-![Screenshot 15](../assets/images/user-guide/15.png)
+![Modes and agencies filter panel](../assets/images/user-guide/15.png)
 
 ### Service types
 
 By default, NAT does not display flexible transit services described by GTFS-Flex. These services can be displayed by checking the box next to **Flex** in the **Service Types** section:
 
-![Screenshot 16](../assets/images/user-guide/16.png)
+![Fixed-route and flex service type options](../assets/images/user-guide/16.png)
 
 The user can select Fixed-Route or Flex or both to display. 
 
@@ -42,19 +42,19 @@ The user can select Fixed-Route or Flex or both to display.
 
 If the user has Fixed-Route selected, they can also select or deselect specified fixed-route modes. Options include light rail, subway, intercity rail, bus or ferry. The user can select any combination of these service modes.
 
-![Screenshot 17](../assets/images/user-guide/17.png)
+![Fixed-route mode selections](../assets/images/user-guide/17.png)
 
 ### Agencies
 
 NAT defaults to showing all agencies that meet the previously set filters. Users can deselect agencies from the list as desired and also search for agencies in the search bar. 
 
-![Screenshot 18](../assets/images/user-guide/18.png)
+![Agency filter list](../assets/images/user-guide/18.png)
 
 ## Fixed-Route Services
 
 This tab is available when fixed-route services are selected.
 
-![Screenshot 19](../assets/images/user-guide/19.png)
+![Fixed-route services filter panel](../assets/images/user-guide/19.png)
 
 ### Route frequency
 
@@ -84,7 +84,7 @@ By default, the colors on the map correspond to the transit mode. This can be mo
 
 This tab is available when Flex services are selected. Many agencies do not publish GTFS-Flex data, and available data may be incomplete. Contact the agency for questions about data completeness.
 
-![Screenshot 20](../assets/images/user-guide/20.png)
+![Flex service filter options](../assets/images/user-guide/20.png)
 
 ### Advance notice
 
@@ -110,7 +110,7 @@ By default, flex services are color coded by agency. Users can change this to co
 
 Filter by fare category and amount. Fare information is available only when an agency publishes GTFS Fares data.
 
-![Screenshot 21](../assets/images/user-guide/21.png)
+![Fares filter panel](../assets/images/user-guide/21.png)
 
 ### Fare category
 
@@ -124,7 +124,7 @@ Next the user can filter based on fare amount. This section only impacts routes 
 
 The **Map Display** panel changes the visual presentation and census/aggregation overlays in the Map view.
 
-![Screenshot 22](../assets/images/user-guide/22.png)
+![Map Display settings panel](../assets/images/user-guide/22.png)
 
 ### Base map
 
@@ -181,4 +181,4 @@ Turn it off to hide routes, stops, agencies, clusters, and flex areas that do no
 
 Under **Settings**, change the units of measurement between US and metric.
 
-![Screenshot 23](../assets/images/user-guide/23.png)
+![Measurement unit settings](../assets/images/user-guide/23.png)

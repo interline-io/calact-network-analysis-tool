@@ -10,11 +10,11 @@ Select **Start Building a Query** on the homepage. Initial query building has th
 2. [Geographic bounds](#geographic-bounds)
 3. Advanced settings
 
-[insert screenshot: query builder]
-
 ## Date range
 
 Dates default to the soonest upcoming week. To change them, type a date in `YYYY-MM-DD` format or click the calendar icon and pick a date.
+
+![Date range settings](../assets/images/user-guide/3.png)
 
 After you choose a start date, the end date defaults to one week later. You can set it to any date that does not precede the start date.
 
@@ -24,13 +24,17 @@ After you choose a start date, the end date defaults to one week later. You can 
 
 ### Feed archive
 
-To view historical data, select **Open Feed Archive** in the date range section. From there you can:
+To view historical data, select **Open Feed Archive** in the date range section.
+
+![Feed archive option](../assets/images/user-guide/4.png)
+
+From there you can:
 
 - view all available feeds for each agency
 - select older feeds to use
 - exclude specific feeds
 
-[insert screenshot: feed archive]
+![Available agency feeds](../assets/images/user-guide/5.png)
 
 ## Geographic bounds
 
@@ -40,11 +44,12 @@ Choose the area to analyze using one of three methods.
 
     The default. Drag the box around the map and drag a corner to resize it. The query shows service only within the box.
 
-    [insert screenshot]
+    ![Bounding box map](../assets/images/user-guide/6.png)
 
 === "Area covered by map"
 
     Select **Covering extent of map** from the geographic bounds menu. NAT uses the boundaries of the visible map as the query area and updates them as you move or zoom the map.
+
 
 === "Administrative boundary"
 
@@ -54,9 +59,13 @@ Choose the area to analyze using one of three methods.
 
 Select **Saved or uploaded boundaries** to use a custom query area. Choose a GeoJSON file to upload, or drag and drop it into the upload box. You can also use saved boundaries from your profile.
 
+![Saved or uploaded boundary options](../assets/images/user-guide/A.png)
+
 ## Advanced settings
 
 You can run a query without changing the advanced settings. They let you choose which data to load, change the Census dataset, and change how data is displayed in reports.
+
+![Advanced query settings](../assets/images/user-guide/B.png)
 
 ### Data to Load
 
