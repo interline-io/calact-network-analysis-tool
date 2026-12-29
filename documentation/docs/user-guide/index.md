@@ -11,8 +11,6 @@ icon: lucide/book-open
 3. Choose a date range and geographic area. See [Building a query](building-a-query.md) for the available options.
 4. Explore the results in maps, tables, and reports.
 
-[insert screenshot: a completed query]
-
 ## Summary of functionality
 
 NAT was built with common use cases of transit analysts in mind, with the flexibility to explore data spatially, on the map, and in tabular format. Data comes primarily from GTFS, GTFS-Flex, and Census sources.
