@@ -15,7 +15,7 @@ test('the Stop Clusters tab turns on clustering, and a cluster opens in the Tran
 
   // The Filter tab's cluster filters reach the report, which names them.
   const panel = await openFilterSection(page, 'Stop Clusters')
-  const agencies = panel.getByRole('spinbutton', { name: 'Agencies in a cluster, at least' })
+  const agencies = panel.getByRole('spinbutton', { name: 'Min agencies' })
   await expect(agencies).toHaveValue('2')
   await agencies.fill('3')
   await agencies.press('Enter')

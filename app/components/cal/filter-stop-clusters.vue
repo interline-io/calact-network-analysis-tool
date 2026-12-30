@@ -1,12 +1,12 @@
 <template>
   <aside class="cal-filter-stop-clusters menu">
     <p class="menu-label">
-      <cat-tooltip text="Clusters are places where stops of different agencies are close together, and riders may transfer. A stop is in one cluster at most.">
-        Find clusters
+      <cat-tooltip text="Clusters are places where stops of different agencies are close together, and riders may transfer. A stop is in one cluster at most. Clusters with too few agencies, or no two agencies' departures within the max transfer time, are hidden from the map and reports; the rest keep all their stops. Transfer time doesn't count walking; the Transfer Analyst does.">
+        Stop clusters
         <cat-icon icon="information" />
       </cat-tooltip>
     </p>
-    <cat-fieldset label="Stops in a cluster">
+    <cat-fieldset label="Stops in a cluster" class="mb-5">
       <ul>
         <li v-for="o of modeOptions" :key="o.value">
           <cat-radio v-model="mode" :native-value="o.value">
@@ -21,7 +21,7 @@
 
     <!-- The rest applies only to clusters, so shows once there are some. -->
     <template v-if="mode !== 'off'">
-      <cat-fieldset label="Max distance">
+      <cat-fieldset label="Max distance" class="mb-5">
         <div class="level">
           <div class="level-item">
             <!-- Short of 0, which turns clustering off and hides the slider. -->
@@ -46,14 +46,7 @@
         </div>
       </cat-fieldset>
 
-      <p class="menu-label">
-        <cat-tooltip text="Clusters that don't match are hidden from the map and reports; the rest keep all their stops. Transfer time looks for departures from stops of two different agencies within that many minutes of each other. It doesn't count walking; the Transfer Analyst does.">
-          Show only clusters with
-          <cat-icon icon="information" />
-        </cat-tooltip>
-      </p>
-      <cat-field grouped>
-        <span class="cal-cluster-agencies">Agencies ≧</span>
+      <cat-field label="Min agencies" class="mb-5">
         <div class="cal-input-width-unit">
           <cat-input
             :model-value="clusterMinAgencies"
@@ -61,28 +54,26 @@
             :model-modifiers="{ lazy: true }"
             type="number"
             :min="STOP_CLUSTER_MIN_AGENCIES"
-            v-bind="{ ariaLabel: 'Agencies in a cluster, at least' }"
+            v-bind="{ ariaLabel: 'Min agencies' }"
             @update:model-value="setClusterMinAgencies"
           />
         </div>
       </cat-field>
-      <cat-field grouped>
-        <cat-checkbox
-          v-model="transferTimeEnabled"
-          label="Transfer time ≦"
-          :disabled="!departuresLoaded"
-        />
+
+      <!-- Empty for no limit. -->
+      <cat-field label="Max transfer time">
         <div class="cal-input-width-unit">
           <cat-input
-            :model-value="transferTimeEnabled ? clusterMaxTransferMinutes : undefined"
+            :model-value="clusterMaxTransferMinutes || undefined"
             optional
             :model-modifiers="{ lazy: true }"
             type="number"
             min="0"
             suffix="minutes"
-            v-bind="{ ariaLabel: 'Transfer time at most, in minutes' }"
-            :disabled="!transferTimeEnabled || !departuresLoaded"
-            @update:model-value="setClusterMaxTransferMinutes"
+            placeholder="Any"
+            v-bind="{ ariaLabel: 'Max transfer time in minutes' }"
+            :disabled="!departuresLoaded"
+            @update:model-value="clusterMaxTransferMinutes = Number($event) || 0"
           />
         </div>
       </cat-field>
@@ -93,7 +84,6 @@
 <script setup lang="ts">
 import {
   STOP_CLUSTER_DEFAULT_DISTANCE,
-  STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES,
   STOP_CLUSTER_MIN_AGENCIES,
 } from '~~/src/core'
 import type { ClusterMembership, ScenarioFilterResult } from '~~/src/scenario'
@@ -132,13 +122,7 @@ const mode = computed<ClusterMembership | 'off'>({
 // Emptying a field to retype it keeps the current value (see keepValueWhenEmptied).
 const setClusterDistance = keepValueWhenEmptied(clusterDistance)
 const setClusterMinAgencies = keepValueWhenEmptied(clusterMinAgencies)
-const setClusterMaxTransferMinutes = keepValueWhenEmptied(clusterMaxTransferMinutes)
 
-// 0 minutes is off; checking seeds the default.
-const transferTimeEnabled = computed({
-  get: () => clusterMaxTransferMinutes.value > 0,
-  set: (checked: boolean) => { clusterMaxTransferMinutes.value = checked ? STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES : 0 }
-})
 // Transfer time reads loaded departures, so it's disabled until a query with
 // departures runs.
 const departuresLoaded = computed(() => {
@@ -151,11 +135,6 @@ const departuresLoaded = computed(() => {
 // An input with its unit attached as a suffix addon; the input takes the width
 // the unit leaves.
 .cal-input-width-unit {
-  max-width: 150px;
-}
-
-// Centered on its input, as the checkbox labels are.
-.cal-cluster-agencies {
-  align-self: center;
+  width: 170px;
 }
 </style>

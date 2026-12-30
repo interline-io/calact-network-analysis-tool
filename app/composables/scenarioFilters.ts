@@ -177,8 +177,7 @@ export function createScenarioFilters (
     set: (v) => { setQuery({ clusterMinAgencies: v > STOP_CLUSTER_MIN_AGENCIES ? String(v) : undefined }) }
   })
 
-  // minutes; 0 (the default) turns the filter off. The filter panel seeds
-  // STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES when the user turns the filter on.
+  // minutes; 0 (the default) is no limit.
   const clusterMaxTransferMinutes = computed<number>({
     get: () => {
       const raw = query.value.clusterMaxTransferMinutes?.toString()

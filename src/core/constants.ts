@@ -336,16 +336,14 @@ export const STOP_BUFFER_DEFAULT_RADIUS = 402
 // available wherever it's loaded; tract is kept as the default for stability.
 export const STOP_BUFFER_DEFAULT_LAYER = 'tract'
 
-// Seeded when the user enables a stop-clustering control: distance (meters, the
-// PostGIS nearby_stops radius) on enabling clustering, transfer time (minutes) on
-// enabling its optional filter, which is off (0) by default.
+// The distance (meters, the PostGIS nearby_stops radius) that turning stop
+// clustering on starts at.
 export const STOP_CLUSTER_DEFAULT_DISTANCE = 100
 // A chained cluster of more stops than this makes the page ask whether to keep
 // chaining. Chaining suits rural areas: across Oregon outside Portland, Salem
 // and Eugene, the largest cluster has 12 stops at 100 m and 31 at 200 m, while
 // at 200 m downtown Portland is one cluster of 141.
 export const STOP_CLUSTER_CHAINED_MAX_STOPS = 100
-export const STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES = 60
 // The fewest agencies a cluster can have, and so the agency filter's default.
 export const STOP_CLUSTER_MIN_AGENCIES = 2
 // How far around a cluster's center to look for a better-known place to say it
