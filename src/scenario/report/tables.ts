@@ -1,4 +1,5 @@
 import { CENSUS_COLUMNS, flexRiderEligibilityDescription, type Feature, type TableColumn } from '~~/src/core'
+import { CLUSTER_NAMING_RULE } from '../phases/cluster-names'
 
 // Column definitions and row transforms for the report tables. Kept out of the
 // report.vue SFC so they're pure and unit-testable; the component supplies the
@@ -212,13 +213,7 @@ export const stopClusterColumns: TableColumn[] = [
     key: 'cluster',
     label: 'Cluster',
     sortable: true,
-    tooltip: 'What most of the member stops\' feeds call the place.',
-  },
-  {
-    key: 'near',
-    label: 'Near',
-    sortable: true,
-    tooltip: 'A better-known place just outside the cluster, where more feeds agree on its name than on the cluster\'s own.',
+    tooltip: `${CLUSTER_NAMING_RULE} A row's menu shows how its name was chosen.`,
   },
   {
     key: 'agencies_count',

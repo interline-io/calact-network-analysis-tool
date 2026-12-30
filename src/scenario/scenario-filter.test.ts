@@ -387,6 +387,7 @@ describe('applyScenarioResultFilter — stop cluster transfer-time prune', () =>
       routeIds: [ROUTE_A, ROUTE_B],
       maxDistanceMeters: 100,
       name: 'Cluster stop',
+      names: [],
     }]
     return data
   }
