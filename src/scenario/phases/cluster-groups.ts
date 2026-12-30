@@ -212,47 +212,46 @@ export function deriveStopClusters (
   const pool = new Set<number>(byId.keys())
   const clusters: StopCluster[] = []
 
-  // Greedy maximal assignment. Recomputing the best candidate each round is
-  // O(rounds * stops * degree); fine for the hundreds-to-low-thousands of stops
-  // in a typical bbox. Revisit with spatial bucketing if it ever gets hot.
   // Agencies a member set brings together.
   const agencyCount = (members: number[]): number => new Set(members.flatMap(id => byId.get(id)?.agencyIds || [])).size
 
-  for (;;) {
-    let best: ClusterCandidate | null = null
-    for (const anchor of pool) {
-      const neighbors = adj.get(anchor)
-      const ball = [anchor]
-      if (neighbors) {
-        for (const id of neighbors) {
-          if (pool.has(id)) {
-            ball.push(id)
-          }
-        }
-      }
-      // The map draws the cluster's circle around its anchor, so the anchor
-      // must be one of the stops it holds. Where the anchor loses to a busier
-      // stop of its own agency, the members are chosen again starting from it.
-      let members = selectClusterMembers(ball, byId)
-      const seeded = !members.includes(anchor)
-      if (seeded) {
-        members = selectClusterMembers(ball, byId, anchor)
-      }
-      if (members.length < MIN_CLUSTER_MEMBERS || !members.includes(anchor)) {
-        continue
-      }
-      const candidate = { anchor, members, agencies: agencyCount(members), seeded }
-      if (!best || compareCandidates(candidate, best) < 0) {
-        best = candidate
-      }
+  // The best cluster around an anchor among the stops left, if there is one.
+  const candidateAt = (anchor: number): ClusterCandidate | undefined => {
+    const ball = [anchor, ...[...(adj.get(anchor) ?? [])].filter(id => pool.has(id))]
+    // The map draws the cluster's circle around its anchor, so the anchor
+    // must be one of the stops it holds. Where the anchor loses to a busier
+    // stop of its own agency, the members are chosen again starting from it.
+    let members = selectClusterMembers(ball, byId)
+    const seeded = !members.includes(anchor)
+    if (seeded) {
+      members = selectClusterMembers(ball, byId, anchor)
     }
-    if (!best) {
-      break
+    return members.length < MIN_CLUSTER_MEMBERS || !members.includes(anchor)
+      ? undefined
+      : { anchor, members, agencies: agencyCount(members), seeded }
+  }
+  const candidates = new Map<number, ClusterCandidate>()
+  const consider = (anchor: number): void => {
+    const candidate = candidateAt(anchor)
+    if (candidate) {
+      candidates.set(anchor, candidate)
+    } else {
+      candidates.delete(anchor)
     }
+  }
+  pool.forEach(consider)
+
+  // Greedy maximal assignment. An anchor's candidate changes only when a stop
+  // near it is taken, so each round works out only those again: statewide, this
+  // is the difference between seconds and milliseconds.
+  while (candidates.size > 0) {
+    const best = [...candidates.values()].reduce((a, b) => compareCandidates(b, a) < 0 ? b : a)
     clusters.push(buildCluster(best.anchor, best.members, byId, maxDistanceMeters))
     for (const id of best.members) {
       pool.delete(id)
+      candidates.delete(id)
     }
+    new Set(best.members.flatMap(id => [...(adj.get(id) ?? [])].filter(n => pool.has(n)))).forEach(consider)
   }
   return clusters
 }

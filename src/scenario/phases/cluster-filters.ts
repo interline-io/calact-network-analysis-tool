@@ -176,9 +176,9 @@ export function deriveFilteredStopClusters (
   if (clusters.length === 0) {
     return []
   }
-  // The prune needs departures; if the scenario loaded without them the cache is
-  // empty, so keep the proximity clusters rather than silently dropping every one.
-  if (maxTransferMinutes && maxTransferMinutes > 0 && sdCache.isEmpty()) {
+  // With the prune off there is nothing to work out. Nor is there without
+  // departures: keep every cluster rather than silently dropping them all.
+  if (!maxTransferMinutes || sdCache.isEmpty()) {
     return clusters
   }
   const memberIds = new Set<number>()
