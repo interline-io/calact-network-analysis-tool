@@ -55,11 +55,11 @@ describe('stopClusterCsv', () => {
     expect(row).toMatchObject({ near: 'Union Station', places: 'Portland; Gresham', counties: 'Multnomah', urban_areas: '' })
   })
 
-  it('apportions demographics to the ground around the cluster, and leaves them out where none loaded', () => {
+  it('apportions demographics to the ground around the cluster, and leaves them blank where none loaded', () => {
     const tract: BufferGeographyIntersection = { geoid: '1', layer: 'tract', geometryArea: 100, intersectionArea: 25, values: { b01003_001: 400 } }
     const rows = stopClusterCsv([makeCluster(1, [1, 2]), makeCluster(4, [4, 2])], stops, routes, new Map([['cluster:1', [tract]]]))
     expect(rows.find(r => r.id === 'cluster:1')?.total_population).toBe(100)
-    expect(rows.find(r => r.id === 'cluster:4')).not.toHaveProperty('total_population')
+    expect(rows.find(r => r.id === 'cluster:4')).toHaveProperty('total_population', null)
   })
 })
 

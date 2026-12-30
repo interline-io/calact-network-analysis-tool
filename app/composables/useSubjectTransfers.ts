@@ -97,9 +97,27 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
   const parentKey = (stop: Stop | undefined) => (stop?.parent?.stop_id ? `${stop.feed_version.sha1}|${stop.parent.stop_id}` : undefined)
   // Those with service only, as the Stops & platforms list shows.
   const stopsByParent = computed(() => groupBy([...stops.value.values()].filter(s => s.marked && parentKey(s)), s => parentKey(s)!))
-  // A cluster's stops, or where it has too many, those nearest its center.
-  const clusterStopIds = computed((): number[] => {
-    const ids = cluster.value?.memberStopIds ?? []
+  // The subject's own stops and the other stops of their parent stations, as
+  // riders transfer at a station's other platforms too, which a cluster of one
+  // stop per agency omits. A cluster's members follow the filters.
+  const allSubjectStopIds = computed((): number[] => {
+    const s = toValue(deps.subject)
+    const own = s?.kind === 'stop'
+      ? (stops.value.has(s.stopId) ? [s.stopId] : [])
+      : (cluster.value?.memberStopIds ?? [])
+    const ids = new Set(own)
+    for (const id of own) {
+      const key = parentKey(stops.value.get(id))
+      for (const sibling of (key && stopsByParent.value.get(key)) || []) {
+        ids.add(sibling.id)
+      }
+    }
+    return [...ids]
+  })
+  // Those to start with: all of them, or where a cluster has too many, those
+  // nearest its center.
+  const subjectStopIds = computed((): number[] => {
+    const ids = allSubjectStopIds.value
     const center = stops.value.get(cluster.value?.anchorStopId ?? -1)?.geometry.coordinates
     if (ids.length <= TRANSFER_MAX_CLUSTER_STOPS || !center) {
       return ids
@@ -112,23 +130,6 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
       .sort((a, b) => a.meters - b.meters || a.id - b.id)
       .slice(0, TRANSFER_MAX_CLUSTER_STOPS)
       .map(s => s.id)
-  })
-  // The subject's own stops and the other stops of their parent stations, as
-  // riders transfer at a station's other platforms too, which a cluster of one
-  // stop per agency omits. A cluster's members follow the filters.
-  const subjectStopIds = computed((): number[] => {
-    const s = toValue(deps.subject)
-    const own = s?.kind === 'stop'
-      ? (stops.value.has(s.stopId) ? [s.stopId] : [])
-      : clusterStopIds.value
-    const ids = new Set(own)
-    for (const id of own) {
-      const key = parentKey(stops.value.get(id))
-      for (const sibling of (key && stopsByParent.value.get(key)) || []) {
-        ids.add(sibling.id)
-      }
-    }
-    return [...ids]
   })
   // Keeps the same array while the stops are unchanged, so a URL write that
   // changes nothing here doesn't recompute what depends on the stops.
@@ -586,7 +587,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
     customFrom: computed(() => (custom.value ? subjectName.value : undefined)),
     subjectOptions,
     stopIds,
-    stopsLeftOut: computed(() => (cluster.value?.memberStopIds.length ?? 0) - clusterStopIds.value.length),
+    stopsLeftOut: computed(() => allSubjectStopIds.value.length - subjectStopIds.value.length),
     setStopIds,
     mapStops,
     mapRoutes,

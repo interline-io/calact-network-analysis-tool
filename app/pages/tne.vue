@@ -626,7 +626,6 @@ const {
   showAggAreas,
   aggClipMode,
   stopBufferRadius,
-  clusterDistance,
   clusterEnabled,
   clusterMembership,
 } = scenarioParams.fetchSettings
@@ -1352,19 +1351,22 @@ if (query.value.transferAt) {
   reportTab.value = 'transfers'
 }
 // The largest cluster, when chaining has made it too large and the user hasn't
-// kept chaining at this distance or a longer one. Shown once nothing is
-// loading, so it never covers the loading modal.
+// kept chaining at this distance or a longer one: the distance the clusters
+// were made at, as the slider moves before they are made again. Shown only once
+// the loading modal is gone, with any failures it reports.
 const chainingKeptAt = ref(0)
 const excessiveCluster = computed((): StopCluster | undefined => {
-  if (clusterMembership.value !== 'chained' || clusterDistance.value <= chainingKeptAt.value || runInFlight.value > 0 || refetchInFlight.value > 0) {
+  if (clusterMembership.value !== 'chained' || showLoadingModal.value || runInFlight.value > 0 || refetchInFlight.value > 0) {
     return undefined
   }
   const largest = (scenarioData.value?.stopClusters ?? []).reduce<StopCluster | undefined>((max, c) => (max && max.memberStopIds.length >= c.memberStopIds.length ? max : c), undefined)
-  return largest && largest.memberStopIds.length > STOP_CLUSTER_CHAINED_MAX_STOPS ? largest : undefined
+  return largest?.membership === 'chained' && largest.maxDistanceMeters > chainingKeptAt.value && largest.memberStopIds.length > STOP_CLUSTER_CHAINED_MAX_STOPS
+    ? largest
+    : undefined
 })
 function keepChaining () {
   if (excessiveCluster.value) {
-    chainingKeptAt.value = clusterDistance.value
+    chainingKeptAt.value = excessiveCluster.value.maxDistanceMeters
   }
 }
 // Opens the Transfer Analyst at a subject, with the settings closed so the

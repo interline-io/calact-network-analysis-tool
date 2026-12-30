@@ -605,6 +605,9 @@ const bufferAggregationActive = computed(() => {
 
 const stopGeoAggregateColumns = computed(() => buildStopGeoAggregateColumns(isAllDayMode.value, bufferAggregationActive.value))
 
+// Apart from the rows, as the grid drops its sort and filter with new columns.
+const stopClusterReportColumns = computed(() => buildStopClusterColumns(isAllDayMode.value, stopBufferRadius.value > 0))
+
 const agencyColumns = computed(() => buildAgencyColumns(stopBufferRadius.value > 0))
 
 const routeLookup = computed(() => routesById(props.scenarioFilterResult?.routes || []))
@@ -682,7 +685,7 @@ const clusterRows = computed(() => stopClusterCsv(
 ))
 const stopClusterReportData = computed((): TableReport => ({
   data: clusterRows.value,
-  columns: buildStopClusterColumns(isAllDayMode.value, stopBufferRadius.value > 0),
+  columns: stopClusterReportColumns.value,
 }))
 const activeTableReport = computed((): TableReport => {
   switch (activeReportTab.value) {

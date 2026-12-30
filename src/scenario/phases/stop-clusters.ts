@@ -66,8 +66,8 @@ export interface ClusterInputStop {
   feedOnestopId?: string
 }
 
-/** Per-stop agency/route metadata, used when a cluster's stops change. */
-export interface StopClusterMeta {
+/** The agencies and routes at a stop, or at several. */
+interface StopClusterMeta {
   agencyIds: number[]
   routeIds: number[]
 }
@@ -357,67 +357,40 @@ function chainedClusters (
   return clusters.sort((a, b) => b.agencyIds.length - a.agencyIds.length || a.anchorStopId - b.anchorStopId)
 }
 
-/** True if any value in sorted `a` is within `maxGap` of any value in sorted `b`. */
-function anyWithin (a: number[], b: number[], maxGap: number): boolean {
-  let i = 0
-  let j = 0
-  while (i < a.length && j < b.length) {
-    const av = a[i] as number
-    const bv = b[j] as number
-    const diff = av - bv
-    if (Math.abs(diff) <= maxGap) {
-      return true
-    }
-    if (diff < 0) {
-      i++
-    } else {
-      j++
-    }
-  }
-  return false
+/** A departure from a cluster's stop, by the agency that runs it. */
+export interface AgencyDeparture {
+  agencyId: number
+  /** Seconds, on a scale that runs across days. */
+  time: number
+}
+
+// Whether two agencies depart within `maxGap` seconds of each other. In time
+// order, the closest departures of different agencies are always neighbors.
+function agenciesDepartWithin (departures: AgencyDeparture[], maxGap: number): boolean {
+  const ordered = [...departures].sort((a, b) => a.time - b.time)
+  return ordered.some((d, i) => {
+    const last = ordered[i - 1]
+    return !!last && last.agencyId !== d.agencyId && d.time - last.time <= maxGap
+  })
 }
 
 /**
  * Apply the "transfer time" filter to clusters (client-side): keep those where
- * stops of two different agencies depart within `maxTransferMinutes` of each
- * other. A cluster stays whole or goes, so the map, the reports and the Transfer
- * Analyst see the same stops in it.
+ * two different agencies depart within `maxTransferMinutes` of each other, from
+ * any of its stops, one they share included. A cluster stays whole or goes, so
+ * the map, the reports and the Transfer Analyst see the same stops in it.
  *
  * When `maxTransferMinutes` is falsy the clusters are returned unchanged.
- *
- * @param clusters - clusters from deriveStopClusters()
- * @param maxTransferMinutes - the most minutes between departures; falsy = off
- * @param departureSecondsByStop - stop id -> all departure times (sec since midnight)
- * @param stopMeta - stop id -> agency/route ids (to tell stops' agencies apart)
  */
 export function applyClusterTransferTime (
   clusters: StopCluster[],
   maxTransferMinutes: number | undefined,
-  departureSecondsByStop: Map<number, number[]>,
-  stopMeta: Map<number, StopClusterMeta>,
+  departuresByStop: Map<number, AgencyDeparture[]>,
 ): StopCluster[] {
   if (!maxTransferMinutes || maxTransferMinutes <= 0) {
     return clusters
   }
-  const maxGap = maxTransferMinutes * 60
-
-  const sortedTimes = new Map<number, number[]>()
-  const timesFor = (id: number): number[] => {
-    let t = sortedTimes.get(id)
-    if (!t) {
-      t = [...(departureSecondsByStop.get(id) ?? [])].sort((a, b) => a - b)
-      sortedTimes.set(id, t)
-    }
-    return t
-  }
-
-  const sameAgencies = (a: number, b: number): boolean => {
-    const [x, y] = [stopMeta.get(a)?.agencyIds ?? [], stopMeta.get(b)?.agencyIds ?? []]
-    return x.length === y.length && x.every(id => y.includes(id))
-  }
-
-  return clusters.filter(({ memberStopIds }) => memberStopIds.some((a, i) =>
-    memberStopIds.slice(i + 1).some(b => !sameAgencies(a, b) && anyWithin(timesFor(a), timesFor(b), maxGap))))
+  return clusters.filter(c => agenciesDepartWithin(c.memberStopIds.flatMap(id => departuresByStop.get(id) ?? []), maxTransferMinutes * 60))
 }
 
 // Restrict the proximity clusters to the given stops, after routes have been
@@ -455,9 +428,8 @@ export function restrictClustersToStops (clusters: StopCluster[] | undefined, st
   })
 }
 
-// Build the transfer time filter's inputs (per-stop departure seconds + agency/route
-// meta) from the already-loaded departures, then filter the proximity clusters
-// via applyClusterTransferTime. Runs client-side in applyScenarioResultFilter.
+// Gather each stop's departures, by agency, from those already loaded, then
+// filter the proximity clusters via applyClusterTransferTime. Runs client-side in applyScenarioResultFilter.
 export function deriveFilteredStopClusters (
   proximityClusters: StopCluster[] | undefined,
   maxTransferMinutes: number | undefined,
@@ -495,8 +467,7 @@ export function deriveFilteredStopClusters (
       return effectiveWeekdays == null || (!!dow && effectiveWeekdays.includes(dow))
     })
     .map(date => ({ dateKey: format(date, 'yyyy-MM-dd'), dayOffset: Math.floor(date.getTime() / 86_400_000) }))
-  const departureSecondsByStop = new Map<number, number[]>()
-  const stopMeta = new Map<number, StopClusterMeta>()
+  const departuresByStop = new Map<number, AgencyDeparture[]>()
   for (const id of memberIds) {
     const stop = stopById.get(id)
     if (!stop) {
@@ -508,19 +479,20 @@ export function deriveFilteredStopClusters (
     // A departure is filed under the date it falls on but keeps the feed's
     // seconds, so an after-midnight one reads 24:00:00 or later and has to be
     // folded into the day before it is added, or it lands a day late.
-    const times: number[] = []
+    const agencyByRoute = new Map(stop.route_stops.map(rs => [rs.route_id, rs.agency_id]))
+    const departures: AgencyDeparture[] = []
     for (const { dateKey, dayOffset } of eligibleDates) {
       const dayBase = dayOffset * 86_400
       for (const st of sdCache.get(id, dateKey)) {
-        if (st.departureTime >= startSeconds && st.departureTime <= endSeconds) {
-          times.push(dayBase + (st.departureTime % 86_400))
+        const agencyId = agencyByRoute.get(st.routeId)
+        if (agencyId !== undefined && st.departureTime >= startSeconds && st.departureTime <= endSeconds) {
+          departures.push({ agencyId, time: dayBase + (st.departureTime % 86_400) })
         }
       }
     }
-    departureSecondsByStop.set(id, times)
-    stopMeta.set(id, stopRouteAgencyIds(stop.route_stops))
+    departuresByStop.set(id, departures)
   }
-  return applyClusterTransferTime(clusters, maxTransferMinutes, departureSecondsByStop, stopMeta)
+  return applyClusterTransferTime(clusters, maxTransferMinutes, departuresByStop)
 }
 
 // ============================================================================

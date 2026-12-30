@@ -87,7 +87,8 @@ export function stopClusterCsv (
       stop_names: stops.map(s => s.stop_name ? `${s.stop_name} (${s.stop_id})` : s.stop_id).join('; '),
       center_lon: lon,
       center_lat: lat,
-      ...(buffer?.length ? apportionBuffer(buffer).values : {}),
+      // Null where none loaded, as a CSV's columns come from its first row.
+      ...(bufferGeographies?.size ? apportionBuffer(buffer ?? []).values : {}),
     }
   }).sort((a, b) => b.agencies_count - a.agencies_count || b.visit_count_total - a.visit_count_total || a.cluster.localeCompare(b.cluster))
 }
