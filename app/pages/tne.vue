@@ -91,7 +91,6 @@
             @open-buffer-details="openBufferDetails"
             @open-trips="openReportTrips"
             @open-transfers="openTransfers"
-            @enable-clusters="enableClusters"
             @see-on-map="seeOnMap"
             @open-census-details="openCensusDetails"
             @revealed="tableRevealKey = undefined"
@@ -115,7 +114,7 @@
                 :map-stops="transferSection === 'stops' ? transfers.mapStops : []"
                 :map-routes="transferSection === 'stops' ? transfers.mapRoutes : []"
                 :extent="transferExtent"
-                :clustering-off="clusterDistance === 0"
+                :clustering-off="!clusterEnabled"
                 :breakpoints="transfers.breakpoints"
                 :midnight-cut="transfers.midnightCut"
                 :route-choices="transfers.routeChoices"
@@ -136,7 +135,7 @@
                 @open-trips="openReportTrips({ kind: 'route', routeId: $event })"
                 @update:stops="transfers.setStopIds($event)"
                 @reset-stops="transferStopEdits = { added: [], removed: [] }"
-                @enable-clusters="enableClusters"
+                @enable-clusters="clusterEnabled = true"
               />
             </template>
           </cal-report>
@@ -583,7 +582,6 @@ import {
   FILTER_COLLAPSED_WIDTH,
   FILTER_EXPANDED_WIDTH,
   STOP_CLUSTER_CHAINED_MAX_STOPS,
-  STOP_CLUSTER_DEFAULT_DISTANCE,
   fmtDate,
   fmtDateRange,
   queryAreaLabel,
@@ -629,6 +627,7 @@ const {
   aggClipMode,
   stopBufferRadius,
   clusterDistance,
+  clusterEnabled,
   clusterMembership,
 } = scenarioParams.fetchSettings
 const {
@@ -1351,11 +1350,6 @@ if (query.value.transferView || query.value.transferSettings) {
 }
 if (query.value.transferAt) {
   reportTab.value = 'transfers'
-}
-// Turns stop clustering on at its default distance, which refetches only the
-// clusters and keeps the rest of the scenario.
-function enableClusters () {
-  clusterDistance.value = STOP_CLUSTER_DEFAULT_DISTANCE
 }
 // The largest cluster, when chaining has made it too large and the user hasn't
 // kept chaining at this distance or a longer one. Shown once nothing is

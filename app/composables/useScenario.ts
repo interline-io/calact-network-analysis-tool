@@ -379,7 +379,8 @@ export function useScenario (deps: UseScenarioDeps) {
   // re-running the whole scenario.
   useBufferRefetch(refetchDeps)
 
-  // recompute clusters when the distance changes, reusing the same receiver.
+  // Recompute clusters, or the demographics around them, when their settings
+  // change, reusing the same receiver.
   useClusterRefetch(refetchDeps)
 
   // reload each stop's census geography when the Aggregate-by layer changes —
@@ -461,12 +462,11 @@ export function useScenario (deps: UseScenarioDeps) {
 
     // Stop clusters, only while a filter hides some.
     if (clusterDistance.value > 0) {
-      const { clusterMinAgencies: agencies, clusterMaxTransferMinutes: minutes } = scenarioFilter.value
-      if (agencies && agencies > STOP_CLUSTER_MIN_AGENCIES) {
-        tags.push({ label: 'Cluster agencies', value: `≥${agencies}`, active: true })
+      if (clusterMinAgencies.value > STOP_CLUSTER_MIN_AGENCIES) {
+        tags.push({ label: 'Cluster agencies', value: `≥${clusterMinAgencies.value}`, active: true })
       }
-      if (minutes) {
-        tags.push({ label: 'Cluster transfer time', value: `≤${minutes} min`, active: true })
+      if (clusterMaxTransferMinutes.value) {
+        tags.push({ label: 'Cluster transfer time', value: `≤${clusterMaxTransferMinutes.value} min`, active: true })
       }
     }
 

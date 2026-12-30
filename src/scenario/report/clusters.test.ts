@@ -19,7 +19,9 @@ function makeRoute (id: number, agency: string): RouteGql {
 }
 
 function makeCluster (id: number, memberStopIds: number[], rest: Partial<StopCluster> = {}): StopCluster {
-  return { id: `cluster:${id}`, anchorStopId: id, memberStopIds, agencyIds: [], routeIds: [], maxDistanceMeters: 100, name: `Cluster ${id}`, ...rest }
+  const routeStops = memberStopIds.flatMap(stopId => stops.get(stopId)!.route_stops)
+  const [agencyIds, routeIds] = [[...new Set(routeStops.map(rs => rs.agency_id))], [...new Set(routeStops.map(rs => rs.route_id))]]
+  return { id: `cluster:${id}`, anchorStopId: id, membership: 'distance', memberStopIds, agencyIds, routeIds, maxDistanceMeters: 100, name: `Cluster ${id}`, ...rest }
 }
 
 // Stops 1 and 3 are one agency's.

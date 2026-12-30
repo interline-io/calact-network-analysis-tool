@@ -382,6 +382,7 @@ describe('applyScenarioResultFilter — stop cluster filters', () => {
     data.stopClusters = [{
       id: 'cluster:201',
       anchorStopId: STOP_A,
+      membership: 'agency',
       memberStopIds: [STOP_A, STOP_B],
       agencyIds: [AGENCY_A, AGENCY_B],
       routeIds: [ROUTE_A, ROUTE_B],

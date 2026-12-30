@@ -19,6 +19,8 @@ export interface TableColumn {
   // Header and cells centered; and the column only as wide as its content.
   align?: 'center'
   shrink?: boolean
+  // Long cells cut short, whole on hover.
+  clip?: boolean
   // A heading over this column and its neighbors of the same group, in a
   // header row above theirs.
   group?: TableColumnGroup

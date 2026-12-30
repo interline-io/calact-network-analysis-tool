@@ -83,7 +83,6 @@
 
 <script setup lang="ts">
 import {
-  STOP_CLUSTER_DEFAULT_DISTANCE,
   STOP_CLUSTER_MIN_AGENCIES,
 } from '~~/src/core'
 import type { ClusterMembership, ScenarioFilterResult } from '~~/src/scenario'
@@ -95,7 +94,7 @@ const props = defineProps<{
   scenarioFilterResult?: ScenarioFilterResult
 }>()
 
-const { clusterDistance, clusterMembership } = props.scenarioParams.fetchSettings
+const { clusterDistance, clusterEnabled, clusterMembership } = props.scenarioParams.fetchSettings
 const { clusterMinAgencies, clusterMaxTransferMinutes } = props.scenarioParams.filters
 
 const modeOptions: { value: ClusterMembership | 'off', label: string, help?: string }[] = [
@@ -105,17 +104,12 @@ const modeOptions: { value: ClusterMembership | 'off', label: string, help?: str
   { value: 'chained', label: 'Chained stops', help: 'Every stop within the max distance of another in the cluster. Best for rural areas. In a city, it can join a whole downtown.' },
 ]
 
-// One control for whether to cluster and which stops a cluster takes. Off is a
-// distance of 0; turning clustering on starts at the default distance.
+// One control for whether to cluster and which stops a cluster takes.
 const mode = computed<ClusterMembership | 'off'>({
-  get: () => clusterDistance.value > 0 ? clusterMembership.value : 'off',
+  get: () => clusterEnabled.value ? clusterMembership.value : 'off',
   set: (value) => {
     clusterMembership.value = value === 'off' ? 'agency' : value
-    if (value === 'off') {
-      clusterDistance.value = 0
-    } else if (clusterDistance.value === 0) {
-      clusterDistance.value = STOP_CLUSTER_DEFAULT_DISTANCE
-    }
+    clusterEnabled.value = value !== 'off'
   }
 })
 

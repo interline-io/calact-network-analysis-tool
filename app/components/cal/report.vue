@@ -96,13 +96,13 @@
     </cat-msg>
 
     <!-- Without clusters: how to get them. -->
-    <cat-msg v-if="activeReportTab === 'stop-clusters' && !hasClusterData" variant="info" :title="clusteringOff ? 'Stop clusters are off' : 'No stop clusters found'">
-      <template v-if="clusteringOff">
+    <cat-msg v-if="activeReportTab === 'stop-clusters' && !hasClusterData" variant="info" :title="clusterEnabled ? 'No stop clusters found' : 'Stop clusters are off'">
+      <template v-if="!clusterEnabled">
         <p class="mb-3">
           Stop clusters are places where stops of different agencies are close
           together, and riders may transfer.
         </p>
-        <cat-button @click="emit('enableClusters')">
+        <cat-button @click="clusterEnabled = true">
           Turn on stop clusters
         </cat-button>
       </template>
@@ -197,20 +197,16 @@
            table has the same visits column but no one stop. -->
       <template #column-visit_count_total="{ value, row }">
         <button
-          v-if="(activeReportTab === 'stops' || activeReportTab === 'stop-clusters') && value != null && row.id != null"
+          v-if="value != null && visitsSubject(row)"
           type="button"
           class="cal-report-cell-button"
-          :title="activeReportTab === 'stop-clusters' ? 'View this cluster\'s trips' : 'View this stop\'s trips'"
-          @click="emit('openTrips', activeReportTab === 'stop-clusters' ? { kind: 'cluster', clusterId: row.id } : { kind: 'stop', stopId: row.id })"
+          title="View these visits' trips"
+          @click="emit('openTrips', visitsSubject(row)!)"
         >
           {{ value }}
           <cat-icon icon="arrow-expand" size="small" class="cal-report-drill-icon" />
         </button>
         <span v-else>{{ value }}</span>
-      </template>
-      <!-- A cluster's long lists of names, cut short and whole on hover. -->
-      <template v-for="key of clusterNameColumns" :key="key" #[`column-${key}`]="{ value }">
-        <span class="cal-report-clip" :title="value">{{ value }}</span>
       </template>
       <!-- The cluster's transfers. The grid's hidden sizing row shows the button
            too, for its width. -->
@@ -277,7 +273,7 @@ const props = defineProps<{
 
 const { onlyWithStops, dataDisplayMode, isAllDayMode } = props.scenarioParams.display
 const { startDate, endDate, geoDatasetName, tableDatasetName } = props.scenarioParams.inputs
-const { aggregateLayer, stopBufferRadius, stopBufferLayer, clusterDistance } = props.scenarioParams.fetchSettings
+const { aggregateLayer, stopBufferRadius, stopBufferLayer, clusterEnabled } = props.scenarioParams.fetchSettings
 const { fixedRouteEnabled } = props.scenarioParams.filters
 
 const emit = defineEmits<{
@@ -287,8 +283,6 @@ const emit = defineEmits<{
   openTrips: [subject: TripSubject, tab?: TripDetailsTab]
   // Transfers at a stop or cluster, in the Transfer Analyst tab.
   openTransfers: [subject: TripSubject]
-  // Turn on stop clustering, which finds the clusters.
-  enableClusters: []
   // A row's feature, shown on the map.
   seeOnMap: [target: CrossrefTarget]
   // An aggregation area's census details, as its census panel opens them.
@@ -411,6 +405,19 @@ function handleRouteDrill (routeId: number, tab: TripDetailsTab) {
   }
 }
 
+// Whose trips a row's visits open: a stop's or a cluster's. The grid's hidden
+// sizing row has no id.
+function visitsSubject (row: Record<string, any>): TripSubject | undefined {
+  if (row.id == null) {
+    return undefined
+  }
+  switch (activeReportTab.value) {
+    case 'stops': return { kind: 'stop', stopId: row.id }
+    case 'stop-clusters': return { kind: 'cluster', clusterId: row.id }
+    default: return undefined
+  }
+}
+
 // Fare amounts (#454), numeric in the data so they sort by value.
 const fareAmountColumns = ['fare_min', 'fare_max']
 
@@ -515,7 +522,6 @@ const reportHeading = computed(() => {
 })
 
 const activeReportTab = defineModel<ReportTab>('tab', { default: 'routes' })
-const clusteringOff = computed(() => clusterDistance.value === 0)
 // Whether the Transfer Analyst tab is open: it shows the page's slot in place
 // of a table, and has no map display mode.
 const isTransfers = computed(() => activeReportTab.value === 'transfers')
@@ -668,7 +674,6 @@ const flexReportData = computed((): TableReport => {
   }
 })
 
-const clusterNameColumns = ['agencies', 'route_names', 'stop_names']
 const clusterRows = computed(() => stopClusterCsv(
   props.scenarioFilterResult?.stopClusters || [],
   new Map<number, Stop>((props.scenarioFilterResult?.stops || []).map(s => [s.id, s])),
@@ -720,15 +725,6 @@ const activeTableReport = computed((): TableReport => {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-  }
-
-  .cal-report-clip {
-    display: inline-block;
-    max-width: 20rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    vertical-align: bottom;
-    white-space: nowrap;
   }
 
   .cal-report-spacer {

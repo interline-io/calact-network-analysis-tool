@@ -1,5 +1,5 @@
-// Powers stop-cluster distance changes in the SPA without re-running the full
-// scenario. Recomputes only the clusters at the new distance.
+// Powers stop-cluster setting changes in the SPA without re-running the full
+// scenario. Recomputes only the clusters, or only the demographics around them.
 
 import { createError } from 'h3'
 import type { StopClusterFetchConfig } from '~~/src/scenario'

@@ -728,7 +728,7 @@ export class ScenarioDataReceiver {
         this.accumulatedData.aggregationBufferGeographies.push(...p.aggregationBufferGeographies)
       }
       // Clusters are emitted as one complete set per run, so replace rather
-      // than append — a distance refetch supersedes the previous clusters.
+      // than append — a cluster refetch supersedes the previous clusters.
       if (p.stopClusters) {
         this.clearStopClusters()
         this.accumulatedData.stopClusters = p.stopClusters
@@ -757,11 +757,16 @@ export class ScenarioDataReceiver {
     }
   }
 
-  // Reset before a cluster-distance refetch so stale clusters don't linger if
+  // Reset before a radius/layer refetch of the clusters loaded.
+  clearClusterDemographics (): void {
+    this.accumulatedData.clusterBufferGeographies = new Map()
+  }
+
+  // Reset before a cluster refetch so stale clusters don't linger if
   // the new run errors before emitting.
   clearStopClusters (): void {
     this.accumulatedData.stopClusters = []
-    this.accumulatedData.clusterBufferGeographies = new Map()
+    this.clearClusterDemographics()
   }
 
   // Reset before an aggregate-layer refetch so the previous layer's geographies

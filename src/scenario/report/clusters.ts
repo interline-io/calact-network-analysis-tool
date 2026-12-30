@@ -38,7 +38,7 @@ export function buildStopClusterColumns (allDay: boolean, includeCensus: boolean
     { key: 'routes_count', label: 'Routes', sortable: true, numeric: true, tooltip: 'Routes serving any of the cluster\'s stops. Not currently filtered by the route, agency, or timeframe filters.' },
     { key: 'visit_count_total', label: 'Total Visits During Time Period', sortable: true, numeric: true, tooltip: `The sum of all visits at the cluster's stops by any route ${acrossDays} included within the current filters. Not currently filtered by the route or agency filters.` },
     { key: 'near', label: 'Near', sortable: true, tooltip: 'A better-known place just outside the cluster, where more feeds agree on its name than on the cluster\'s own.' },
-    { key: 'agencies', label: 'Agency Names', sortable: true },
+    { key: 'agencies', label: 'Agency Names', sortable: true, clip: true },
     { key: 'routes_modes', label: 'Modes', sortable: true },
     { key: 'places', label: 'Places', sortable: true, tooltip: 'Census places, such as cities and towns, that the cluster\'s stops are in.' },
     { key: 'counties', label: 'Counties', sortable: true },
@@ -48,8 +48,8 @@ export function buildStopClusterColumns (allDay: boolean, includeCensus: boolean
     cols.push(...buildCensusColumns(true))
   }
   cols.push(
-    { key: 'route_names', label: 'Route Names', sortable: false },
-    { key: 'stop_names', label: 'Stop Names', sortable: false },
+    { key: 'route_names', label: 'Route Names', sortable: false, clip: true },
+    { key: 'stop_names', label: 'Stop Names', sortable: false, clip: true },
   )
   return cols
 }
@@ -66,8 +66,7 @@ export function stopClusterCsv (
   const names = (values: Iterable<string>) => [...new Set(values)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ')
   return clusters.map((cluster): StopClusterCsv => {
     const stops = cluster.memberStopIds.map(id => stopById.get(id)).filter(s => !!s)
-    const routeStops = stops.flatMap(s => s.route_stops || [])
-    const routes = [...new Set(routeStops.map(rs => rs.route_id))].map(id => routeLookup.get(id)).filter(r => !!r)
+    const routes = cluster.routeIds.map(id => routeLookup.get(id)).filter(r => !!r)
     const [lon, lat] = stopById.get(cluster.anchorStopId)?.geometry?.coordinates ?? []
     const buffer = bufferGeographies?.get(cluster.id)
     return {
@@ -75,10 +74,10 @@ export function stopClusterCsv (
       cluster: cluster.name,
       near: cluster.nearName ?? '',
       // Counted by id: two feeds can name different agencies the same thing.
-      agencies_count: new Set(routeStops.map(rs => rs.agency_id)).size,
+      agencies_count: cluster.agencyIds.length,
       agencies: names(routes.map(r => r.agency.agency_name).filter(Boolean)),
       stops_count: stops.length,
-      routes_count: new Set(routeStops.map(rs => rs.route_id)).size,
+      routes_count: cluster.routeIds.length,
       routes_modes: names(routes.map(r => routeTypeNames.get(r.route_type) || 'Unknown')),
       visit_count_total: stops.reduce((sum, s) => sum + (s.visits?.total?.visit_count || 0), 0),
       places: (cluster.places?.place ?? []).join('; '),

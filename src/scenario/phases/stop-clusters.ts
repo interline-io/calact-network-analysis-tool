@@ -2,8 +2,7 @@
  * Stop Clustering for Key Transit Hubs
  *
  * Identifies clusters of nearby stops that could act as cross-agency transfer
- * hubs. The design (see docs/stop-clustering-plan.md) splits the work across
- * three pieces:
+ * hubs. The work is split across three pieces:
  *
  *   1. deriveStopClusters() — pure graph/assignment over proximity edges. Runs
  *      SERVER-SIDE in runStopClustersPhase(). Does NO geometry itself: the edges
@@ -20,11 +19,11 @@
 
 import { format } from 'date-fns'
 import {
-  censusGeographyName,
   chunkArray,
   parseHMS,
   stopLocationFilter,
   TaskQueue,
+  STOP_CLUSTER_MIN_AGENCIES,
   STOP_CLUSTER_NEAR_MAX_RADIUS,
   STOP_CLUSTER_NEAR_RADIUS_FACTOR,
   WEEKDAY_BY_GETDAY,
@@ -33,16 +32,15 @@ import {
   type QueryArea,
 } from '~~/src/core'
 import {
-  stopCensusQuery,
   stopClusterNearQuery,
   stopClusterQuery,
   type Stop,
-  type StopCensusGeography,
   type StopClusterNearResponse,
   type StopClusterStopResponse,
   type StopDepartureCache,
 } from '~~/src/tl'
 import { fetchStopUnionGeographies } from './buffer-passes'
+import { fetchStopCensusGeographies, STOP_ID_BATCH_SIZE } from './stop-census'
 import { chooseNearName, chooseStopName, type NamedStop } from './cluster-names'
 import {
   PHASE_MAX_CONCURRENT_REQUESTS,
@@ -95,7 +93,9 @@ export interface StopCluster {
    * its stop out of the results (restrictClustersToStops).
    */
   anchorStopId: number
-  /** Member stop ids (>= 2), as many as the ClusterMembership takes. */
+  /** Which stops it takes; see ClusterMembership. */
+  membership: ClusterMembership
+  /** Member stop ids (>= 2). */
   memberStopIds: number[]
   /** The names of the census places, counties and urban areas its stops are in. */
   places?: Partial<Record<ClusterPlaceLayer, string[]>>
@@ -176,6 +176,7 @@ function buildCluster (
   memberStopIds: number[],
   byId: Map<number, ClusterInputStop>,
   maxDistanceMeters: number,
+  membership: ClusterMembership,
 ): StopCluster {
   const agencyIds = new Set<number>()
   const routeIds = new Set<number>()
@@ -195,6 +196,7 @@ function buildCluster (
   return {
     id: `cluster:${anchor}`,
     anchorStopId: anchor,
+    membership,
     memberStopIds: [...memberStopIds].sort((a, b) => a - b),
     agencyIds: [...agencyIds].sort((a, b) => a - b),
     routeIds: [...routeIds].sort((a, b) => a - b),
@@ -218,10 +220,11 @@ function namedStops (ids: number[], byId: Map<number, ClusterInputStop>): NamedS
 /**
  * Group nearby stops into cross-agency transfer-hub clusters.
  *
- * Each candidate cluster is an "anchor ball": a stop plus its in-distance
- * neighbors (so a circle of radius = maxDistanceMeters centered on the anchor
- * contains every member). Within a ball, one representative stop is chosen per
- * agency. Clusters are assigned greedily — repeatedly take the largest valid
+ * Chained clusters are worked out apart (chainedClusters). Otherwise, each
+ * candidate cluster is an "anchor ball": a stop plus its in-distance neighbors
+ * (so a circle of radius = maxDistanceMeters centered on the anchor contains
+ * every member). Within a ball, one representative stop is chosen per agency to
+ * rank it, and the membership says whether its other stops join. Clusters are assigned greedily — repeatedly take the largest valid
  * candidate, emit it, remove its stops from the pool, and recompute — so the
  * result is disjoint (no stop in two clusters) and prefers larger hubs.
  *
@@ -310,7 +313,7 @@ export function deriveStopClusters (
     const members = membership === 'distance'
       ? [best.anchor, ...(adj.get(best.anchor) ?? [])].filter(id => pool.has(id) && byId.get(id)!.routeIds.length > 0)
       : best.members
-    clusters.push(buildCluster(best.anchor, members, byId, maxDistanceMeters))
+    clusters.push(buildCluster(best.anchor, members, byId, maxDistanceMeters, membership))
     for (const id of members) {
       pool.delete(id)
     }
@@ -344,12 +347,12 @@ function chainedClusters (
         }
       }
     }
-    if (new Set(members.flatMap(id => byId.get(id)!.agencyIds)).size < 2 || members.length < MIN_CLUSTER_MEMBERS) {
+    if (new Set(members.flatMap(id => byId.get(id)!.agencyIds)).size < STOP_CLUSTER_MIN_AGENCIES || members.length < MIN_CLUSTER_MEMBERS) {
       continue
     }
     const degree = (id: number) => adj.get(id)?.size ?? 0
     const anchor = members.reduce((best, id) => (degree(id) - degree(best) || best - id) > 0 ? id : best)
-    clusters.push(buildCluster(anchor, members, byId, maxDistanceMeters))
+    clusters.push(buildCluster(anchor, members, byId, maxDistanceMeters, 'chained'))
   }
   return clusters.sort((a, b) => b.agencyIds.length - a.agencyIds.length || a.anchorStopId - b.anchorStopId)
 }
@@ -417,32 +420,6 @@ export function applyClusterTransferTime (
     memberStopIds.slice(i + 1).some(b => !sameAgencies(a, b) && anyWithin(timesFor(a), timesFor(b), maxGap))))
 }
 
-// The cluster with only the given members, its agencies and routes recounted
-// from them, or undefined once it no longer has two members serving two
-// agencies. It keeps its anchor; restrictClustersToStops moves an anchor whose
-// stop left the results.
-function withMembers (cluster: StopCluster, memberStopIds: number[], stopMeta: Map<number, StopClusterMeta>): StopCluster | undefined {
-  if (memberStopIds.length < MIN_CLUSTER_MEMBERS) {
-    return undefined
-  }
-  const agencyIds = new Set<number>()
-  const routeIds = new Set<number>()
-  for (const id of memberStopIds) {
-    const meta = stopMeta.get(id)
-    meta?.agencyIds.forEach(a => agencyIds.add(a))
-    meta?.routeIds.forEach(r => routeIds.add(r))
-  }
-  if (agencyIds.size < 2) {
-    return undefined
-  }
-  return {
-    ...cluster,
-    memberStopIds: [...memberStopIds].sort((a, b) => a - b),
-    agencyIds: [...agencyIds].sort((a, b) => a - b),
-    routeIds: [...routeIds].sort((a, b) => a - b),
-  }
-}
-
 // Restrict the proximity clusters to the given stops, after routes have been
 // removed from the results (route-removal.ts): the stops only they served are
 // gone, and the rest's route_stops no longer list them. Agencies and routes are
@@ -451,32 +428,30 @@ function withMembers (cluster: StopCluster, memberStopIds: number[], stopMeta: M
 // duplicate.
 //
 // This filters the server's members rather than rebuilding the clusters, which
-// would need the neighbor lists the cluster phase does not keep. The server
-// picks one member per agency, so where a removed member was picked over
-// another stop of its agency in reach, the cluster loses that agency here even
-// though a rebuilt one would keep it through the other stop.
+// would need the neighbor lists the cluster phase does not keep. With one stop
+// per agency, where a removed member was picked over another stop of its agency
+// in reach, the cluster loses that agency here even though a rebuilt one would
+// keep it through the other stop.
 export function restrictClustersToStops (clusters: StopCluster[] | undefined, stops: Stop[]): StopCluster[] | undefined {
   if (!clusters?.length) {
     return clusters
   }
   const stopById = new Map<number, Stop>(stops.map(s => [s.id, s]))
-  const stopMeta = new Map<number, StopClusterMeta>()
-  for (const cluster of clusters) {
-    for (const id of cluster.memberStopIds) {
-      const stop = stopById.get(id)
-      if (stop) {
-        stopMeta.set(id, stopRouteAgencyIds(stop.route_stops))
-      }
-    }
-  }
   return clusters.flatMap((c) => {
-    const kept = withMembers(c, c.memberStopIds.filter(id => stopMeta.has(id)), stopMeta)
-    if (!kept) {
+    const members = c.memberStopIds.map(id => stopById.get(id)).filter(s => !!s)
+    const { agencyIds, routeIds } = stopRouteAgencyIds(members.flatMap(s => s.route_stops))
+    if (members.length < MIN_CLUSTER_MEMBERS || agencyIds.length < STOP_CLUSTER_MIN_AGENCIES) {
       return []
     }
-    // The anchor's stop can leave with a removed route; the circle then moves
-    // to the lowest member that stays.
-    return [stopById.has(kept.anchorStopId) ? kept : { ...kept, anchorStopId: kept.memberStopIds[0]! }]
+    return [{
+      ...c,
+      // The anchor's stop can leave with a removed route; the circle then
+      // moves to the lowest member that stays.
+      anchorStopId: stopById.has(c.anchorStopId) ? c.anchorStopId : members[0]!.id,
+      memberStopIds: members.map(s => s.id),
+      agencyIds: agencyIds.sort((a, b) => a - b),
+      routeIds: routeIds.sort((a, b) => a - b),
+    }]
   })
 }
 
@@ -497,9 +472,9 @@ export function deriveFilteredStopClusters (
   if (clusters.length === 0) {
     return []
   }
-  // The filter needs departures; if the scenario loaded without them the cache is
-  // empty, so keep the proximity clusters rather than silently dropping every one.
-  if (maxTransferMinutes && maxTransferMinutes > 0 && sdCache.isEmpty()) {
+  // With the filter off there is nothing to work out. Nor is there without
+  // departures: keep every cluster rather than silently dropping them all.
+  if (!maxTransferMinutes || sdCache.isEmpty()) {
     return clusters
   }
   const memberIds = new Set<number>()
@@ -568,6 +543,8 @@ export interface StopClusterFetchConfig extends QueryArea {
   stopLimit?: number
   // Which stops a cluster takes; one per agency when unset.
   membership?: ClusterMembership
+  // Clusters already derived, to load only their demographics.
+  clusters?: Pick<StopCluster, 'id' | 'memberStopIds'>[]
   // The demographics to load around each cluster, if any.
   demographics?: ClusterDemographicsConfig
 }
@@ -662,15 +639,28 @@ async function fetchStopClusterInputs (
 
 /**
  * The `stop-clusters` scenario phase: fetch proximity edges from PostGIS, derive
- * clusters, and emit them, then the demographics around each.
- * Pure over its inputs; callers wrap `emit` with either
- * a stream sender (main scenario / standalone endpoint) or an accumulator.
+ * clusters, and emit them, then the demographics around each. Pure over its
+ * inputs; callers wrap `emit` with either a stream sender (main scenario /
+ * standalone endpoint) or an accumulator.
  */
 export async function runStopClustersPhase (
   config: StopClusterFetchConfig,
   client: GraphQLClient,
   emit: PhaseEmit,
   opts: PhaseOpts = {},
+): Promise<void> {
+  const clusters = config.clusters ?? await deriveAndEmitClusters(config, client, emit, opts)
+  if (config.demographics) {
+    await emitClusterDemographics(clusters, config.demographics, client, config, emit, opts)
+  }
+  await emit({ currentStage: 'stop-clusters', phaseProgress: phaseDone('stop-clusters') })
+}
+
+async function deriveAndEmitClusters (
+  config: StopClusterFetchConfig,
+  client: GraphQLClient,
+  emit: PhaseEmit,
+  opts: PhaseOpts,
 ): Promise<StopCluster[]> {
   const inputs = await fetchStopClusterInputs(config, client, emit, opts)
   const named = await addNearNames(deriveStopClusters(inputs, config.maxDistanceMeters, config.membership), inputs, client, config, opts)
@@ -680,10 +670,6 @@ export async function runStopClustersPhase (
     currentStage: 'stop-clusters',
     partialData: { stopClusters: clusters },
   })
-  if (config.demographics) {
-    await emitClusterDemographics(clusters, config.demographics, client, config, emit, opts)
-  }
-  await emit({ currentStage: 'stop-clusters', phaseProgress: phaseDone('stop-clusters') })
   return clusters
 }
 
@@ -691,14 +677,14 @@ export async function runStopClustersPhase (
 // the buffers of all its stops are read as one area. A failed request is
 // reported and leaves that cluster without demographics.
 async function emitClusterDemographics (
-  clusters: StopCluster[],
+  clusters: Pick<StopCluster, 'id' | 'memberStopIds'>[],
   demographics: ClusterDemographicsConfig,
   client: GraphQLClient,
   config: StopClusterFetchConfig,
   emit: PhaseEmit,
   opts: PhaseOpts,
 ): Promise<void> {
-  const queue = new TaskQueue<StopCluster>(PHASE_MAX_CONCURRENT_REQUESTS, async (cluster) => {
+  const queue = new TaskQueue<typeof clusters[number]>(PHASE_MAX_CONCURRENT_REQUESTS, async (cluster) => {
     const geographies = await fetchStopUnionGeographies({
       ...demographics,
       geoDatasetName: config.geoDatasetName,
@@ -714,10 +700,6 @@ async function emitClusterDemographics (
   await queue.run()
 }
 
-// Stop ids per request for clusters' places: the most the server's root `stops`
-// limit allows.
-const PLACE_QUERY_CHUNK = 1000
-
 // Name the places each cluster's stops are in. As with the "near" names, a failed
 // lookup is reported and leaves the names out.
 async function addPlaces (
@@ -729,17 +711,11 @@ async function addPlaces (
   const stopIds = [...new Set(clusters.flatMap(c => c.memberStopIds))]
   const namesByLayer = new Map(CLUSTER_PLACE_LAYERS.map(layer => [layer, new Map<number, string[]>()]))
   const queue = new TaskQueue<{ layer: ClusterPlaceLayer, ids: number[] }>(PHASE_MAX_CONCURRENT_REQUESTS, async ({ layer, ids }) => {
-    const response = await client.query<{ stops: { id: number, census_geographies: StopCensusGeography[] }[] }>(stopCensusQuery, {
-      ids,
-      limit: ids.length,
-      dataset: config.geoDatasetName,
-      layer,
-    })
-    for (const stop of response.data?.stops || []) {
-      namesByLayer.get(layer)!.set(stop.id, (stop.census_geographies || []).map(g => censusGeographyName(g.layer_name, g.geoid, g.name)))
+    for (const [id, geographies] of await fetchStopCensusGeographies({ stopIds: ids, geoDatasetName: config.geoDatasetName, censusLayer: layer }, client)) {
+      namesByLayer.get(layer)!.set(id, geographies.map(g => g.name))
     }
   }, { onError: error => opts.onError?.(error) })
-  queue.enqueue(CLUSTER_PLACE_LAYERS.flatMap(layer => chunkArray(stopIds, PLACE_QUERY_CHUNK).map(ids => ({ layer, ids }))))
+  queue.enqueue(CLUSTER_PLACE_LAYERS.flatMap(layer => chunkArray(stopIds, STOP_ID_BATCH_SIZE).map(ids => ({ layer, ids }))))
   await queue.run()
   return clusters.map((cluster) => {
     const places: StopCluster['places'] = {}
