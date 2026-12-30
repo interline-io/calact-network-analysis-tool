@@ -2,63 +2,58 @@
   <div ref="root">
     <!-- The subject, date, and times, then the view and its settings, which
          open below on request. -->
-    <div class="mb-6">
+    <div v-if="hasSubject" class="mb-6">
       <!-- Where, on which date, and at what times of day. -->
       <div class="cal-transfer-report-row">
-        <cat-field label="Station or stop cluster" class="mb-0">
-          <cat-select v-model="subjectChoice">
-            <option value="" disabled>
-              Pick a station or stop cluster
+        <!-- The picked one, on a button that opens the table to pick another. -->
+        <cat-fieldset ref="subjectField" label="Stop, station, or cluster">
+          <div class="is-flex is-align-items-center is-gap-1">
+            <cat-button
+              :icon-right="picking ? 'chevron-up' : 'chevron-down'"
+              v-bind="{ 'aria-expanded': picking, 'aria-controls': pickerId }"
+              @click="togglePicker"
+            >
+              {{ title }}
+            </cat-button>
+            <button v-if="customFrom !== undefined" type="button" class="cal-link-button" :title="`Back to ${customFrom}'s own stops`" @click="$emit('resetStops')">
+              Reset stops
+            </button>
+          </div>
+        </cat-fieldset>
+        <!-- Which arrivals to show: one date at a time, in either view. -->
+        <cat-field v-if="individualDates.length > 0" label="Date" class="mb-0">
+          <cat-select
+            :model-value="individualDate"
+            @update:model-value="date = $event || undefined"
+          >
+            <option v-for="d of individualDates" :key="d" :value="d">
+              {{ formatServiceDate(d) }}
             </option>
-            <!-- Shown when the picked stops differ from the subject's own;
-                 picking the subject again restores its own stops. -->
-            <option v-if="customFrom !== undefined" value="custom" disabled>
-              Custom: {{ stops.length }} {{ stops.length === 1 ? 'stop' : 'stops' }} (from {{ customFrom }})
-            </option>
-            <optgroup v-if="subjectOptions.clusters.length" label="Stop clusters">
-              <option v-for="o of subjectOptions.clusters" :key="o.key" :value="o.key">
-                {{ o.label }}
-              </option>
-            </optgroup>
-            <optgroup label="Stops">
-              <option v-for="o of subjectOptions.stops" :key="o.key" :value="o.key">
-                {{ o.label }}
-              </option>
-            </optgroup>
           </cat-select>
         </cat-field>
-        <template v-if="hasSubject">
-          <!-- Which arrivals to show: one date at a time, in either view. -->
-          <cat-field v-if="individualDates.length > 0" label="Date" class="mb-0">
-            <cat-select
-              :model-value="individualDate"
-              @update:model-value="date = $event || undefined"
-            >
-              <option v-for="d of individualDates" :key="d" :value="d">
-                {{ formatServiceDate(d) }}
-              </option>
-            </cat-select>
-          </cat-field>
-          <!-- The scenario's time of day, shared with the Filter tab: arrivals
-               between the two times, an empty one meaning the day's start or
-               end. -->
-          <cat-fieldset label="Time of day">
-            <div class="is-flex is-align-items-center is-gap-1">
-              <label>
-                <span class="is-sr-only">Arrivals from</span>
-                <cal-timepicker v-model="startTime" />
-              </label>
-              <span aria-hidden="true">to</span>
-              <label>
-                <span class="is-sr-only">Arrivals until</span>
-                <cal-timepicker v-model="endTime" />
-              </label>
-            </div>
-          </cat-fieldset>
-        </template>
+        <!-- The scenario's time of day, shared with the Filter tab: arrivals
+             between the two times, an empty one meaning the day's start or
+             end. -->
+        <cat-fieldset label="Time of day">
+          <div class="is-flex is-align-items-center is-gap-1">
+            <label>
+              <span class="is-sr-only">Arrivals from</span>
+              <cal-timepicker v-model="startTime" />
+            </label>
+            <span aria-hidden="true">to</span>
+            <label>
+              <span class="is-sr-only">Arrivals until</span>
+              <cal-timepicker v-model="endTime" />
+            </label>
+          </div>
+        </cat-fieldset>
+      </div>
+      <!-- The table to pick another, framed as the settings are. -->
+      <div v-if="picking" :id="pickerId" class="cal-transfer-report-panel px-5 pt-5">
+        <cal-transfer-picker v-model:view="pickerView" :options="subjectOptions" :current="subject" @pick="pick" />
       </div>
       <!-- The view, its settings, and Share. -->
-      <div v-if="hasSubject" class="cal-transfer-report-row mt-4">
+      <div class="cal-transfer-report-row mt-4">
         <cat-tabs v-model="view" type="toggle" class="cal-transfer-report-view" v-bind="{ ariaLabel: 'View' }">
           <cat-tab-item v-for="v of views" :key="v.value" :value="v.value" :label="v.label" :icon="v.icon" />
         </cat-tabs>
@@ -146,10 +141,13 @@
     <div v-if="!hasSubject" class="columns">
       <div class="column">
         <cat-msg variant="info" title="Pick where to look" class="content">
-          <p>Choose a station or stop cluster above, or:</p>
+          <p>Choose a stop, station, or cluster below, or:</p>
           <ul>
-            <li>On the map, open a stop's or cluster's trip information and choose Enter Transfer Analyst.</li>
-            <li>In Stop Clusters, use a row's Transfer Analyst link.</li>
+            <li>On the map, click a stop{{ hasClusters ? ' or cluster' : '' }} and choose Enter Transfer Analyst.</li>
+            <!-- The Stop Clusters tab shows only when there are clusters. -->
+            <li v-if="hasClusters">
+              In Stop Clusters, use a row's Transfer Analyst link.
+            </li>
           </ul>
         </cat-msg>
       </div>
@@ -165,6 +163,8 @@
         </cat-msg>
       </div>
     </div>
+
+    <cal-transfer-picker v-if="!hasSubject" v-model:view="pickerView" :options="subjectOptions" :current="subject" @pick="pick" />
 
     <template v-if="hasSubject">
       <p v-if="detailsError" class="has-text-danger mb-4">
@@ -303,7 +303,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { type ComponentPublicInstance, computed, nextTick, ref, useId, watch } from 'vue'
+import type { DatagridView } from '~/components/cal/datagrid.vue'
 import type { TransferSettingsSection } from './settings.vue'
 import type { TransferMapRoute, TransferMapStop } from './stops-map.vue'
 import * as Plot from '@observablehq/plot'
@@ -328,7 +329,7 @@ import {
   type TransferSummaryGridRow,
 } from '~~/src/scenario'
 import { formatGtfsTime, formatServiceDate, type TableColumn, type TableReport } from '~~/src/core'
-import { transferSubjectFromKey } from '~/composables/useSubjectTransfers'
+import { type TransferSubjectOption, transferSubjectFromKey } from '~/composables/useSubjectTransfers'
 import { csvString } from '~/utils/download'
 import { useDownload } from '@interline-io/catenary'
 import { useToastNotification } from '~/composables/useToastNotification'
@@ -339,10 +340,10 @@ export type TransferReportView = 'summary' | 'individual' | 'compass'
 export type TransferReportSection = TransferSettingsSection | 'stops'
 
 const props = defineProps<{
-  // The subject's name, for the downloads' file names.
+  // The subject's name, for its button and the downloads' file names.
   title: string
   // The subjects to offer in the picker: clusters and stops.
-  subjectOptions: { clusters: { key: string, label: string }[], stops: { key: string, label: string }[] }
+  subjectOptions: TransferSubjectOption[]
   // Set when the picked stops differ from the subject's own: the subject's
   // name.
   customFrom?: string
@@ -402,18 +403,6 @@ const emit = defineEmits<{
 
 // The picked stop or cluster, as "stop:<id>" or "cluster:<id>"; blank for none.
 const subject = defineModel<string>('subject', { required: true })
-// The picker shows Custom while the stops are not the subject's own; picking
-// the subject again, or another, starts from its own stops.
-const subjectChoice = computed({
-  get: () => (props.customFrom !== undefined ? 'custom' : subject.value),
-  set: (v: string) => {
-    if (v === subject.value) {
-      emit('resetStops')
-    } else if (v !== 'custom') {
-      subject.value = v
-    }
-  },
-})
 const hasSubject = computed(() => !!transferSubjectFromKey(subject.value))
 const view = defineModel<TransferReportView>('view', { default: 'summary' })
 const date = defineModel<string | undefined>('date')
@@ -426,6 +415,38 @@ const openSection = defineModel<TransferReportSection | undefined>('section', { 
 // Whether a settings panel shows: one is open and a subject is picked.
 const panelOpen = computed(() => hasSubject.value && !!openSection.value)
 const settingsId = useId()
+const hasClusters = computed(() => props.subjectOptions.some(o => o.kind === 'cluster'))
+
+// The table to pick a stop or cluster from: always shown before one is
+// picked, then opened from its button. Those with the most routes come first,
+// as transfers are between routes.
+const picking = ref(false)
+const pickerId = useId()
+const pickerView = ref<DatagridView | undefined>({ search: '', sortKey: 'route_count', sortDir: 'desc', page: 1 })
+const subjectField = ref<ComponentPublicInstance>()
+// Opening the table closes the settings, and the settings the table.
+function togglePicker () {
+  picking.value = !picking.value
+  if (picking.value) {
+    openSection.value = undefined
+  }
+}
+watch([openSection, subject], ([section, now], [, before]) => {
+  if (section || now !== before) {
+    picking.value = false
+  }
+})
+// Picking the same one again starts over from its own stops. Focus goes to
+// the button, as the table closes.
+async function pick (key: string) {
+  if (key === subject.value) {
+    emit('resetStops')
+  }
+  subject.value = key
+  picking.value = false
+  await nextTick()
+  subjectField.value?.$el.querySelector('button')?.focus()
+}
 
 // The share of trips, arriving and departing, that trip filtering keeps, on
 // its button while it keeps less than all of them.

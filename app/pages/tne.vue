@@ -1329,16 +1329,15 @@ if (query.value.transferAt) {
 function enableClustersForTransfers () {
   clusterDistance.value = STOP_CLUSTER_DEFAULT_DISTANCE
 }
-// Opens the Transfer Analyst at a subject. A cluster opens Stops & platforms,
-// as its stops are the first thing to check; a stop leaves the settings
-// closed.
+// Opens the Transfer Analyst at a subject, with the settings closed so the
+// results show first; the Stops & platforms button counts a cluster's stops.
 function openTransfers (subject: TripSubject) {
   // The same subject again keeps its stop edits.
   const key = transferSubjectKey(subject)
   if (key !== transferSubject.value) {
     transferSubject.value = key
   }
-  transferSection.value = subject.kind === 'cluster' ? 'stops' : undefined
+  transferSection.value = undefined
   reportTab.value = 'transfers'
   activeTab.value = { tab: 'report', sub: '' }
 }
