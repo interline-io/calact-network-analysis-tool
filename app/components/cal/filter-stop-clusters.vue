@@ -53,16 +53,15 @@
         </cat-tooltip>
       </p>
       <cat-field grouped>
-        <cat-checkbox v-model="minAgenciesEnabled" label="Agencies ≧" />
+        <span class="cal-cluster-agencies">Agencies ≧</span>
         <div class="cal-input-width-unit">
           <cat-input
             :model-value="clusterMinAgencies"
             optional
             :model-modifiers="{ lazy: true }"
             type="number"
-            min="2"
+            :min="STOP_CLUSTER_MIN_AGENCIES"
             v-bind="{ ariaLabel: 'Agencies in a cluster, at least' }"
-            :disabled="!minAgenciesEnabled"
             @update:model-value="setClusterMinAgencies"
           />
         </div>
@@ -95,7 +94,7 @@
 import {
   STOP_CLUSTER_DEFAULT_DISTANCE,
   STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES,
-  STOP_CLUSTER_DEFAULT_MIN_AGENCIES,
+  STOP_CLUSTER_MIN_AGENCIES,
 } from '~~/src/core'
 import type { ClusterMembership, ScenarioFilterResult } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
@@ -135,10 +134,6 @@ const setClusterDistance = keepValueWhenEmptied(clusterDistance)
 const setClusterMinAgencies = keepValueWhenEmptied(clusterMinAgencies)
 const setClusterMaxTransferMinutes = keepValueWhenEmptied(clusterMaxTransferMinutes)
 
-const minAgenciesEnabled = computed({
-  get: () => clusterMinAgencies.value != null,
-  set: (checked: boolean) => { clusterMinAgencies.value = checked ? STOP_CLUSTER_DEFAULT_MIN_AGENCIES : undefined }
-})
 // 0 minutes is off; checking seeds the default.
 const transferTimeEnabled = computed({
   get: () => clusterMaxTransferMinutes.value > 0,
@@ -157,5 +152,10 @@ const departuresLoaded = computed(() => {
 // the unit leaves.
 .cal-input-width-unit {
   max-width: 150px;
+}
+
+// Centered on its input, as the checkbox labels are.
+.cal-cluster-agencies {
+  align-self: center;
 }
 </style>

@@ -346,8 +346,8 @@ export const STOP_CLUSTER_DEFAULT_DISTANCE = 100
 // at 200 m downtown Portland is one cluster of 141.
 export const STOP_CLUSTER_CHAINED_MAX_STOPS = 100
 export const STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES = 60
-// Seeded when the user filters clusters by agencies: TNExT's key hubs have 3.
-export const STOP_CLUSTER_DEFAULT_MIN_AGENCIES = 3
+// The fewest agencies a cluster can have, and so the agency filter's default.
+export const STOP_CLUSTER_MIN_AGENCIES = 2
 // How far around a cluster's center to look for a better-known place to say it
 // is near ("Portland Curbside Bus Stop, near Portland Union Station"), as a
 // multiple of the cluster distance the user chose: the place is next door, not

@@ -34,6 +34,7 @@ import {
   censusLayerLabels,
   censusApportionGeometry,
   censusApportionRatio,
+  STOP_CLUSTER_MIN_AGENCIES,
   type FilterTag,
   type GraphQLClient,
 } from '~~/src/core'
@@ -461,7 +462,7 @@ export function useScenario (deps: UseScenarioDeps) {
     // Stop clusters, only while a filter hides some.
     if (clusterDistance.value > 0) {
       const { clusterMinAgencies: agencies, clusterMaxTransferMinutes: minutes } = scenarioFilter.value
-      if (agencies) {
+      if (agencies && agencies > STOP_CLUSTER_MIN_AGENCIES) {
         tags.push({ label: 'Cluster agencies', value: `≥${agencies}`, active: true })
       }
       if (minutes) {

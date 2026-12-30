@@ -178,7 +178,7 @@ export interface ScenarioFilter {
   // selectedFareCategories.
   fareMax?: number
   fareMin?: number
-  // Hide stop clusters of fewer agencies than this; undefined = off.
+  // Hide stop clusters of fewer agencies than this. Every cluster has 2.
   clusterMinAgencies?: number
   // Hide stop clusters where no two agencies depart within this many minutes of
   // each other; 0/undefined = off.

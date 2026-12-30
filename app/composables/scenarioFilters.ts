@@ -2,6 +2,7 @@ import { computed, type Ref, type WritableComputedRef } from 'vue'
 import {
   asTimeString,
   parseTime,
+  STOP_CLUSTER_MIN_AGENCIES,
   type RouteType,
   type Weekday,
   type WeekdayMode,
@@ -35,8 +36,8 @@ export interface ScenarioFilters {
   flexAreaTypesSelected: WritableComputedRef<string[] | undefined>
   flexRiderEligibility: WritableComputedRef<string[] | undefined>
   flexColorBy: WritableComputedRef<string | undefined>
-  // Fewest agencies a stop cluster needs to show; undefined = filter off
-  clusterMinAgencies: WritableComputedRef<number | undefined>
+  // Fewest agencies a stop cluster needs to show; every cluster has the default
+  clusterMinAgencies: WritableComputedRef<number>
   // Most minutes between departures of two agencies in a stop cluster for it to
   // show; 0 = filter off
   clusterMaxTransferMinutes: WritableComputedRef<number>
@@ -168,12 +169,12 @@ export function createScenarioFilters (
     set: (v) => { setQuery({ flexColorBy: v === 'Agency' ? undefined : v }) }
   })
 
-  const clusterMinAgencies = computed<number | undefined>({
+  const clusterMinAgencies = computed<number>({
     get: () => {
       const n = Number.parseInt(query.value.clusterMinAgencies?.toString() ?? '')
-      return n > 0 ? n : undefined
+      return n > STOP_CLUSTER_MIN_AGENCIES ? n : STOP_CLUSTER_MIN_AGENCIES
     },
-    set: (v) => { setQuery({ clusterMinAgencies: v ? String(v) : undefined }) }
+    set: (v) => { setQuery({ clusterMinAgencies: v > STOP_CLUSTER_MIN_AGENCIES ? String(v) : undefined }) }
   })
 
   // minutes; 0 (the default) turns the filter off. The filter panel seeds
