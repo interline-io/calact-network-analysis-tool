@@ -460,7 +460,7 @@
         <template #footer>
           <div class="buttons">
             <cat-button variant="primary" @click="clusterMembership = 'distance'">
-              Use all within the distance
+              Use all stops within the distance
             </cat-button>
             <cat-button @click="keepChaining">
               Keep chaining

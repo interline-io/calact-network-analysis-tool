@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { loadScenario, openRail } from './helpers'
+import { loadScenario, openFilterSection, openRail } from './helpers'
 
 test('the Stop Clusters tab turns on clustering, and a cluster opens in the Transfer Analyst with all its stops', async ({ page }) => {
   await loadScenario(page)
@@ -29,7 +29,16 @@ test('chaining a downtown into one cluster asks before keeping it', async ({ pag
   await loadScenario(page, 'clusterDistance=200&clusterStops=chained')
   const dialog = page.getByRole('dialog').filter({ hasText: 'Keep chaining stops?' })
   await expect(dialog).toContainText(/Chaining put \d+ stops in one cluster/)
-  await dialog.getByRole('button', { name: 'Use all within the distance' }).click()
+  await dialog.getByRole('button', { name: 'Use all stops within the distance' }).click()
   await expect(page).toHaveURL(/clusterStops=distance/)
   await expect(dialog).toBeHidden()
+
+  // The one dropdown turns clustering off too, and hides what then has no use.
+  const panel = await openFilterSection(page, 'Fixed-Route Services')
+  const mode = panel.getByRole('combobox', { name: 'Stop clustering' })
+  await expect(mode).toHaveValue('distance')
+  await expect(panel.getByText('Max distance', { exact: true })).toBeVisible()
+  await mode.selectOption('off')
+  await expect(page).not.toHaveURL(/clusterDistance|clusterStops/)
+  await expect(panel.getByText('Max distance', { exact: true })).toBeHidden()
 })

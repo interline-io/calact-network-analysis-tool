@@ -146,98 +146,73 @@
     </cat-field>
 
     <p class="menu-label">
-      <cat-tooltip text="Finds clusters of nearby stops served by different agencies — potential transfer hubs. Max distance is how far (meters) a cluster's stops can be from its center, or from each other when chained. The optional transfer-time filter further requires each stop to have a departure within that many minutes of another stop in the cluster. Changing the distance triggers a cluster-only refetch — the scenario stays loaded; changing the transfer time re-filters instantly.">
+      <cat-tooltip :text="CLUSTERING_HELP">
         Stop Clustering
         <cat-icon icon="information" />
       </cat-tooltip>
     </p>
     <cat-field>
-      <cat-checkbox
-        v-model="clusterEnabled"
-        label="Cluster nearby stops across agencies"
-      />
-    </cat-field>
-    <p class="cal-cluster-sublabel">
-      Max distance
-    </p>
-    <cat-field>
-      <div class="level">
-        <div class="level-item">
-          <cat-slider
-            v-model="clusterDistance"
-            :min="0"
-            :max="300"
-            :disabled="!clusterEnabled"
-          />
-        </div>
-        <div class="level-right">
-          <div class="ml-4 level-item">
-            <div class="cal-input-width-unit">
-              <cat-input
-                :model-value="clusterDistance"
-                optional
-                :model-modifiers="{ lazy: true }"
-                type="number"
-                min="0"
-                :disabled="!clusterEnabled"
-                suffix="m"
-                v-bind="{ ariaLabel: 'Max distance between clustered stops in meters' }"
-                @update:model-value="setClusterDistance"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    </cat-field>
-    <cat-field label="Stops in a cluster">
-      <cat-select v-model="clusterMembership" :disabled="!clusterEnabled" fullwidth>
-        <option v-for="o of clusterMembershipOptions" :key="o.value" :value="o.value">
+      <cat-select v-model="clusterMode" fullwidth v-bind="{ ariaLabel: 'Stop clustering' }">
+        <option v-for="o of clusterModeOptions" :key="o.value" :value="o.value">
           {{ o.label }}
         </option>
       </cat-select>
     </cat-field>
-    <p class="help mb-4">
-      {{ clusterMembershipOptions.find(o => o.value === clusterMembership)?.help }}
-    </p>
-    <cat-field>
-      <cat-checkbox
-        v-model="clusterTransferEnabled"
-        label="Filter by transfer time"
-        :disabled="!clusterEnabled || !departuresLoaded"
-      />
-    </cat-field>
-    <p class="cal-cluster-sublabel">
-      Max transfer time
-    </p>
-    <cat-field>
-      <div class="level">
-        <div class="level-item">
-          <cat-slider
-            v-model="clusterMaxTransferMinutes"
-            :min="0"
-            :max="120"
-            :disabled="!clusterEnabled || !clusterTransferEnabled || !departuresLoaded"
-          />
-        </div>
-        <div class="level-right">
-          <div class="ml-4 level-item">
-            <div class="cal-input-width-unit">
-              <cat-input
-                :model-value="clusterMaxTransferMinutes"
-                optional
-                :model-modifiers="{ lazy: true }"
-                type="number"
-                min="0"
-                suffix="minutes"
-                v-bind="{ ariaLabel: 'Max transfer time in minutes' }"
-                :disabled="!clusterEnabled || !clusterTransferEnabled || !departuresLoaded"
-                @update:model-value="setClusterMaxTransferMinutes"
-              />
+    <!-- How far, then the optional time limit, once there are clusters to
+         apply them to. -->
+    <template v-if="clusterMode !== 'off'">
+      <p class="cal-cluster-sublabel">
+        Max distance
+      </p>
+      <cat-field>
+        <div class="level">
+          <div class="level-item">
+            <!-- Short of 0, which turns clustering off and hides the slider. -->
+            <cat-slider
+              v-model="clusterDistance"
+              :min="10"
+              :max="300"
+            />
+          </div>
+          <div class="level-right">
+            <div class="ml-4 level-item">
+              <div class="cal-input-width-unit">
+                <cat-input
+                  :model-value="clusterDistance"
+                  optional
+                  :model-modifiers="{ lazy: true }"
+                  type="number"
+                  min="1"
+                  suffix="m"
+                  v-bind="{ ariaLabel: 'Max distance between clustered stops in meters' }"
+                  @update:model-value="setClusterDistance"
+                />
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </cat-field>
+      </cat-field>
+      <cat-field grouped>
+        <cat-checkbox
+          v-model="clusterTransferEnabled"
+          label="Transfer time ≦"
+          :disabled="!departuresLoaded"
+        />
+        <div class="cal-input-width-unit">
+          <cat-input
+            :model-value="clusterTransferEnabled ? clusterMaxTransferMinutes : undefined"
+            optional
+            :model-modifiers="{ lazy: true }"
+            type="number"
+            min="0"
+            suffix="minutes"
+            v-bind="{ ariaLabel: 'Transfer time at most, in minutes' }"
+            :disabled="!clusterTransferEnabled || !departuresLoaded"
+            @update:model-value="setClusterMaxTransferMinutes"
+          />
+        </div>
+      </cat-field>
+    </template>
 
     <p class="menu-label">
       <cat-tooltip text="Multiple feeds may provide duplicate records for agencies, stops, or routes. Use matching logic to identify and hide duplicate records. Note this automatic deduplication process may be incomplete or produce errors.">
@@ -291,10 +266,13 @@ const {
   hideDuplicateRoutes,
 } = props.scenarioParams.filters
 
-const clusterMembershipOptions: { value: ClusterMembership, label: string, help: string }[] = [
-  { value: 'agency', label: 'One per agency', help: 'The fewest stops that bring the agencies together.' },
-  { value: 'distance', label: 'All within the distance', help: 'Every stop within the max distance of the cluster\'s center.' },
-  { value: 'chained', label: 'Chained', help: 'Every stop within the max distance of any other in the cluster. Suits rural areas; in a city, a whole downtown can become one cluster.' },
+const CLUSTERING_HELP = 'Finds places where stops of different agencies are close together, and riders may transfer. A cluster can take one stop per agency, all stops within the max distance of its center, or chained stops: any stop within the max distance of another in the cluster. Chaining suits rural areas; in a city, it can join a whole downtown. Transfer time keeps only stops with a departure within that many minutes of one at another agency\'s stop in the cluster.'
+
+const clusterModeOptions: { value: ClusterMembership | 'off', label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'agency', label: 'One stop per agency' },
+  { value: 'distance', label: 'All stops within the distance' },
+  { value: 'chained', label: 'Chained stops (rural areas)' },
 ]
 
 // Emptying a field to retype it keeps the current value (see keepValueWhenEmptied).
@@ -323,10 +301,18 @@ const stopVisitsOverEnabled = computed({
   get: () => stopVisitsOver.value != null,
   set: (checked: boolean) => { stopVisitsOver.value = checked ? STOP_VISITS_DEFAULT_TOTAL : undefined }
 })
-// clustering enable derives from distance (0 = off); checking seeds the default.
-const clusterEnabled = computed({
-  get: () => clusterDistance.value > 0,
-  set: (checked: boolean) => { clusterDistance.value = checked ? STOP_CLUSTER_DEFAULT_DISTANCE : 0 }
+// One control for whether to cluster and which stops a cluster takes. Off is a
+// distance of 0; turning clustering on starts at the default distance.
+const clusterMode = computed<ClusterMembership | 'off'>({
+  get: () => clusterDistance.value > 0 ? clusterMembership.value : 'off',
+  set: (mode) => {
+    clusterMembership.value = mode === 'off' ? 'agency' : mode
+    if (mode === 'off') {
+      clusterDistance.value = 0
+    } else if (clusterDistance.value === 0) {
+      clusterDistance.value = STOP_CLUSTER_DEFAULT_DISTANCE
+    }
+  }
 })
 // optional prune enable derives from the transfer minutes (0 = off); checking seeds the default.
 const clusterTransferEnabled = computed({
@@ -350,7 +336,7 @@ const departuresLoaded = computed(() => {
   }
 }
 
-// sub-label for the Max distance / transfer controls under Stop Clustering.
+// sub-label for the Max distance control under Stop Clustering.
 .cal-cluster-sublabel {
   font-weight: 600;
   margin-bottom: 0.25rem;
