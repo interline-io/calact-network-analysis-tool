@@ -211,13 +211,13 @@
       <!-- The cluster's transfers. The grid's hidden sizing row shows the button
            too, for its width. -->
       <template #column-transfers="{ row }">
-        <button
-          type="button"
-          class="cal-report-cell-button"
+        <cat-button
+          size="small"
+          icon-left="transit-transfer"
           @click="emit('openTransfers', { kind: 'cluster', clusterId: row.id })"
         >
           Analyze transfers
-        </button>
+        </cat-button>
       </template>
       <template
         v-for="key of fareAmountColumns"
