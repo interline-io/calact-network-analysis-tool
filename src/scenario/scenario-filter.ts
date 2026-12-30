@@ -80,11 +80,8 @@ import {
   scopeDatesToWeekdays,
   type RouteDepartures,
 } from './route-headway'
-import {
-  deriveFilteredStopClusters,
-  restrictClustersToStops,
-  type StopCluster,
-} from './phases/stop-clusters'
+import { deriveFilteredStopClusters, restrictClustersToStops } from './phases/cluster-filters'
+import type { StopCluster } from './phases/cluster-groups'
 import { findDuplicateRoutes, type HiddenDuplicate } from './duplicate-routes'
 import { removeRoutes, removedRouteStops, type RemovedRouteStop } from './route-removal'
 import { stopVisits } from './stop-visits'

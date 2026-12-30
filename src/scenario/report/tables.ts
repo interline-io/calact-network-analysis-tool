@@ -1,5 +1,4 @@
 import { CENSUS_COLUMNS, flexRiderEligibilityDescription, type Feature, type TableColumn } from '~~/src/core'
-import { CLUSTER_NAMING_RULE } from '../phases/cluster-names'
 
 // Column definitions and row transforms for the report tables. Kept out of the
 // report.vue SFC so they're pure and unit-testable; the component supplies the
@@ -206,32 +205,6 @@ export function buildStopGeoAggregateColumns (allDay: boolean, bufferAggregation
   }
   return cols
 }
-
-// one row per cross-agency transfer-hub cluster.
-export const stopClusterColumns: TableColumn[] = [
-  {
-    key: 'cluster',
-    label: 'Cluster',
-    sortable: true,
-    tooltip: `${CLUSTER_NAMING_RULE} A row's menu shows how its name was chosen.`,
-  },
-  {
-    key: 'agencies_count',
-    label: 'Agencies',
-    sortable: true,
-    tooltip: 'Number of distinct agencies meeting at this cluster.',
-  },
-  { key: 'agencies', label: 'Agency Names', sortable: true },
-  {
-    key: 'stops_count',
-    label: 'Stops',
-    sortable: true,
-    tooltip: 'Number of member stops in the cluster.',
-  },
-  { key: 'routes_count', label: 'Routes', sortable: true },
-  { key: 'routes_modes', label: 'Modes', sortable: true },
-  { key: 'member_stops', label: 'Member Stops', sortable: false },
-]
 
 export function buildAgencyColumns (includeCensus: boolean): TableColumn[] {
   const cols: TableColumn[] = [
