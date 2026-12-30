@@ -242,6 +242,8 @@
       </template>
     </cal-datagrid>
     <div class="cal-report-spacer" />
+
+    <cal-stop-cluster-name v-model="showNaming" :cluster="namedCluster" />
   </div>
 </template>
 
@@ -312,6 +314,15 @@ function rowLabel (row: Record<string, any>): string | undefined {
   return reportRowLabel(activeReportTab.value, row)
 }
 
+// The cluster whose naming the modal explains, kept as the modal closes.
+const namedClusterId = ref<string>()
+const showNaming = ref(false)
+const namedCluster = computed(() => props.scenarioFilterResult?.stopClusters?.find(c => c.id === namedClusterId.value))
+function showClusterName (id: string) {
+  namedClusterId.value = id
+  showNaming.value = true
+}
+
 // A row's menu: "See on map", then what the map popup or census panel offers
 // for the same feature: its trips, its transfers, its census details.
 function rowActions (row: Record<string, any>): DatagridRowAction[] {
@@ -349,6 +360,7 @@ function rowActions (row: Record<string, any>): DatagridRowAction[] {
       break
     case 'cluster':
       actions.push(tripsAction(() => emit('openTrips', { kind: 'cluster', clusterId: target.id })), transfersAction({ kind: 'cluster', clusterId: target.id }))
+      actions.push({ label: 'How this was named', icon: 'information-outline', run: () => showClusterName(target.id) })
       break
     case 'geography':
       // Rows seeded only from stop buffers may have no census details.

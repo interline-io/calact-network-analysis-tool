@@ -156,13 +156,14 @@ describe('deriveStopClusters', () => {
     expect(clusters[0]?.name).toBe('Stop cluster 1')
   })
 
-  it('names a cluster for what most of its members\' feeds call the place', () => {
-    const clusters = deriveStopClusters([
-      { ...stop(1, [10], [2, 3]), name: 'Tacoma', feedOnestopId: 'f-a' },
-      { ...stop(2, [20], [1, 3]), name: 'Tacoma Dome Station - Zone H', feedOnestopId: 'f-b' },
-      { ...stop(3, [30], [1, 2]), name: 'Tacoma Dome Station', feedOnestopId: 'f-c' },
+  it('names a cluster for its members, a station\'s name before a stop\'s own', () => {
+    const [cluster] = deriveStopClusters([
+      { ...stop(1, [10], [2, 3]), name: 'Bay 4', parentName: 'Tacoma Dome Station', feedOnestopId: 'f-a', point: [-122.43, 47.24] },
+      { ...stop(2, [20], [1, 3]), name: 'Tacoma', feedOnestopId: 'f-b', point: [-122.43, 47.24] },
+      { ...stop(3, [30], [1, 2]), name: 'Tacoma Dome Station', feedOnestopId: 'f-c', point: [-122.431, 47.24] },
     ], DIST)
-    expect(clusters[0]?.name).toBe('Tacoma Dome Station')
+    expect(cluster?.name).toBe('Tacoma Dome Station')
+    expect(cluster?.names.map(n => [n.name, n.feeds, n.meters])).toEqual([['Tacoma Dome Station', 2, 0], ['Tacoma', 1, 0]])
   })
 
   it('keeps a stop that shares an agency but also contributes a new one', () => {
@@ -187,6 +188,7 @@ describe('applyClusterTransferTime', () => {
     routeIds: [101, 202],
     maxDistanceMeters: DIST,
     name: 'Main St',
+    names: [],
   }
   const meta = new Map<number, StopClusterMeta>([
     [1, { agencyIds: [10], routeIds: [101] }],
@@ -297,6 +299,7 @@ describe('stopClusterCsv', () => {
       routeIds: [10, 20],
       maxDistanceMeters: 200,
       name: 'First St',
+      names: [],
     }
     const stopById = new Map<number, Stop>([
       [1, makeStop(1, 'First & Main')],
@@ -312,27 +315,11 @@ describe('stopClusterCsv', () => {
     expect(rows[0]?.agencies).toContain('TriMet')
     expect(rows[0]?.member_stops).toContain('First & Main (S1)')
   })
-
-  it('uses the cluster\'s name and the place it is near', () => {
-    const cluster: StopCluster = {
-      id: 'cluster:1',
-      anchorStopId: 1,
-      memberStopIds: [1, 2],
-      agencyIds: [10, 20],
-      routeIds: [10, 20],
-      maxDistanceMeters: DIST,
-      name: 'Portland Curbside Bus Stop',
-      nearName: 'Portland Union Station',
-    }
-    const rows = stopClusterCsv([cluster], new Map(), new Map())
-    expect(rows[0]?.cluster).toBe('Portland Curbside Bus Stop')
-    expect(rows[0]?.near).toBe('Portland Union Station')
-  })
 })
 
 // Against the fixture transitland-server (docker/docker-compose.services.yaml):
-// the cluster query's stop names and feeds, and the "near" lookup, as the
-// server answers them. Downtown Portland, where TriMet and C-TRAN share stops
+// the cluster query's stop names, feeds and positions, as the server answers
+// them. Downtown Portland, where TriMet and C-TRAN share stops
 // on the transit mall.
 describe('runStopClustersPhase (integration)', () => {
   const client = new BasicGraphQLClient(
@@ -362,9 +349,9 @@ describe('runStopClustersPhase (integration)', () => {
     for (const c of clusters) {
       expect(c.name, c.id).toBeTruthy()
       expect(c.memberStopIds, c.id).toContain(c.anchorStopId)
-      if (c.nearName !== undefined) {
-        expect(c.nearName).not.toBe(c.name)
-      }
+      expect(c.names[0]?.name, c.id).toBe(c.name)
+      // The members' positions came with them: one is the center.
+      expect(Math.min(...c.names.map(n => n.meters)), c.id).toBe(0)
     }
     // Where both agencies name the stop alike, the cluster takes that name.
     expect(clusters.map(c => c.name)).toContain('NW Everett & 5th')

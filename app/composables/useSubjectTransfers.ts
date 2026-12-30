@@ -10,7 +10,6 @@ import {
   DEFAULT_TRANSFER_SETTINGS,
   calculateTransfers,
   centerOf,
-  clusterDisplayName,
   resolveEffectiveWeekdays,
   routeLabel,
   summarizeTransfers,
@@ -536,7 +535,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
       const stop = stops.value.get(s.stopId)
       return stop?.stop_name || stop?.stop_id || ''
     }
-    return cluster.value ? clusterDisplayName(cluster.value.name, cluster.value.nearName) : ''
+    return cluster.value ? cluster.value.name : ''
   })
   // Whether the picked stops differ from the subject's own.
   const custom = computed(() => deps.stopEdits.value.added.length > 0 || deps.stopEdits.value.removed.length > 0)
@@ -552,7 +551,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
       clusters: distinctLabels((r?.stopClusters || [])
         .map(c => ({
           key: transferSubjectKey({ kind: 'cluster', clusterId: c.id }),
-          label: clusterDisplayName(c.name, c.nearName),
+          label: c.name,
           // To tell apart clusters of the same name: their members' names.
           memberNames: c.memberStopIds.map(id => stops.value.get(id)?.stop_name).filter((n): n is string => !!n),
         })))

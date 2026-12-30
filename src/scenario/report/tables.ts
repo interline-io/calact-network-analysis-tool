@@ -212,13 +212,7 @@ export const stopClusterColumns: TableColumn[] = [
     key: 'cluster',
     label: 'Cluster',
     sortable: true,
-    tooltip: 'What most of the member stops\' feeds call the place.',
-  },
-  {
-    key: 'near',
-    label: 'Near',
-    sortable: true,
-    tooltip: 'A better-known place just outside the cluster, where more feeds agree on its name than on the cluster\'s own.',
+    tooltip: 'The name the most feeds use for its stops. Ties go to the most routes, then the stop nearest the center. A row\'s menu shows how its name was chosen.',
   },
   {
     key: 'agencies_count',
