@@ -77,21 +77,6 @@ export interface TransferStopEdits {
   removed: number[]
 }
 
-// A stop or cluster to offer in the report's picker.
-export interface TransferSubjectOption {
-  // As transferSubjectKey gives it.
-  key: string
-  kind: 'cluster' | 'stop'
-  // The kind in words, such as "Cluster of 3 stops" or "Station platform".
-  type: string
-  name: string
-  // A stop's GTFS id.
-  code?: string
-  // The names of the routes and agencies there.
-  routes: string[]
-  agencies: string[]
-}
-
 // Distance requests at once.
 const DISTANCES_CONCURRENCY = 4
 
@@ -559,36 +544,24 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
   const title = computed(() => (custom.value ? `${subjectName.value} (${stopIds.value.length} stops)` : subjectName.value))
 
   // The subjects to offer: the scenario's clusters, then its stops with
-  // service, each by name, with the routes and agencies there.
-  const subjectOptions = computed((): TransferSubjectOption[] => {
+  // service, each by name.
+  const subjectOptions = computed(() => {
     const r = result.value
-    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
-    const names = (values: (string | null | undefined)[]) => [...new Set(values.filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    const serving = (at: (Stop | undefined)[]) => {
-      const there = at.flatMap(s => s?.route_stops ?? []).map(rs => routes.value.get(rs.route_id)).filter(route => !!route)
-      return { routes: names(there.map(route => routeLabel(route))), agencies: names(there.map(route => route.agency_name)) }
+    const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label)
+    return {
+      clusters: distinctLabels((r?.stopClusters || [])
+        .map(c => ({
+          key: transferSubjectKey({ kind: 'cluster', clusterId: c.id }),
+          label: clusterDisplayName(c.name, c.nearName),
+          // To tell apart clusters of the same name: their members' names.
+          memberNames: c.memberStopIds.map(id => stops.value.get(id)?.stop_name).filter((n): n is string => !!n),
+        })))
+        .sort(byLabel),
+      stops: (r?.stops || [])
+        .filter(s => s.marked)
+        .map(s => ({ key: transferSubjectKey({ kind: 'stop', stopId: s.id }), label: s.stop_name || s.stop_id }))
+        .sort(byLabel),
     }
-    const clusters = (r?.stopClusters || []).map((c) => {
-      const members = c.memberStopIds.map(id => stops.value.get(id))
-      return {
-        key: transferSubjectKey({ kind: 'cluster', clusterId: c.id }),
-        kind: 'cluster' as const,
-        type: `Cluster of ${members.length} stops`,
-        name: clusterDisplayName(c.name, c.nearName),
-        // To tell apart clusters of the same name: their members' names.
-        memberNames: members.map(s => s?.stop_name).filter((n): n is string => !!n),
-        ...serving(members),
-      }
-    })
-    const single = (r?.stops || []).filter(s => s.marked).map(s => ({
-      key: transferSubjectKey({ kind: 'stop', stopId: s.id }),
-      kind: 'stop' as const,
-      type: s.parent?.stop_id ? 'Station platform' : 'Stop',
-      name: s.stop_name || s.stop_id,
-      code: s.stop_id,
-      ...serving([s]),
-    }))
-    return [...distinctNames(clusters).sort(byName), ...single.sort(byName)]
   })
 
   return {
@@ -627,12 +600,16 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
 
 // Clusters whose names are the same, each told apart by a member's name the
 // others lack.
-function distinctNames (clusters: (TransferSubjectOption & { memberNames: string[] })[]): TransferSubjectOption[] {
-  const byName = groupBy(clusters, c => c.name)
-  return clusters.map(({ memberNames, ...c }) => {
-    const theirs = new Set(byName.get(c.name)!.filter(o => o.key !== c.key).flatMap(o => o.memberNames))
-    const own = theirs.size > 0 ? memberNames.find(n => !theirs.has(n) && n !== c.name) : undefined
-    return own ? { ...c, name: `${c.name} (${own})` } : c
+function distinctLabels (clusters: { key: string, label: string, memberNames: string[] }[]): { key: string, label: string }[] {
+  const byLabel = groupBy(clusters, c => c.label)
+  return clusters.map((c) => {
+    const same = byLabel.get(c.label)!.filter(o => o !== c)
+    if (same.length === 0) {
+      return { key: c.key, label: c.label }
+    }
+    const theirs = new Set(same.flatMap(o => o.memberNames))
+    const own = c.memberNames.find(n => !theirs.has(n) && n !== c.label)
+    return { key: c.key, label: own ? `${c.label} (${own})` : c.label }
   })
 }
 
