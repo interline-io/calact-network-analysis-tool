@@ -1,5 +1,5 @@
 <template>
-  <cat-modal v-model="open" title="How this was named">
+  <cat-modal v-model="open" title="Cluster name calculation">
     <template v-if="cluster">
       <p class="mb-3">
         <strong>{{ cluster.name }}</strong>: {{ explainClusterName(cluster.names) }}

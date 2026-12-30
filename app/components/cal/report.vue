@@ -360,7 +360,7 @@ function rowActions (row: Record<string, any>): DatagridRowAction[] {
       break
     case 'cluster':
       actions.push(tripsAction(() => emit('openTrips', { kind: 'cluster', clusterId: target.id })), transfersAction({ kind: 'cluster', clusterId: target.id }))
-      actions.push({ label: 'How this was named', icon: 'information-outline', run: () => showClusterName(target.id) })
+      actions.push({ label: 'Show cluster name calculation', icon: 'information-outline', run: () => showClusterName(target.id) })
       break
     case 'geography':
       // Rows seeded only from stop buffers may have no census details.
