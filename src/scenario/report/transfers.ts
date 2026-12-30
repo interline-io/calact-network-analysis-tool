@@ -340,6 +340,19 @@ function isShorter (run: TransferTripRun, than: TransferTripRun): boolean {
     && (run.origin !== than.origin || run.terminus !== than.terminus)
 }
 
+// Why trips at the stops make no connections: only one route has trips there,
+// the trip filters leave trips out, or none connect within the wait and
+// walking settings. `choices` hold every trip, before the trip filters.
+export type NoTransfersReason = 'one-route' | 'filtered' | 'wait'
+
+export function noTransfersReason (choices: { from: TransferRouteChoice[], to: TransferRouteChoice[] }, filtered: boolean): NoTransfersReason {
+  const routes = new Set([...choices.from, ...choices.to].map(r => r.id))
+  if (routes.size === 1) {
+    return 'one-route'
+  }
+  return filtered ? 'filtered' : 'wait'
+}
+
 // Every destination of the choices, route by route.
 export function choiceDestinations (choices: TransferRouteChoice[]): TransferTripDestination[] {
   return choices.flatMap(r => r.directions.flatMap(d => d.destinations))
