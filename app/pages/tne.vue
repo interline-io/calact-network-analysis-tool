@@ -443,29 +443,11 @@
         </template>
       </cat-modal>
 
-      <!-- Chaining has joined too much into one cluster. -->
-      <cat-modal
-        :model-value="!!excessiveCluster"
-        title="Keep chaining stops?"
-        size="small"
-        @update:model-value="!$event && keepChaining()"
-      >
-        <p v-if="excessiveCluster">
-          Chaining put {{ excessiveCluster.memberStopIds.length.toLocaleString() }} stops in one cluster, {{ clusterDisplayName(excessiveCluster.name, excessiveCluster.nearName) }}.
-          It suits rural areas, where stops are far apart. In a city, it can
-          join a whole downtown.
-        </p>
-        <template #footer>
-          <div class="buttons">
-            <cat-button variant="primary" @click="clusterMembership = 'distance'">
-              Use all stops within the distance
-            </cat-button>
-            <cat-button @click="keepChaining">
-              Keep chaining
-            </cat-button>
-          </div>
-        </template>
-      </cat-modal>
+      <cal-stop-cluster-chaining
+        :scenario-params="scenarioParams"
+        :clusters="scenarioData?.stopClusters"
+        :loading="showLoadingModal || runInFlight > 0 || refetchInFlight > 0"
+      />
 
       <cal-user-asset-save-modal
         v-model:open="showSaveQueryModal"
@@ -581,7 +563,6 @@ import {
   QUERY_PANEL_WIDTH,
   FILTER_COLLAPSED_WIDTH,
   FILTER_EXPANDED_WIDTH,
-  STOP_CLUSTER_CHAINED_MAX_STOPS,
   fmtDate,
   fmtDateRange,
   queryAreaLabel,
@@ -592,7 +573,7 @@ import {
   type SavedQueryMetadata,
 } from '~~/src/core'
 import { useApiEndpoint, useRouter } from '#imports'
-import { clusterDisplayName, type StopCluster, type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type InputCheck, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
+import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type InputCheck, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
 
 // The URL's query, and the scenario parameters it holds. Components and
 // composables below the page take the parameters they use from here.
@@ -627,7 +608,6 @@ const {
   aggClipMode,
   stopBufferRadius,
   clusterEnabled,
-  clusterMembership,
 } = scenarioParams.fetchSettings
 const {
   startTime,
@@ -1349,25 +1329,6 @@ if (query.value.transferView || query.value.transferSettings) {
 }
 if (query.value.transferAt) {
   reportTab.value = 'transfers'
-}
-// The largest cluster, when chaining has made it too large and the user hasn't
-// kept chaining at this distance or a longer one: the distance the clusters
-// were made at, as the slider moves before they are made again. Shown only once
-// the loading modal is gone, with any failures it reports.
-const chainingKeptAt = ref(0)
-const excessiveCluster = computed((): StopCluster | undefined => {
-  if (clusterMembership.value !== 'chained' || showLoadingModal.value || runInFlight.value > 0 || refetchInFlight.value > 0) {
-    return undefined
-  }
-  const largest = (scenarioData.value?.stopClusters ?? []).reduce<StopCluster | undefined>((max, c) => (max && max.memberStopIds.length >= c.memberStopIds.length ? max : c), undefined)
-  return largest?.membership === 'chained' && largest.maxDistanceMeters > chainingKeptAt.value && largest.memberStopIds.length > STOP_CLUSTER_CHAINED_MAX_STOPS
-    ? largest
-    : undefined
-})
-function keepChaining () {
-  if (excessiveCluster.value) {
-    chainingKeptAt.value = excessiveCluster.value.maxDistanceMeters
-  }
 }
 // Opens the Transfer Analyst at a subject, with the settings closed so the
 // results show first; the Stops & platforms button counts a cluster's stops.

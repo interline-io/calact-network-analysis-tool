@@ -3,7 +3,7 @@
 
 import { apportionBuffer, routeTypeNames, type TableColumn } from '../../core'
 import type { BufferGeographyIntersection, RouteGql, Stop } from '../../tl'
-import type { StopCluster } from '../phases/stop-clusters'
+import type { StopCluster } from '../phases/cluster-groups'
 import { buildCensusColumns } from './tables'
 import { routeLabel } from './transfers'
 

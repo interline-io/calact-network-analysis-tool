@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { routesById, type BufferGeographyIntersection, type RouteGql, type Stop } from '../../tl'
-import type { StopCluster } from '../phases/stop-clusters'
+import type { StopCluster } from '../phases/cluster-groups'
 import { buildStopClusterColumns, stopClusterCsv } from './clusters'
 
 function makeStop (id: number, agencyId: number, visits: number): Stop {
