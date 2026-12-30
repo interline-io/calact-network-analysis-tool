@@ -228,7 +228,7 @@ const menuItems = [
   { icon: 'calendar-blank', label: 'Timeframes', tab: 'timeframes' },
   { icon: 'domain', label: 'Modes & Agencies', tab: 'agencies' },
   { icon: 'bus', label: 'Fixed-Route Services', tab: 'transit-layers', requiresFixedRoute: true },
-  { icon: 'transit-connection-variant', label: 'Stop Clusters', tab: 'stop-clusters', requiresFixedRoute: true },
+  { icon: 'google-circles-communities', label: 'Stop Clusters', tab: 'stop-clusters', requiresFixedRoute: true },
   { icon: 'bus-marker', label: 'Flex Services', tab: 'flex-services', requiresFlex: true },
   { icon: 'cash', label: 'Fares', tab: 'fares' },
   { icon: 'layers-outline', label: 'Map Display', tab: 'data-display' },
