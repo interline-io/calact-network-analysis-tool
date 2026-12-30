@@ -4,12 +4,14 @@
 import { apportionBuffer, routeTypeNames, type TableColumn } from '../../core'
 import type { BufferGeographyIntersection, RouteGql, Stop } from '../../tl'
 import type { StopCluster } from '../phases/cluster-groups'
+import { clusterDisplayName } from '../phases/cluster-names'
 import { buildCensusColumns } from './tables'
 import { routeLabel } from './transfers'
 
 export interface StopClusterCsv {
   id: string
   cluster: string
+  // On its own for the CSV; the cluster's name has it too.
   near: string
   agencies_count: number
   agencies: string
@@ -31,13 +33,12 @@ export interface StopClusterCsv {
 export function buildStopClusterColumns (allDay: boolean, includeCensus: boolean): TableColumn[] {
   const acrossDays = allDay ? 'across all calendar days' : 'across all calendar days and hours'
   const cols: TableColumn[] = [
-    { key: 'cluster', label: 'Cluster', sortable: true, tooltip: 'What most of the member stops\' feeds call the place.' },
+    { key: 'cluster', label: 'Cluster', sortable: true, tooltip: 'What most of the member stops\' feeds call the place, and a better-known place nearby where that says more.' },
     { key: 'transfers', label: 'Transfers', sortable: false },
     { key: 'agencies_count', label: 'Agencies', sortable: true, numeric: true, tooltip: 'Number of distinct agencies meeting at this cluster.' },
     { key: 'stops_count', label: 'Stops', sortable: true, numeric: true, tooltip: 'Number of stops in the cluster, as set under Stop Clusters in the Filter tab.' },
     { key: 'routes_count', label: 'Routes', sortable: true, numeric: true, tooltip: 'Routes serving any of the cluster\'s stops. Not currently filtered by the route, agency, or timeframe filters.' },
     { key: 'visit_count_total', label: 'Total Visits During Time Period', sortable: true, numeric: true, tooltip: `The sum of all visits at the cluster's stops by any route ${acrossDays} included within the current filters. Not currently filtered by the route or agency filters.` },
-    { key: 'near', label: 'Near', sortable: true, tooltip: 'A better-known place just outside the cluster, where more feeds agree on its name than on the cluster\'s own.' },
     { key: 'agencies', label: 'Agency Names', sortable: true, clip: true },
     { key: 'routes_modes', label: 'Modes', sortable: true },
     { key: 'places', label: 'Places', sortable: true, tooltip: 'Census places, such as cities and towns, that the cluster\'s stops are in.' },
@@ -74,7 +75,7 @@ export function stopClusterCsv (
     const buffer = bufferGeographies?.get(cluster.id)
     return {
       id: cluster.id,
-      cluster: cluster.name,
+      cluster: clusterDisplayName(cluster.name, cluster.nearName),
       near: cluster.nearName ?? '',
       // Counted by id: two feeds can name different agencies the same thing.
       agencies_count: cluster.agencyIds.length,

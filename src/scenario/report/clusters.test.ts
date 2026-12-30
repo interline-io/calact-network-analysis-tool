@@ -52,7 +52,7 @@ describe('stopClusterCsv', () => {
 
   it('names its places, and the place it is near', () => {
     const [row] = stopClusterCsv([makeCluster(1, [1, 2], { nearName: 'Union Station', places: { place: ['Portland', 'Gresham'], county: ['Multnomah'] } })], stops, routes)
-    expect(row).toMatchObject({ near: 'Union Station', places: 'Portland; Gresham', counties: 'Multnomah', urban_areas: '' })
+    expect(row).toMatchObject({ cluster: 'Cluster 1, near Union Station', near: 'Union Station', places: 'Portland; Gresham', counties: 'Multnomah', urban_areas: '' })
   })
 
   it('apportions demographics to the ground around the cluster, and leaves them blank where none loaded', () => {
