@@ -80,6 +80,7 @@
           <cal-report
             v-model:tab="reportTab"
             v-model:table-views="reportTableViews"
+            v-model:several-agencies-only="reportSeveralAgenciesOnly"
             :scenario-params="scenarioParams"
             :census-geography-layer-options="censusGeographyLayerOptions"
             :scenario-filter-result="scenarioFilterResult"
@@ -91,6 +92,7 @@
             @open-buffer-details="openBufferDetails"
             @open-trips="openReportTrips"
             @open-transfers="openTransfers"
+            @enable-clusters="enableClusters"
             @see-on-map="seeOnMap"
             @open-census-details="openCensusDetails"
             @revealed="tableRevealKey = undefined"
@@ -110,6 +112,7 @@
                 :custom-from="transfers.customFrom"
                 :share-url="transferShareUrl"
                 :stops="transfers.stopIds"
+                :stops-left-out="transfers.stopsLeftOut"
                 :map-stops="transferSection === 'stops' ? transfers.mapStops : []"
                 :map-routes="transferSection === 'stops' ? transfers.mapRoutes : []"
                 :extent="transferExtent"
@@ -134,7 +137,7 @@
                 @open-trips="openReportTrips({ kind: 'route', routeId: $event })"
                 @update:stops="transfers.setStopIds($event)"
                 @reset-stops="transferStopEdits = { added: [], removed: [] }"
-                @enable-clusters="enableClustersForTransfers"
+                @enable-clusters="enableClusters"
               />
             </template>
           </cal-report>
@@ -442,6 +445,30 @@
         </template>
       </cat-modal>
 
+      <!-- Chaining has joined too much into one cluster. -->
+      <cat-modal
+        :model-value="!!excessiveCluster"
+        title="Keep chaining stops?"
+        size="small"
+        @update:model-value="!$event && keepChaining()"
+      >
+        <p v-if="excessiveCluster">
+          Chaining put {{ excessiveCluster.memberStopIds.length.toLocaleString() }} stops in one cluster, {{ clusterDisplayName(excessiveCluster.name, excessiveCluster.nearName) }}.
+          It suits rural areas, where stops are far apart. In a city, it can
+          join a whole downtown.
+        </p>
+        <template #footer>
+          <div class="buttons">
+            <cat-button variant="primary" @click="clusterMembership = 'distance'">
+              Use all within the distance
+            </cat-button>
+            <cat-button @click="keepChaining">
+              Keep chaining
+            </cat-button>
+          </div>
+        </template>
+      </cat-modal>
+
       <cal-user-asset-save-modal
         v-model:open="showSaveQueryModal"
         route="queries"
@@ -556,6 +583,7 @@ import {
   QUERY_PANEL_WIDTH,
   FILTER_COLLAPSED_WIDTH,
   FILTER_EXPANDED_WIDTH,
+  STOP_CLUSTER_CHAINED_MAX_STOPS,
   STOP_CLUSTER_DEFAULT_DISTANCE,
   fmtDate,
   fmtDateRange,
@@ -567,7 +595,7 @@ import {
   type SavedQueryMetadata,
 } from '~~/src/core'
 import { useApiEndpoint, useRouter } from '#imports'
-import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type InputCheck, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
+import { clusterDisplayName, type StopCluster, type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type InputCheck, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
 
 // The URL's query, and the scenario parameters it holds. Components and
 // composables below the page take the parameters they use from here.
@@ -602,6 +630,7 @@ const {
   aggClipMode,
   stopBufferRadius,
   clusterDistance,
+  clusterMembership,
 } = scenarioParams.fetchSettings
 const {
   startTime,
@@ -1326,8 +1355,24 @@ if (query.value.transferAt) {
 }
 // Turns stop clustering on at its default distance, which refetches only the
 // clusters and keeps the rest of the scenario.
-function enableClustersForTransfers () {
+function enableClusters () {
   clusterDistance.value = STOP_CLUSTER_DEFAULT_DISTANCE
+}
+// The largest cluster, when chaining has made it too large and the user hasn't
+// kept chaining at this distance or a longer one. Shown once nothing is
+// loading, so it never covers the loading modal.
+const chainingKeptAt = ref(0)
+const excessiveCluster = computed((): StopCluster | undefined => {
+  if (clusterMembership.value !== 'chained' || clusterDistance.value <= chainingKeptAt.value || runInFlight.value > 0 || refetchInFlight.value > 0) {
+    return undefined
+  }
+  const largest = (scenarioData.value?.stopClusters ?? []).reduce<StopCluster | undefined>((max, c) => (max && max.memberStopIds.length >= c.memberStopIds.length ? max : c), undefined)
+  return largest && largest.memberStopIds.length > STOP_CLUSTER_CHAINED_MAX_STOPS ? largest : undefined
+})
+function keepChaining () {
+  if (excessiveCluster.value) {
+    chainingKeptAt.value = clusterDistance.value
+  }
 }
 // Opens the Transfer Analyst at a subject, with the settings closed so the
 // results show first; the Stops & platforms button counts a cluster's stops.
@@ -1396,6 +1441,7 @@ watch(tripPanelOpenedSubject, (subject) => {
 // sort and page, kept here because the Reports tab unmounts while the map is
 // shown, so a trip to the map and back finds the table as it was.
 const reportTableViews = ref<Partial<Record<ReportTab, DatagridView>>>({})
+const reportSeveralAgenciesOnly = ref(false)
 // The row last shown from either side, highlighted in its table; and, set
 // from the map, a request to bring it into view, cleared once done.
 const tableHighlight = shallowRef<CrossrefTarget | null>(null)
@@ -1469,6 +1515,7 @@ watch(() => activeTab.value.tab, (tab) => {
 // A new run's tables start fresh.
 function resetCrossref () {
   reportTableViews.value = {}
+  reportSeveralAgenciesOnly.value = false
   tableHighlight.value = null
   tableRevealKey.value = undefined
   mapFocus.value = null

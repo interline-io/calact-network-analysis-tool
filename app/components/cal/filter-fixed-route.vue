@@ -146,7 +146,7 @@
     </cat-field>
 
     <p class="menu-label">
-      <cat-tooltip text="Finds clusters of nearby stops served by different agencies — potential transfer hubs. Max distance is the largest gap (meters) between stops in a cluster. The optional transfer-time filter further requires each stop to have a departure within that many minutes of another stop in the cluster. Changing the distance triggers a cluster-only refetch — the scenario stays loaded; changing the transfer time re-filters instantly.">
+      <cat-tooltip text="Finds clusters of nearby stops served by different agencies — potential transfer hubs. Max distance is how far (meters) a cluster's stops can be from its center, or from each other when chained. The optional transfer-time filter further requires each stop to have a departure within that many minutes of another stop in the cluster. Changing the distance triggers a cluster-only refetch — the scenario stays loaded; changing the transfer time re-filters instantly.">
         Stop Clustering
         <cat-icon icon="information" />
       </cat-tooltip>
@@ -189,6 +189,16 @@
         </div>
       </div>
     </cat-field>
+    <cat-field label="Stops in a cluster">
+      <cat-select v-model="clusterMembership" :disabled="!clusterEnabled" fullwidth>
+        <option v-for="o of clusterMembershipOptions" :key="o.value" :value="o.value">
+          {{ o.label }}
+        </option>
+      </cat-select>
+    </cat-field>
+    <p class="help mb-4">
+      {{ clusterMembershipOptions.find(o => o.value === clusterMembership)?.help }}
+    </p>
     <cat-field>
       <cat-checkbox
         v-model="clusterTransferEnabled"
@@ -256,7 +266,7 @@ import {
   STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES,
   STOP_VISITS_DEFAULT_TOTAL,
 } from '~~/src/core'
-import type { ScenarioFilterResult } from '~~/src/scenario'
+import type { ClusterMembership, ScenarioFilterResult } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const props = defineProps<{
@@ -269,6 +279,7 @@ const {
   stopBufferRadius,
   stopBufferLayer,
   clusterDistance,
+  clusterMembership,
   detectDuplicateRoutes,
 } = props.scenarioParams.fetchSettings
 const {
@@ -279,6 +290,12 @@ const {
   clusterMaxTransferMinutes,
   hideDuplicateRoutes,
 } = props.scenarioParams.filters
+
+const clusterMembershipOptions: { value: ClusterMembership, label: string, help: string }[] = [
+  { value: 'agency', label: 'One per agency', help: 'The fewest stops that bring the agencies together.' },
+  { value: 'distance', label: 'All within the distance', help: 'Every stop within the max distance of the cluster\'s center.' },
+  { value: 'chained', label: 'Chained', help: 'Every stop within the max distance of any other in the cluster. Suits rural areas; in a city, a whole downtown can become one cluster.' },
+]
 
 // Emptying a field to retype it keeps the current value (see keepValueWhenEmptied).
 const setFrequencyUnder = keepValueWhenEmptied(frequencyUnder)

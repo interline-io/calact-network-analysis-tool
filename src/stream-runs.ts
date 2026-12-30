@@ -86,8 +86,8 @@ export const streamRuns = {
     await runBufferPasses(config, client, emit, { onError })
     logMemory('buffer-stream-complete')
   }),
-  'stop-clusters': phase('stop-clusters', 'Recomputing stop clusters', async (config: StopClusterFetchConfig, client, emit) => {
-    await runStopClustersPhase(config, client, emit)
+  'stop-clusters': phase('stop-clusters', 'Recomputing stop clusters', async (config: StopClusterFetchConfig, client, emit, onError) => {
+    await runStopClustersPhase(config, client, emit, { onError })
     logMemory('stop-clusters-stream-complete')
   }),
   'scenario/census-values': phase('census-values', 'Starting census-values phase', (config: CensusValuesPhaseConfig, client, emit, onError) =>

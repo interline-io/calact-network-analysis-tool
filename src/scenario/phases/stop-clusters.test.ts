@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest'
 import {
   deriveStopClusters,
   applyClusterTransferTime,
-  stopClusterCsv,
   type ClusterInputStop,
+  type ClusterMembership,
   type StopCluster,
   type StopClusterMeta,
 } from './stop-clusters'
-import { routesById, type RouteGql, type Stop } from '~~/src/tl'
+import type { BufferGeographyIntersection } from '~~/src/tl'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { apiFetch, BasicGraphQLClient, parseBbox } from '~~/src/core'
@@ -178,6 +178,37 @@ describe('deriveStopClusters', () => {
   })
 })
 
+describe('cluster membership', () => {
+  // Stops in a line, each near the next. Agency 10 but for stop 2; stop 5 has
+  // no routes.
+  const line = [stop(1, [10], [2, 3]), stop(2, [20], [3]), stop(3, [10], [4]), stop(4, [10], []), stop(5, [], [1])]
+  const membersOf = (membership?: ClusterMembership, stops = line) => deriveStopClusters(stops, DIST, membership).map(c => c.memberStopIds)
+
+  it('takes one stop per agency unless told otherwise', () => {
+    expect(membersOf()).toEqual([[1, 2]])
+  })
+
+  it('takes every stop near the anchor, but none without routes', () => {
+    expect(membersOf('distance')).toEqual([[1, 2, 3]])
+  })
+
+  it('chains stops past the distance, but none without routes', () => {
+    expect(membersOf('chained')).toEqual([[1, 2, 3, 4]])
+  })
+
+  it('needs two agencies, however many stops', () => {
+    const one = [stop(1, [10], [2]), stop(2, [10], [3]), stop(3, [10], [])]
+    expect(membersOf('distance', one)).toEqual([])
+    expect(membersOf('chained', one)).toEqual([])
+  })
+
+  it('puts a stop near two anchors in one cluster only', () => {
+    const members = membersOf('distance', [stop(1, [10], [2, 5]), stop(2, [20], []), stop(3, [10], [4, 5]), stop(4, [20], []), stop(5, [10], [])]).flat()
+    expect(members).toHaveLength(5)
+    expect(new Set(members).size).toBe(5)
+  })
+})
+
 describe('applyClusterTransferTime', () => {
   const cluster: StopCluster = {
     id: 'cluster:1',
@@ -257,6 +288,19 @@ describe('applyClusterTransferTime', () => {
     expect(out[0]?.name).toBe('Main St')
   })
 
+  it('does not count another stop of the same agency as a partner', () => {
+    const three: StopCluster = { ...cluster, memberStopIds: [1, 2, 4] }
+    const sameAgency = new Map([...meta, [4, { agencyIds: [10], routeIds: [104] }] as const])
+    // Stop 4 is timed with stop 1, of its own agency, but not with stop 2.
+    const dep = new Map<number, number[]>([
+      [1, [8 * 3600, 20 * 3600]],
+      [2, [8 * 3600 + 300]],
+      [4, [20 * 3600]],
+    ])
+    const out = applyClusterTransferTime([three], 15, dep, sameAgency)
+    expect(out[0]?.memberStopIds).toEqual([1, 2])
+  })
+
   it('drops a cluster when a member has no departures at all', () => {
     const dep = new Map<number, number[]>([
       [1, [8 * 3600]],
@@ -264,69 +308,6 @@ describe('applyClusterTransferTime', () => {
     ])
     const out = applyClusterTransferTime([cluster], 15, dep, meta)
     expect(out).toHaveLength(0)
-  })
-})
-
-describe('stopClusterCsv', () => {
-  function makeStop (id: number, name: string): Stop {
-    return {
-      id,
-      stop_id: `S${id}`,
-      stop_name: name,
-      route_stops: [{ route_id: id * 10, agency_id: id }],
-    } as unknown as Stop
-  }
-
-  function makeRoute (stopId: number, agency: string): RouteGql {
-    return {
-      id: stopId * 10,
-      route_id: agency,
-      route_type: 3,
-      route_short_name: agency,
-      route_long_name: '',
-      agency: { id: stopId, agency_id: agency, agency_name: agency },
-    } as unknown as RouteGql
-  }
-
-  it('flattens a cluster into a report row with agency/stop/route counts', () => {
-    const cluster: StopCluster = {
-      id: 'cluster:1',
-      anchorStopId: 1,
-      memberStopIds: [1, 2],
-      agencyIds: [10, 20],
-      routeIds: [10, 20],
-      maxDistanceMeters: 200,
-      name: 'First St',
-    }
-    const stopById = new Map<number, Stop>([
-      [1, makeStop(1, 'First & Main')],
-      [2, makeStop(2, 'First & Oak')],
-    ])
-    const routeLookup = routesById([makeRoute(1, 'TriMet'), makeRoute(2, 'C-Tran')])
-    const rows = stopClusterCsv([cluster], stopById, routeLookup)
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.cluster).toBe('First St')
-    expect(rows[0]?.agencies_count).toBe(2)
-    expect(rows[0]?.stops_count).toBe(2)
-    expect(rows[0]?.routes_count).toBe(2)
-    expect(rows[0]?.agencies).toContain('TriMet')
-    expect(rows[0]?.member_stops).toContain('First & Main (S1)')
-  })
-
-  it('uses the cluster\'s name and the place it is near', () => {
-    const cluster: StopCluster = {
-      id: 'cluster:1',
-      anchorStopId: 1,
-      memberStopIds: [1, 2],
-      agencyIds: [10, 20],
-      routeIds: [10, 20],
-      maxDistanceMeters: DIST,
-      name: 'Portland Curbside Bus Stop',
-      nearName: 'Portland Union Station',
-    }
-    const rows = stopClusterCsv([cluster], new Map(), new Map())
-    expect(rows[0]?.cluster).toBe('Portland Curbside Bus Stop')
-    expect(rows[0]?.near).toBe('Portland Union Station')
   })
 })
 
@@ -369,4 +350,33 @@ describe('runStopClustersPhase (integration)', () => {
     // Where both agencies name the stop alike, the cluster takes that name.
     expect(clusters.map(c => c.name)).toContain('NW Everett & 5th')
   })
+
+  it('names each cluster\'s places and loads the demographics around all its stops', async () => {
+    const demographics = new Map<string, BufferGeographyIntersection[]>()
+    let clustersSent = 0
+    const clusters = await runStopClustersPhase({
+      feedVersions: ['f-c20-trimet', 'f-c20g-c~tran'].map(feedOnestopId => ({
+        feedOnestopId,
+        feedVersionSha1: fixtureVersions.get(feedOnestopId)!,
+      })),
+      bbox: parseBbox('-122.69075,45.51358,-122.66809,45.53306'),
+      geoDatasetName: 'tiger2021',
+      maxDistanceMeters: 100,
+      membership: 'distance',
+      demographics: { radius: 402, layer: 'tract', tableDatasetName: 'acsdt5y2021' },
+    }, client, async (progress) => {
+      clustersSent += progress.partialData?.stopClusters?.length ?? 0
+      for (const [id, geographies] of progress.partialData?.clusterBufferGeographies ?? []) {
+        // The receiver drops the last clusters' demographics when these arrive.
+        expect(clustersSent).toBeGreaterThan(0)
+        demographics.set(id, geographies)
+      }
+    }, { onError: (error) => { throw error } })
+    expect(clusters.length).toBeGreaterThan(0)
+    for (const cluster of clusters) {
+      expect(cluster.places?.place?.join()).toContain('Portland')
+      expect(cluster.places?.county?.join()).toContain('Multnomah')
+      expect(demographics.get(cluster.id)?.some(g => g.intersectionArea > 0 && Object.keys(g.values).length > 0)).toBe(true)
+    }
+  }, 60000)
 })

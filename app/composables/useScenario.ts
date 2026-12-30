@@ -86,6 +86,7 @@ export function useScenario (deps: UseScenarioDeps) {
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
+    clusterMembership,
     aggregateLayer,
     showAggAreas,
     aggClipMode,
@@ -192,6 +193,7 @@ export function useScenario (deps: UseScenarioDeps) {
     stopBufferRadius: stopBufferRadius.value,
     stopBufferLayer: stopBufferLayer.value,
     stopClusterDistance: clusterDistance.value,
+    stopClusterMembership: clusterMembership.value,
   }))
 
   const scenarioFilter = computed((): ScenarioFilter => ({

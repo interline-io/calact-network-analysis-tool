@@ -1,11 +1,12 @@
-// Debounced stop-cluster refetch on cluster-distance change: recomputes only the
-// proximity clusters into the existing receiver, leaving the rest of
-// the scenario untouched. The transfer-time prune is client-side and needs no
+// Debounced stop-cluster refetch on a change of cluster distance or membership,
+// or of the stop radius and layer that clusters' demographics are read at:
+// recomputes only the proximity clusters into the existing receiver, leaving the
+// rest of the scenario untouched. The transfer-time prune is client-side and needs no
 // refetch. Streaming/abort/debounce machinery lives in useStreamingRefetch.
 
 import { useStreamingRefetch, type StreamingRefetchDeps } from './useStreamingRefetch'
 import { queryArea } from '~~/src/core'
-import { phaseEnabled, type FeedVersionRef, type StopClusterFetchConfig } from '~~/src/scenario'
+import { clusterDemographics, phaseEnabled, type FeedVersionRef, type StopClusterFetchConfig } from '~~/src/scenario'
 
 // scenarioReceiver is created by useScenarioRun and shared so refetched
 // clusters land in the same accumulator.
@@ -13,7 +14,7 @@ export type UseClusterRefetchDeps = StreamingRefetchDeps
 
 export function useClusterRefetch (deps: UseClusterRefetchDeps): void {
   useStreamingRefetch(deps, {
-    settings: ['stopClusterDistance'],
+    settings: ['stopClusterDistance', 'stopClusterMembership', 'stopBufferRadius', 'stopBufferLayer'],
     endpoint: 'stop-clusters',
     loadingMessage: 'Recomputing stop clusters...',
     // A failed recompute would otherwise strand hubs computed at the old distance.
@@ -40,6 +41,8 @@ export function useClusterRefetch (deps: UseClusterRefetchDeps): void {
         geoDatasetName: config.geoDatasetName,
         maxDistanceMeters: distance,
         stopLimit: config.stopLimit,
+        membership: config.stopClusterMembership,
+        demographics: clusterDemographics(config),
       }
       return body
     },

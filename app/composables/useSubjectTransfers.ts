@@ -31,7 +31,7 @@ import {
   type TripSubject,
 } from '~~/src/scenario'
 import { scopeDatesToWeekdays } from '~~/src/scenario/route-headway'
-import { TRANSFER_STOP_REACH_METERS, fmtDate, groupBy, timeWindowSeconds, type Weekday, type WeekdayMode } from '~~/src/core'
+import { TRANSFER_MAX_CLUSTER_STOPS, TRANSFER_STOP_REACH_METERS, fmtDate, groupBy, haversineMeters, timeWindowSeconds, type Weekday, type WeekdayMode } from '~~/src/core'
 import {
   parseStopDistance,
   routesById,
@@ -97,6 +97,22 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
   const parentKey = (stop: Stop | undefined) => (stop?.parent?.stop_id ? `${stop.feed_version.sha1}|${stop.parent.stop_id}` : undefined)
   // Those with service only, as the Stops & platforms list shows.
   const stopsByParent = computed(() => groupBy([...stops.value.values()].filter(s => s.marked && parentKey(s)), s => parentKey(s)!))
+  // A cluster's stops, or where it has too many, those nearest its center.
+  const clusterStopIds = computed((): number[] => {
+    const ids = cluster.value?.memberStopIds ?? []
+    const center = stops.value.get(cluster.value?.anchorStopId ?? -1)?.geometry.coordinates
+    if (ids.length <= TRANSFER_MAX_CLUSTER_STOPS || !center) {
+      return ids
+    }
+    const meters = (id: number) => {
+      const point = stops.value.get(id)?.geometry.coordinates
+      return point ? haversineMeters(center, point) : Number.POSITIVE_INFINITY
+    }
+    return ids.map(id => ({ id, meters: meters(id) }))
+      .sort((a, b) => a.meters - b.meters || a.id - b.id)
+      .slice(0, TRANSFER_MAX_CLUSTER_STOPS)
+      .map(s => s.id)
+  })
   // The subject's own stops and the other stops of their parent stations, as
   // riders transfer at a station's other platforms too, which a cluster of one
   // stop per agency omits. A cluster's members follow the filters.
@@ -104,7 +120,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
     const s = toValue(deps.subject)
     const own = s?.kind === 'stop'
       ? (stops.value.has(s.stopId) ? [s.stopId] : [])
-      : (cluster.value?.memberStopIds ?? [])
+      : clusterStopIds.value
     const ids = new Set(own)
     for (const id of own) {
       const key = parentKey(stops.value.get(id))
@@ -570,6 +586,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
     customFrom: computed(() => (custom.value ? subjectName.value : undefined)),
     subjectOptions,
     stopIds,
+    stopsLeftOut: computed(() => (cluster.value?.memberStopIds.length ?? 0) - clusterStopIds.value.length),
     setStopIds,
     mapStops,
     mapRoutes,

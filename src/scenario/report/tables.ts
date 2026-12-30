@@ -6,7 +6,7 @@ import { CENSUS_COLUMNS, flexRiderEligibilityDescription, type Feature, type Tab
 
 // Census demographic columns appended to the route/stop/agency/aggregate tables
 // when a stop statistical radius is in effect.
-function buildCensusColumns (apportioned: boolean): TableColumn[] {
+export function buildCensusColumns (apportioned: boolean): TableColumn[] {
   const tooltip = apportioned
     ? 'Apportioned to the area within the stop statistical radius. Median values are not apportioned and render as "—".'
     : undefined
@@ -205,38 +205,6 @@ export function buildStopGeoAggregateColumns (allDay: boolean, bufferAggregation
   }
   return cols
 }
-
-// one row per cross-agency transfer-hub cluster.
-export const stopClusterColumns: TableColumn[] = [
-  {
-    key: 'cluster',
-    label: 'Cluster',
-    sortable: true,
-    tooltip: 'What most of the member stops\' feeds call the place.',
-  },
-  {
-    key: 'near',
-    label: 'Near',
-    sortable: true,
-    tooltip: 'A better-known place just outside the cluster, where more feeds agree on its name than on the cluster\'s own.',
-  },
-  {
-    key: 'agencies_count',
-    label: 'Agencies',
-    sortable: true,
-    tooltip: 'Number of distinct agencies meeting at this cluster.',
-  },
-  { key: 'agencies', label: 'Agency Names', sortable: true },
-  {
-    key: 'stops_count',
-    label: 'Stops',
-    sortable: true,
-    tooltip: 'Number of member stops in the cluster.',
-  },
-  { key: 'routes_count', label: 'Routes', sortable: true },
-  { key: 'routes_modes', label: 'Modes', sortable: true },
-  { key: 'member_stops', label: 'Member Stops', sortable: false },
-]
 
 export function buildAgencyColumns (includeCensus: boolean): TableColumn[] {
   const cols: TableColumn[] = [

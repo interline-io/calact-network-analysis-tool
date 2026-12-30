@@ -1,3 +1,4 @@
+import { CLUSTER_MEMBERSHIPS, type ClusterMembership } from '~~/src/scenario'
 import { computed, type WritableComputedRef } from 'vue'
 import {
   AGG_CLIP_MODE_OPTIONS,
@@ -26,6 +27,8 @@ export interface ScenarioFetchSettings {
   // Stop clustering — distance in meters; 0 disables the feature (drives
   // the stop-clusters fetch phase). The enable checkbox derives from this.
   clusterDistance: WritableComputedRef<number>
+  // Which stops near one another a cluster takes.
+  clusterMembership: WritableComputedRef<ClusterMembership>
   aggregateLayer: WritableComputedRef<string>
   // The census overlay and how it measures each geography: a run fetches
   // the clipped outlines that the overlay draws.
@@ -105,6 +108,11 @@ export function createScenarioFetchSettings (source: QuerySource): ScenarioFetch
     }
   })
 
+  const clusterMembership = computed<ClusterMembership>({
+    get: () => CLUSTER_MEMBERSHIPS.find(m => m === query.value.clusterStops?.toString()) ?? 'agency',
+    set: (v) => { setQuery({ clusterStops: v === 'agency' ? undefined : v }) }
+  })
+
   const aggregateLayer = computed<string>({
     get: () => query.value.aggregateLayer?.toString() || 'tract',
     set: (v) => { setQuery({ aggregateLayer: v }) }
@@ -134,6 +142,7 @@ export function createScenarioFetchSettings (source: QuerySource): ScenarioFetch
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
+    clusterMembership,
     aggregateLayer,
     showAggAreas,
     aggClipMode,

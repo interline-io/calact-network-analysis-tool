@@ -638,6 +638,7 @@ export interface ScenarioFilterResult {
   // cross-agency transfer-hub clusters, after the client-side max-transfer
   // -time prune. Populated only when the scenario ran with clustering enabled.
   stopClusters?: StopCluster[]
+  clusterBufferGeographies?: Map<string, BufferGeographyIntersection[]>
   // Routes hidden as duplicates of a route kept from another feed, in route id
   // order, with the metrics worked out before they were hidden. Empty when
   // duplicates are shown or none were found.
@@ -889,6 +890,7 @@ export function applyScenarioResultFilter (
     agencyBufferGeographies: data.agencyBufferGeographies,
     aggregationBufferGeographies: data.aggregationBufferGeographies,
     stopClusters,
+    clusterBufferGeographies: data.clusterBufferGeographies,
     hiddenDuplicateRoutes: [...hidden.values()].sort((a, b) => a.route.id - b.route.id),
     // What hiding them took from the stops, counted as the stops' own visits are.
     hiddenDuplicateStops: removal
