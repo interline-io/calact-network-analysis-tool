@@ -148,8 +148,11 @@
         <cat-msg variant="info" title="Pick where to look" class="content">
           <p>Choose a station or stop cluster above, or:</p>
           <ul>
-            <li>On the map, open a stop's or cluster's trip information and choose Enter Transfer Analyst.</li>
-            <li>In Stop Clusters, use a row's Transfer Analyst link.</li>
+            <li>On the map, click a stop{{ hasClusters ? ' or cluster' : '' }} and choose Enter Transfer Analyst.</li>
+            <!-- The Stop Clusters tab shows only when there are clusters. -->
+            <li v-if="hasClusters">
+              In Stop Clusters, use a row's Transfer Analyst link.
+            </li>
           </ul>
         </cat-msg>
       </div>
@@ -436,6 +439,7 @@ const openSection = defineModel<TransferReportSection | undefined>('section', { 
 // Whether a settings panel shows: one is open and a subject is picked.
 const panelOpen = computed(() => hasSubject.value && !!openSection.value)
 const settingsId = useId()
+const hasClusters = computed(() => props.subjectOptions.clusters.length > 0)
 
 // The share of trips, arriving and departing, that trip filtering keeps, on
 // its button while it keeps less than all of them.
