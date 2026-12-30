@@ -252,7 +252,7 @@ export function useTripPanel (deps: UseTripPanelDeps, store: TripDetailsStore = 
     if (s.kind === 'cluster') {
       // resolvedSubject only holds a cluster the filters still have.
       const cluster = result.value?.stopClusters?.find(c => c.id === s.clusterId)
-      return cluster ? cluster.name : 'Stop cluster'
+      return cluster?.name ?? 'Stop cluster'
     }
     const r = routes.value.get(s.routeId)
     return r ? [r.route_short_name, r.route_long_name].filter(Boolean).join(' ') : 'Route'

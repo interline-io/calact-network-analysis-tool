@@ -93,7 +93,10 @@ export interface StopCluster {
    * no member stop has a name at all.
    */
   name: string
-  /** The names its stops use, its own first; see cluster-names.ts. */
+  /**
+   * The names its stops used when the query ran, its own first; see
+   * cluster-names.ts. Filters that drop stops leave them as they were.
+   */
   names: ClusterNameCandidate[]
 }
 

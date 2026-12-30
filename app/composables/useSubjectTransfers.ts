@@ -535,7 +535,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
       const stop = stops.value.get(s.stopId)
       return stop?.stop_name || stop?.stop_id || ''
     }
-    return cluster.value ? cluster.value.name : ''
+    return cluster.value?.name ?? ''
   })
   // Whether the picked stops differ from the subject's own.
   const custom = computed(() => deps.stopEdits.value.added.length > 0 || deps.stopEdits.value.removed.length > 0)

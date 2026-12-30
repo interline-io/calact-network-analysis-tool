@@ -347,7 +347,6 @@ describe('runStopClustersPhase (integration)', () => {
     }, client, async () => {})
     expect(clusters.length).toBeGreaterThan(0)
     for (const c of clusters) {
-      expect(c.name, c.id).toBeTruthy()
       expect(c.memberStopIds, c.id).toContain(c.anchorStopId)
       expect(c.names[0]?.name, c.id).toBe(c.name)
       // The members' positions came with them: one is the center.

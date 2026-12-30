@@ -46,16 +46,15 @@
         </tbody>
       </table>
       <p class="has-text-grey">
-        A cluster takes the name the most feeds use for its stops. Ties go to
-        the name with the most routes, then to the stop nearest the center. A
-        stop in a station goes by the station's name.
+        {{ CLUSTER_NAMING_RULE }} Counts and distances are from when the query
+        ran, before filters.
       </p>
     </template>
   </cat-modal>
 </template>
 
 <script setup lang="ts">
-import { explainClusterName, type StopCluster } from '~~/src/scenario'
+import { CLUSTER_NAMING_RULE, explainClusterName, type StopCluster } from '~~/src/scenario'
 
 // The names a stop cluster's stops use, and why it took the one it did.
 defineProps<{

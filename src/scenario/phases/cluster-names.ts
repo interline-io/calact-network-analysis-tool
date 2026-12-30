@@ -9,6 +9,8 @@
  * cluster, ranked, so the app can show how its name was chosen.
  */
 
+import { groupBy } from '~~/src/core'
+
 // A cluster's stop, as naming reads it.
 export interface NamedStop {
   id: number
@@ -32,33 +34,23 @@ export interface ClusterNameCandidate {
   meters: number
 }
 
+// The rule in words, for the app to show: keep it to what rankClusterNames does.
+export const CLUSTER_NAMING_RULE = 'A cluster takes the name the most feeds use for its stops. Ties go to the name with the most routes, then to the stop nearest the center. A stop in a station goes by the station\'s name.'
+
 // The names the stops use, the cluster's own first.
 export function rankClusterNames (stops: NamedStop[]): ClusterNameCandidate[] {
-  const byName = new Map<string, NamedStop[]>()
-  for (const stop of stops) {
-    byName.set(stop.name, [...(byName.get(stop.name) ?? []), stop])
-  }
-  return [...byName]
+  // In id order, which settles what the rule leaves tied, so a cluster's name
+  // never varies.
+  const ordered = [...stops].sort((a, b) => a.id - b.id)
+  return [...groupBy(ordered, s => s.name)]
     .map(([name, users]) => ({
-      candidate: {
-        name,
-        feeds: new Set(users.map(s => s.feedOnestopId)).size,
-        routes: new Set(users.flatMap(s => s.routeIds)).size,
-        stops: users.length,
-        meters: Math.round(Math.min(...users.map(s => s.meters))),
-      },
-      // Settles what the rule leaves tied, so a cluster's name never varies.
-      firstId: Math.min(...users.map(s => s.id)),
+      name,
+      feeds: new Set(users.map(s => s.feedOnestopId)).size,
+      routes: new Set(users.flatMap(s => s.routeIds)).size,
+      stops: users.length,
+      meters: Math.round(Math.min(...users.map(s => s.meters))),
     }))
-    .sort((a, b) => b.candidate.feeds - a.candidate.feeds
-      || b.candidate.routes - a.candidate.routes
-      || a.candidate.meters - b.candidate.meters
-      || a.firstId - b.firstId)
-    .map(c => c.candidate)
-}
-
-function counted (n: number, noun: string): string {
-  return `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`
+    .sort((a, b) => b.feeds - a.feeds || b.routes - a.routes || a.meters - b.meters)
 }
 
 // Which step of the rule chose the first of the ranked names, in words.
@@ -73,7 +65,7 @@ export function explainClusterName (names: ClusterNameCandidate[]): string {
   if (first.feeds > second.feeds) {
     return `The most feeds use it: ${first.feeds}, and no other name has more than ${second.feeds}.`
   }
-  const tied = `${counted(first.feeds, 'feed')} ${first.feeds === 1 ? 'uses' : 'use'} it, the same as "${second.name}"`
+  const tied = `${first.feeds === 1 ? '1 feed uses' : `${first.feeds} feeds use`} it, the same as "${second.name}"`
   if (first.routes > second.routes) {
     return `${tied}. Its stops have more routes: ${first.routes}, against ${second.routes}.`
   }
