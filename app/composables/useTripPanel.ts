@@ -198,7 +198,7 @@ export function useTripPanel (deps: UseTripPanelDeps, store: TripDetailsStore = 
   const routes = computed(() => routesById(result.value?.routes || []))
   const stops = computed(() => new Map<number, Stop>((result.value?.stops || []).map(s => [s.id, s])))
 
-  // A cluster's members follow the max-transfer-time prune as filters change.
+  // A cluster goes when the filters hide it.
   const resolvedSubject = computed((): ResolvedTripSubject | undefined => {
     const s = subject.value
     if (s?.kind !== 'cluster') {

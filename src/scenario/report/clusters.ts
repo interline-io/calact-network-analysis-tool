@@ -7,10 +7,6 @@ import type { StopCluster } from '../phases/stop-clusters'
 import { buildCensusColumns } from './tables'
 import { routeLabel } from './transfers'
 
-// The fewest agencies a cluster needs to stay when the report lists only those
-// where several meet, as TNExT's key hubs do.
-export const CLUSTER_SEVERAL_AGENCIES = 3
-
 export interface StopClusterCsv {
   id: string
   cluster: string
@@ -38,7 +34,7 @@ export function buildStopClusterColumns (allDay: boolean, includeCensus: boolean
     { key: 'cluster', label: 'Cluster', sortable: true, tooltip: 'What most of the member stops\' feeds call the place.' },
     { key: 'transfers', label: 'Transfers', sortable: false },
     { key: 'agencies_count', label: 'Agencies', sortable: true, numeric: true, tooltip: 'Number of distinct agencies meeting at this cluster.' },
-    { key: 'stops_count', label: 'Stops', sortable: true, numeric: true, tooltip: 'Number of stops in the cluster, as set under Stop Clustering in the Filter tab.' },
+    { key: 'stops_count', label: 'Stops', sortable: true, numeric: true, tooltip: 'Number of stops in the cluster, as set under Stop Clusters in the Filter tab.' },
     { key: 'routes_count', label: 'Routes', sortable: true, numeric: true, tooltip: 'Routes serving any of the cluster\'s stops. Not currently filtered by the route, agency, or timeframe filters.' },
     { key: 'visit_count_total', label: 'Total Visits During Time Period', sortable: true, numeric: true, tooltip: `The sum of all visits at the cluster's stops by any route ${acrossDays} included within the current filters. Not currently filtered by the route or agency filters.` },
     { key: 'near', label: 'Near', sortable: true, tooltip: 'A better-known place just outside the cluster, where more feeds agree on its name than on the cluster\'s own.' },

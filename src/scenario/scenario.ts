@@ -178,8 +178,10 @@ export interface ScenarioFilter {
   // selectedFareCategories.
   fareMax?: number
   fareMin?: number
-  // max transfer time (minutes) for the client-side temporal cluster
-  // prune. 0/undefined leaves the proximity clusters unfiltered.
+  // Hide stop clusters of fewer agencies than this; undefined = off.
+  clusterMinAgencies?: number
+  // Hide stop clusters where no two agencies depart within this many minutes of
+  // each other; 0/undefined = off.
   clusterMaxTransferMinutes?: number
   // Hide duplicates of a route published in more than one feed
   // (duplicate-routes.ts). On unless false.

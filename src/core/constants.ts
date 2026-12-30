@@ -338,7 +338,7 @@ export const STOP_BUFFER_DEFAULT_LAYER = 'tract'
 
 // Seeded when the user enables a stop-clustering control: distance (meters, the
 // PostGIS nearby_stops radius) on enabling clustering, transfer time (minutes) on
-// enabling the optional prune. The prune is off (0) by default — proximity alone.
+// enabling its optional filter, which is off (0) by default.
 export const STOP_CLUSTER_DEFAULT_DISTANCE = 100
 // A chained cluster of more stops than this makes the page ask whether to keep
 // chaining. Chaining suits rural areas: across Oregon outside Portland, Salem
@@ -346,6 +346,8 @@ export const STOP_CLUSTER_DEFAULT_DISTANCE = 100
 // at 200 m downtown Portland is one cluster of 141.
 export const STOP_CLUSTER_CHAINED_MAX_STOPS = 100
 export const STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES = 60
+// Seeded when the user filters clusters by agencies: TNExT's key hubs have 3.
+export const STOP_CLUSTER_DEFAULT_MIN_AGENCIES = 3
 // How far around a cluster's center to look for a better-known place to say it
 // is near ("Portland Curbside Bus Stop, near Portland Union Station"), as a
 // multiple of the cluster distance the user chose: the place is next door, not

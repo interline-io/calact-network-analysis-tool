@@ -105,6 +105,7 @@ export function useScenario (deps: UseScenarioDeps) {
     selectedFareCategories,
     fareMax,
     fareMin,
+    clusterMinAgencies,
     clusterMaxTransferMinutes,
     hideDuplicateRoutes,
     flexServicesEnabled,
@@ -210,6 +211,7 @@ export function useScenario (deps: UseScenarioDeps) {
     selectedFareCategories: selectedFareCategories.value,
     fareMax: fareMax.value,
     fareMin: fareMin.value,
+    clusterMinAgencies: clusterMinAgencies.value,
     clusterMaxTransferMinutes: clusterMaxTransferMinutes.value,
     hideDuplicateRoutes: hideDuplicateRoutes.value,
   }))
@@ -455,6 +457,17 @@ export function useScenario (deps: UseScenarioDeps) {
       tags.push({ label: 'Fares', value, active: true })
     }
     tags.push(fareAmountTag(scenarioFilter.value.fareMin, scenarioFilter.value.fareMax))
+
+    // Stop clusters, only while a filter hides some.
+    if (clusterDistance.value > 0) {
+      const { clusterMinAgencies: agencies, clusterMaxTransferMinutes: minutes } = scenarioFilter.value
+      if (agencies) {
+        tags.push({ label: 'Cluster agencies', value: `≥${agencies}`, active: true })
+      }
+      if (minutes) {
+        tags.push({ label: 'Cluster transfer time', value: `≤${minutes} min`, active: true })
+      }
+    }
 
     // duplicate routes (hidden by default, so "Shown" is the active state;
     // "Not compared" when the query skips detecting them)

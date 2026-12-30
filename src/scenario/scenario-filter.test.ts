@@ -332,7 +332,7 @@ describe('applyScenarioResultFilter — route/stop derived fields (#239)', () =>
   })
 })
 
-describe('applyScenarioResultFilter — stop cluster transfer-time prune', () => {
+describe('applyScenarioResultFilter — stop cluster filters', () => {
   const STOP_A = 201
   const STOP_B = 202
   const ROUTE_A = 101
@@ -402,7 +402,7 @@ describe('applyScenarioResultFilter — stop cluster transfer-time prune', () =>
     expect(result.stopClusters?.[0]?.agencyIds).toEqual([AGENCY_A, AGENCY_B])
   })
 
-  it('prunes a cluster whose members only depart on different days', () => {
+  it('hides a cluster whose members only depart on different days', () => {
     // A departs 08:00 Monday, B departs 08:00 Tuesday — never the same day, so
     // neither has a same-day transfer partner and the cluster is dropped.
     const cache = new StopDepartureCache()
@@ -410,6 +410,11 @@ describe('applyScenarioResultFilter — stop cluster transfer-time prune', () =>
     addDeparture(cache, STOP_B, '2024-01-16', '08:00:00', ROUTE_B, 2) // Tuesday
     const result = applyScenarioResultFilter(buildClusterData(cache), baseConfig, filter)
     expect(result.stopClusters).toHaveLength(0)
+  })
+
+  it('hides clusters of fewer agencies than the filter asks for', () => {
+    const shown = (clusterMinAgencies?: number) => applyScenarioResultFilter(buildClusterData(new StopDepartureCache()), baseConfig, { clusterMinAgencies }).stopClusters?.length
+    expect([undefined, 2, 3].map(shown)).toEqual([1, 1, 0])
   })
 })
 

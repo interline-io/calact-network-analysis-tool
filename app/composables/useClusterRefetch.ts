@@ -1,7 +1,7 @@
 // Debounced stop-cluster refetch on a change of cluster distance or membership,
 // or of the stop radius and layer that clusters' demographics are read at:
 // recomputes only the proximity clusters into the existing receiver, leaving the
-// rest of the scenario untouched. The transfer-time prune is client-side and needs no
+// rest of the scenario untouched. The cluster filters are client-side and need no
 // refetch. Streaming/abort/debounce machinery lives in useStreamingRefetch.
 
 import { useStreamingRefetch, type StreamingRefetchDeps } from './useStreamingRefetch'

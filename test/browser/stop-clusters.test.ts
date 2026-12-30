@@ -12,8 +12,13 @@ test('the Stop Clusters tab turns on clustering, and a cluster opens in the Tran
   await expect(rows.first()).toBeVisible({ timeout: 30000 })
   const count = page.getByText(/^Showing 1-\d+ of \d+ results$/)
   const all = await count.innerText()
-  await page.getByText('Only clusters with 3 or more agencies').click()
+
+  // The Filter tab's cluster filters reach the report, which names them.
+  const panel = await openFilterSection(page, 'Stop Clusters')
+  await panel.getByText('Agencies ≧').click()
+  await openRail(page, 'Report')
   await expect(count).not.toHaveText(all)
+  await expect(page.locator('.cal-report-filter-tags')).toContainText('Cluster agencies: ≥3')
 
   // The analyst's stops badge counts the stops the row does, at least: it adds
   // the other platforms of their stations.
@@ -33,12 +38,11 @@ test('chaining a downtown into one cluster asks before keeping it', async ({ pag
   await expect(page).toHaveURL(/clusterStops=distance/)
   await expect(dialog).toBeHidden()
 
-  // The one dropdown turns clustering off too, and hides what then has no use.
-  const panel = await openFilterSection(page, 'Fixed-Route Services')
-  const mode = panel.getByRole('combobox', { name: 'Stop clustering' })
-  await expect(mode).toHaveValue('distance')
+  // Off hides the settings that then have no use.
+  const panel = await openFilterSection(page, 'Stop Clusters')
+  await expect(panel.getByRole('radio', { name: 'All stops within the distance' })).toBeChecked()
   await expect(panel.getByText('Max distance', { exact: true })).toBeVisible()
-  await mode.selectOption('off')
+  await panel.getByText('Off', { exact: true }).click()
   await expect(page).not.toHaveURL(/clusterDistance|clusterStops/)
   await expect(panel.getByText('Max distance', { exact: true })).toBeHidden()
 })

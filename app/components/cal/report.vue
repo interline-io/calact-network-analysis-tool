@@ -96,28 +96,20 @@
     </cat-msg>
 
     <!-- Without clusters: how to get them. -->
-    <template v-if="activeReportTab === 'stop-clusters'">
-      <cat-msg v-if="!hasClusterData" variant="info" :title="clusteringOff ? 'Stop clusters are off' : 'No stop clusters found'">
-        <template v-if="clusteringOff">
-          <p class="mb-3">
-            Stop clusters are places where stops of different agencies are close
-            together, and riders may transfer.
-          </p>
-          <cat-button @click="emit('enableClusters')">
-            Turn on stop clusters
-          </cat-button>
-        </template>
-        <p v-else>
-          No stops of different agencies are within the cluster distance and
-          transfer time. Change them under Stop Clustering in the Filter tab.
+    <cat-msg v-if="activeReportTab === 'stop-clusters' && !hasClusterData" variant="info" :title="clusteringOff ? 'Stop clusters are off' : 'No stop clusters found'">
+      <template v-if="clusteringOff">
+        <p class="mb-3">
+          Stop clusters are places where stops of different agencies are close
+          together, and riders may transfer.
         </p>
-      </cat-msg>
-      <div v-else class="mb-4">
-        <cat-checkbox v-model="severalAgenciesOnly">
-          Only clusters with {{ CLUSTER_SEVERAL_AGENCIES }} or more agencies
-        </cat-checkbox>
-      </div>
-    </template>
+        <cat-button @click="emit('enableClusters')">
+          Turn on stop clusters
+        </cat-button>
+      </template>
+      <p v-else>
+        No places match the settings under Stop Clusters in the Filter tab.
+      </p>
+    </cat-msg>
 
     <!-- Transfers at one stop or cluster, given by the page. -->
     <slot v-if="isTransfers" name="transfers" />
@@ -266,7 +258,7 @@
 import type { TripDetailsTab } from './trip-details.vue'
 import type { DatagridRowAction, DatagridView } from './datagrid.vue'
 import { getFeedOnestopId, stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
-import { duplicateTripsLabel, stopClusterCsv, buildStopClusterColumns, CLUSTER_SEVERAL_AGENCIES, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
+import { duplicateTripsLabel, stopClusterCsv, buildStopClusterColumns, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
 import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
@@ -523,9 +515,6 @@ const reportHeading = computed(() => {
 })
 
 const activeReportTab = defineModel<ReportTab>('tab', { default: 'routes' })
-// Whether the Stop Clusters table lists only clusters where several agencies
-// meet, kept by the page as the tables' views are.
-const severalAgenciesOnly = defineModel<boolean>('severalAgenciesOnly', { default: false })
 const clusteringOff = computed(() => clusterDistance.value === 0)
 // Whether the Transfer Analyst tab is open: it shows the page's slot in place
 // of a table, and has no map display mode.
@@ -687,16 +676,9 @@ const clusterRows = computed(() => stopClusterCsv(
   props.scenarioFilterResult?.clusterBufferGeographies,
 ))
 const stopClusterReportData = computed((): TableReport => ({
-  data: severalAgenciesOnly.value ? clusterRows.value.filter(r => r.agencies_count >= CLUSTER_SEVERAL_AGENCIES) : clusterRows.value,
+  data: clusterRows.value,
   columns: buildStopClusterColumns(isAllDayMode.value, stopBufferRadius.value > 0),
 }))
-// A cluster shown from the map stays in the table, even one of fewer agencies.
-watch(() => [props.revealKey, highlightRowKey.value] as const, ([reveal, key]) => {
-  if (reveal != null && activeReportTab.value === 'stop-clusters' && severalAgenciesOnly.value && clusterRows.value.some(r => r.id === key && r.agencies_count < CLUSTER_SEVERAL_AGENCIES)) {
-    severalAgenciesOnly.value = false
-  }
-}, { immediate: true })
-
 const activeTableReport = computed((): TableReport => {
   switch (activeReportTab.value) {
     case 'routes':

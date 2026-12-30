@@ -14,7 +14,7 @@
  *      neighbors, then run deriveStopClusters and emit the result.
  *
  *   3. applyClusterTransferTime() — runs CLIENT-SIDE in applyScenarioResultFilter,
- *      pruning members that lack a temporally-adjacent partner using the
+ *      hiding clusters whose agencies don't depart near one another, using the
  *      already-loaded departure times. Pure time arithmetic.
  */
 
@@ -68,7 +68,7 @@ export interface ClusterInputStop {
   feedOnestopId?: string
 }
 
-/** Per-stop agency/route metadata, used when re-deriving a pruned cluster. */
+/** Per-stop agency/route metadata, used when a cluster's stops change. */
 export interface StopClusterMeta {
   agencyIds: number[]
   routeIds: number[]
@@ -91,10 +91,8 @@ export interface StopCluster {
   id: string
   /**
    * The stop the cluster ball is centered on (the map circle centers here); a
-   * member when the cluster is built. The max-transfer-time prune keeps it, and
-   * the name, as members drop: the hub keeps its circle and its name. It moves
-   * only when removing routes takes its stop out of the results
-   * (restrictClustersToStops).
+   * member when the cluster is built. It moves only when removing routes takes
+   * its stop out of the results (restrictClustersToStops).
    */
   anchorStopId: number
   /** Member stop ids (>= 2), as many as the ClusterMembership takes. */
@@ -377,22 +375,17 @@ function anyWithin (a: number[], b: number[], maxGap: number): boolean {
 }
 
 /**
- * Apply the "max transfer time" temporal filter to clusters (client-side).
- *
- * A member qualifies only if it has a departure within `maxTransferMinutes` of a
- * departure at another currently-kept member. Pruning iterates to a fixed point
- * so removing a member can cascade to members whose only partner it was. After
- * pruning, clusters with fewer than 2 members / 2 agencies are dropped, and the
- * surviving clusters' agency/route id sets are re-derived from the kept members.
- * Each keeps its anchor. Stops of the same agencies are no partners, as a
- * cluster can hold several of one agency's.
+ * Apply the "transfer time" filter to clusters (client-side): keep those where
+ * stops of two different agencies depart within `maxTransferMinutes` of each
+ * other. A cluster stays whole or goes, so the map, the reports and the Transfer
+ * Analyst see the same stops in it.
  *
  * When `maxTransferMinutes` is falsy the clusters are returned unchanged.
  *
  * @param clusters - clusters from deriveStopClusters()
- * @param maxTransferMinutes - the temporal threshold (minutes); falsy = off
+ * @param maxTransferMinutes - the most minutes between departures; falsy = off
  * @param departureSecondsByStop - stop id -> all departure times (sec since midnight)
- * @param stopMeta - stop id -> agency/route ids (to re-derive surviving clusters)
+ * @param stopMeta - stop id -> agency/route ids (to tell stops' agencies apart)
  */
 export function applyClusterTransferTime (
   clusters: StopCluster[],
@@ -420,35 +413,8 @@ export function applyClusterTransferTime (
     return x.length === y.length && x.every(id => y.includes(id))
   }
 
-  const result: StopCluster[] = []
-  for (const cluster of clusters) {
-    const kept = new Set<number>(cluster.memberStopIds)
-    let changed = true
-    while (changed) {
-      changed = false
-      for (const m of [...kept]) {
-        let hasPartner = false
-        for (const o of kept) {
-          if (o === m || sameAgencies(m, o)) {
-            continue
-          }
-          if (anyWithin(timesFor(m), timesFor(o), maxGap)) {
-            hasPartner = true
-            break
-          }
-        }
-        if (!hasPartner) {
-          kept.delete(m)
-          changed = true
-        }
-      }
-    }
-    const next = withMembers(cluster, [...kept], stopMeta)
-    if (next) {
-      result.push(next)
-    }
-  }
-  return result
+  return clusters.filter(({ memberStopIds }) => memberStopIds.some((a, i) =>
+    memberStopIds.slice(i + 1).some(b => !sameAgencies(a, b) && anyWithin(timesFor(a), timesFor(b), maxGap))))
 }
 
 // The cluster with only the given members, its agencies and routes recounted
@@ -514,8 +480,8 @@ export function restrictClustersToStops (clusters: StopCluster[] | undefined, st
   })
 }
 
-// Build the temporal-prune inputs (per-stop departure seconds + agency/route
-// meta) from the already-loaded departures, then prune the proximity clusters
+// Build the transfer time filter's inputs (per-stop departure seconds + agency/route
+// meta) from the already-loaded departures, then filter the proximity clusters
 // via applyClusterTransferTime. Runs client-side in applyScenarioResultFilter.
 export function deriveFilteredStopClusters (
   proximityClusters: StopCluster[] | undefined,
@@ -531,7 +497,7 @@ export function deriveFilteredStopClusters (
   if (clusters.length === 0) {
     return []
   }
-  // The prune needs departures; if the scenario loaded without them the cache is
+  // The filter needs departures; if the scenario loaded without them the cache is
   // empty, so keep the proximity clusters rather than silently dropping every one.
   if (maxTransferMinutes && maxTransferMinutes > 0 && sdCache.isEmpty()) {
     return clusters
@@ -546,7 +512,7 @@ export function deriveFilteredStopClusters (
   const startSeconds = parseHMS(startTimeValue)
   const endSeconds = parseHMS(endTimeValue)
   // Weekday-eligible dates, each with a calendar-day offset. Folding the day into
-  // each departure value (below) keeps the prune from matching departures on
+  // each departure value (below) keeps the filter from matching departures on
   // different service days as if they were same-day.
   const eligibleDates = selectedDateRange
     .filter((date) => {
@@ -620,7 +586,7 @@ interface StopClusterFetchTask {
 }
 
 // Distinct route and agency ids serving a stop, both carried on the association
-// row. Shared by the client-side prune and the server-side cluster phase.
+// row. Shared by the client-side filter and the server-side cluster phase.
 function stopRouteAgencyIds (routeStops?: { route_id: number, agency_id: number }[]): StopClusterMeta {
   const agencyIds = new Set<number>()
   const routeIds = new Set<number>()

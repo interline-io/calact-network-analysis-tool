@@ -80,7 +80,6 @@
           <cal-report
             v-model:tab="reportTab"
             v-model:table-views="reportTableViews"
-            v-model:several-agencies-only="reportSeveralAgenciesOnly"
             :scenario-params="scenarioParams"
             :census-geography-layer-options="censusGeographyLayerOptions"
             :scenario-filter-result="scenarioFilterResult"
@@ -1441,7 +1440,6 @@ watch(tripPanelOpenedSubject, (subject) => {
 // sort and page, kept here because the Reports tab unmounts while the map is
 // shown, so a trip to the map and back finds the table as it was.
 const reportTableViews = ref<Partial<Record<ReportTab, DatagridView>>>({})
-const reportSeveralAgenciesOnly = ref(false)
 // The row last shown from either side, highlighted in its table; and, set
 // from the map, a request to bring it into view, cleared once done.
 const tableHighlight = shallowRef<CrossrefTarget | null>(null)
@@ -1515,7 +1513,6 @@ watch(() => activeTab.value.tab, (tab) => {
 // A new run's tables start fresh.
 function resetCrossref () {
   reportTableViews.value = {}
-  reportSeveralAgenciesOnly.value = false
   tableHighlight.value = null
   tableRevealKey.value = undefined
   mapFocus.value = null
@@ -1750,6 +1747,10 @@ async function resetFilters () {
     flexColorBy: undefined,
     stopBufferRadius: undefined,
     stopBufferLayer: undefined,
+    clusterDistance: undefined,
+    clusterStops: undefined,
+    clusterMinAgencies: undefined,
+    clusterMaxTransferMinutes: undefined,
     // The Map Display panel, so a cleared scenario doesn't inherit an overlay
     // configured for the last one.
     showAggAreas: undefined,

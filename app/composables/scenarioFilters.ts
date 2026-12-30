@@ -35,8 +35,10 @@ export interface ScenarioFilters {
   flexAreaTypesSelected: WritableComputedRef<string[] | undefined>
   flexRiderEligibility: WritableComputedRef<string[] | undefined>
   flexColorBy: WritableComputedRef<string | undefined>
-  // max transfer time (minutes) for the client-side temporal cluster
-  // prune. Effective default 15; 0 means proximity-only (no temporal filter).
+  // Fewest agencies a stop cluster needs to show; undefined = filter off
+  clusterMinAgencies: WritableComputedRef<number | undefined>
+  // Most minutes between departures of two agencies in a stop cluster for it to
+  // show; 0 = filter off
   clusterMaxTransferMinutes: WritableComputedRef<number>
   // hide duplicates of a route published in more than one feed; on by default
   hideDuplicateRoutes: WritableComputedRef<boolean>
@@ -166,7 +168,15 @@ export function createScenarioFilters (
     set: (v) => { setQuery({ flexColorBy: v === 'Agency' ? undefined : v }) }
   })
 
-  // minutes; 0 (the default) disables the prune. The filter panel seeds
+  const clusterMinAgencies = computed<number | undefined>({
+    get: () => {
+      const n = Number.parseInt(query.value.clusterMinAgencies?.toString() ?? '')
+      return n > 0 ? n : undefined
+    },
+    set: (v) => { setQuery({ clusterMinAgencies: v ? String(v) : undefined }) }
+  })
+
+  // minutes; 0 (the default) turns the filter off. The filter panel seeds
   // STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES when the user turns the filter on.
   const clusterMaxTransferMinutes = computed<number>({
     get: () => {
@@ -212,6 +222,7 @@ export function createScenarioFilters (
     flexAreaTypesSelected,
     flexRiderEligibility,
     flexColorBy,
+    clusterMinAgencies,
     clusterMaxTransferMinutes,
     hideDuplicateRoutes,
     setTimeRange,

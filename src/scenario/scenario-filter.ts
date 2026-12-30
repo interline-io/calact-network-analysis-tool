@@ -635,8 +635,8 @@ export interface ScenarioFilterResult {
   // Pass F: one-shot union over every stop's buffer at the chosen
   // radius. Drives the aggregation-table apportioned values.
   aggregationBufferGeographies?: BufferGeographyIntersection[]
-  // cross-agency transfer-hub clusters, after the client-side max-transfer
-  // -time prune. Populated only when the scenario ran with clustering enabled.
+  // cross-agency transfer-hub clusters, after the client-side cluster
+  // filters. Populated only when the scenario ran with clustering enabled.
   stopClusters?: StopCluster[]
   clusterBufferGeographies?: Map<string, BufferGeographyIntersection[]>
   // Routes hidden as duplicates of a route kept from another feed, in route id
@@ -860,7 +860,7 @@ export function applyScenarioResultFilter (
     }
   })
 
-  // apply the max-transfer-time prune to the server's proximity clusters.
+  // Apply the cluster filters to the server's proximity clusters.
   // Pure time arithmetic over the already-loaded departure cache, so it re-runs
   // here (no refetch) whenever the user changes the transfer-time input.
   const stopClusters = deriveFilteredStopClusters(
@@ -872,7 +872,7 @@ export function applyScenarioResultFilter (
     resolveEffectiveWeekdays(selectedDaysValue, selectedWeekdayModeValue),
     startTimeValue,
     endTimeValue,
-  )
+  ).filter(c => c.agencyIds.length >= (filter.clusterMinAgencies ?? 0))
 
   ///////////
   const result: ScenarioFilterResult = {

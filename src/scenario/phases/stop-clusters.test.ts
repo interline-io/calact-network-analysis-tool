@@ -251,57 +251,30 @@ describe('applyClusterTransferTime', () => {
     expect(out).toHaveLength(0)
   })
 
-  it('prunes a member with no in-window partner and drops the cluster below 2 agencies', () => {
-    const three: StopCluster = {
-      ...cluster,
-      memberStopIds: [1, 2, 3],
-      agencyIds: [10, 20, 30],
-    }
-    // Stops 1 and 2 are adjacent in time; stop 3 is far off and must be pruned.
+  it('keeps every stop of a cluster where any two agencies meet the limit', () => {
+    const three: StopCluster = { ...cluster, memberStopIds: [1, 2, 3], agencyIds: [10, 20, 30] }
+    // Stops 1 and 2 are close in time; stop 3 is far off, but stays.
     const dep = new Map<number, number[]>([
       [1, [8 * 3600]],
       [2, [8 * 3600 + 300]],
       [3, [20 * 3600]],
     ])
-    const out = applyClusterTransferTime([three], 15, dep, meta)
-    expect(out).toHaveLength(1)
-    expect(out[0]?.memberStopIds).toEqual([1, 2])
-    expect(out[0]?.agencyIds).toEqual([10, 20])
+    expect(applyClusterTransferTime([three], 15, dep, meta)).toEqual([three])
   })
 
-  it('keeps the anchor, and so the circle and name, when the prune drops its stop', () => {
-    const three: StopCluster = {
-      ...cluster,
-      memberStopIds: [1, 2, 3],
-      agencyIds: [10, 20, 30],
-    }
-    // The anchor, stop 1, has no partner within the window; stops 2 and 3 do.
-    const dep = new Map<number, number[]>([
-      [1, [20 * 3600]],
-      [2, [8 * 3600]],
-      [3, [8 * 3600 + 300]],
-    ])
-    const out = applyClusterTransferTime([three], 15, dep, meta)
-    expect(out).toHaveLength(1)
-    expect(out[0]?.memberStopIds).toEqual([2, 3])
-    expect(out[0]?.anchorStopId).toBe(1)
-    expect(out[0]?.name).toBe('Main St')
-  })
-
-  it('does not count another stop of the same agency as a partner', () => {
+  it('does not count another stop of the same agency', () => {
     const three: StopCluster = { ...cluster, memberStopIds: [1, 2, 4] }
     const sameAgency = new Map([...meta, [4, { agencyIds: [10], routeIds: [104] }] as const])
-    // Stop 4 is timed with stop 1, of its own agency, but not with stop 2.
+    // Stop 4 is timed with stop 1, of its own agency; stop 2 is with neither.
     const dep = new Map<number, number[]>([
-      [1, [8 * 3600, 20 * 3600]],
-      [2, [8 * 3600 + 300]],
-      [4, [20 * 3600]],
+      [1, [8 * 3600]],
+      [2, [20 * 3600]],
+      [4, [8 * 3600 + 300]],
     ])
-    const out = applyClusterTransferTime([three], 15, dep, sameAgency)
-    expect(out[0]?.memberStopIds).toEqual([1, 2])
+    expect(applyClusterTransferTime([three], 15, dep, sameAgency)).toEqual([])
   })
 
-  it('drops a cluster when a member has no departures at all', () => {
+  it('drops a cluster when only one of two agencies has departures', () => {
     const dep = new Map<number, number[]>([
       [1, [8 * 3600]],
       // stop 2 has no departures
