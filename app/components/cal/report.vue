@@ -200,7 +200,7 @@
           v-if="value != null && visitsSubject(row)"
           type="button"
           class="cal-report-cell-button"
-          title="View these visits' trips"
+          title="View trips"
           @click="emit('openTrips', visitsSubject(row)!)"
         >
           {{ value }}

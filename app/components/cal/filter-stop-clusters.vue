@@ -1,7 +1,7 @@
 <template>
   <aside class="cal-filter-stop-clusters menu">
     <p class="menu-label">
-      <cat-tooltip text="Clusters are places where stops of different agencies are close together, and riders may transfer. A stop is in one cluster at most. Clusters with too few agencies, or no two agencies' departures within the max transfer time, are hidden from the map and reports; the rest keep all their stops. Transfer time doesn't count walking; the Transfer Analyst does.">
+      <cat-tooltip text="Places where stops of different agencies are close together, so riders may transfer. Min agencies and max transfer time hide clusters from the map and reports. Transfer time compares departures only, not walking.">
         Stop clusters
         <cat-icon icon="information" />
       </cat-tooltip>
@@ -99,7 +99,7 @@ const { clusterMinAgencies, clusterMaxTransferMinutes } = props.scenarioParams.f
 
 const modeOptions: { value: ClusterMembership | 'off', label: string, help?: string }[] = [
   { value: 'off', label: 'Off' },
-  { value: 'agency', label: 'One stop per agency', help: 'The fewest stops that bring the agencies together.' },
+  { value: 'agency', label: 'One stop per agency', help: 'Just enough stops to include each agency.' },
   { value: 'distance', label: 'All stops within the distance', help: 'Every stop within the max distance of the cluster\'s center.' },
   { value: 'chained', label: 'Chained stops', help: 'Every stop within the max distance of another in the cluster. Best for rural areas. In a city, it can join a whole downtown.' },
 ]

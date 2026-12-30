@@ -185,7 +185,7 @@
 
       <!-- A cluster too large to pick whole. -->
       <p v-if="stopsLeftOut > 0" class="has-text-grey mb-4">
-        This cluster is too large to analyze whole, so only the {{ TRANSFER_MAX_CLUSTER_STOPS }} stops nearest its center are picked; {{ stopsLeftOut.toLocaleString() }} are left out.
+        This cluster has {{ (TRANSFER_MAX_CLUSTER_STOPS + stopsLeftOut).toLocaleString() }} stops, too many to analyze at once. The {{ TRANSFER_MAX_CLUSTER_STOPS }} nearest its center are picked. To change them, use Stops & platforms.
       </p>
       <p v-if="stops.length === 0" class="has-text-grey mb-4">
         No stops are picked; pick some under Stops & platforms.
