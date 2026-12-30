@@ -54,6 +54,9 @@ export function buildStopClusterColumns (allDay: boolean, includeCensus: boolean
   return cols
 }
 
+// One comparer for every name, as making one per comparison is slow.
+const byName = new Intl.Collator(undefined, { numeric: true }).compare
+
 // The clusters as report rows, those with the most agencies and then the most
 // visits first. Demographics cover the ground within the stop radius of any of
 // a cluster's stops, as they were loaded.
@@ -63,7 +66,7 @@ export function stopClusterCsv (
   routeLookup: Map<number, RouteGql>,
   bufferGeographies?: Map<string, BufferGeographyIntersection[]>,
 ): StopClusterCsv[] {
-  const names = (values: Iterable<string>) => [...new Set(values)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ')
+  const names = (values: Iterable<string>) => [...new Set(values)].sort(byName).join(', ')
   return clusters.map((cluster): StopClusterCsv => {
     const stops = cluster.memberStopIds.map(id => stopById.get(id)).filter(s => !!s)
     const routes = cluster.routeIds.map(id => routeLookup.get(id)).filter(r => !!r)
