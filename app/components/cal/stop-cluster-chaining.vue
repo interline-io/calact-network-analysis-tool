@@ -6,7 +6,7 @@
     @update:model-value="!$event && keep()"
   >
     <p v-if="excessive">
-      Chaining put {{ excessive.memberStopIds.length.toLocaleString() }} stops in one cluster, {{ clusterDisplayName(excessive.name, excessive.nearName) }}.
+      Chaining put {{ excessive.memberStopIds.length.toLocaleString() }} stops in one cluster, {{ excessive.name }}.
       It suits rural areas, where stops are far apart. In a city, it can
       join a whole downtown.
     </p>
@@ -25,7 +25,7 @@
 
 <script setup lang="ts">
 import { STOP_CLUSTER_CHAINED_MAX_STOPS } from '~~/src/core'
-import { clusterDisplayName, type StopCluster } from '~~/src/scenario'
+import type { StopCluster } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
 // Asks before keeping stop clusters that chaining has made too large.

@@ -12,6 +12,7 @@ describe('applyClusterTransferTime', () => {
     routeIds: [101, 202],
     maxDistanceMeters: 200,
     name: 'Main St',
+    names: [],
   }
   const at = (agencyId: number, hour: number, minute = 0) => ({ agencyId, time: hour * 3600 + minute * 60 })
   // Whether the cluster stays, given each stop's departures in turn.

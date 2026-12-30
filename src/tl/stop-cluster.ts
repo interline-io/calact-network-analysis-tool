@@ -16,6 +16,7 @@ query StopClusters($limit: Int, $after: Int, $where: StopFilter, $radius: Float,
     parent {
       stop_name
     }
+    geometry
     # Without an explicit limit the backend returns 100; 1000 is its maximum.
     route_stops(limit: 1000) {
       route_id
@@ -32,6 +33,7 @@ export interface StopClusterStopResponse {
   id: number
   stop_name?: string | null
   parent?: { stop_name?: string | null } | null
+  geometry?: GeoJSON.Point | null
   route_stops: {
     route_id: number
     agency_id: number
@@ -39,40 +41,4 @@ export interface StopClusterStopResponse {
   nearby_stops: {
     id: number
   }[]
-}
-
-// The stops around each cluster's center, by name and feed, for saying what
-// better-known place a cluster is near. One request for every cluster; the
-// radius test is PostGIS's.
-export const stopClusterNearQuery = gql`
-query StopClusterNear($ids: [Int!], $limit: Int, $radius: Float, $nearbyLimit: Int) {
-  stops(ids: $ids, limit: $limit) {
-    id
-    nearby_stops(radius: $radius, limit: $nearbyLimit) {
-      id
-      stop_name
-      parent {
-        stop_name
-      }
-      feed_version {
-        feed {
-          onestop_id
-        }
-      }
-    }
-  }
-}`
-
-export interface StopClusterNearResponse {
-  id: number
-  nearby_stops: {
-    id: number
-    stop_name?: string | null
-    parent?: { stop_name?: string | null } | null
-    feed_version?: {
-      feed: {
-        onestop_id: string
-      }
-    }
-  }[] | null
 }

@@ -1,34 +1,28 @@
 // The `stop-clusters` scenario phase: fetches the scenario's stops with their
-// neighbors, groups them (cluster-groups.ts), and adds names, places and
+// neighbors, groups them (cluster-groups.ts), and adds places and
 // demographics. The client then filters the result (cluster-filters.ts).
 
 import {
   chunkArray,
   stopLocationFilter,
   TaskQueue,
-  STOP_CLUSTER_NEAR_MAX_RADIUS,
-  STOP_CLUSTER_NEAR_RADIUS_FACTOR,
   type GraphQLClient,
   type QueryArea,
 } from '~~/src/core'
 import {
-  stopClusterNearQuery,
   stopClusterQuery,
-  type StopClusterNearResponse,
   type StopClusterStopResponse,
 } from '~~/src/tl'
 import { fetchStopUnionGeographies } from './buffer-passes'
 import {
   CLUSTER_PLACE_LAYERS,
   deriveStopClusters,
-  namedStops,
   stopRouteAgencyIds,
   type ClusterInputStop,
   type ClusterMembership,
   type ClusterPlaceLayer,
   type StopCluster,
 } from './cluster-groups'
-import { chooseNearName, chooseStopName, type NamedStop } from './cluster-names'
 import {
   PHASE_MAX_CONCURRENT_REQUESTS,
   phaseDone,
@@ -83,6 +77,7 @@ function toClusterInputStop (stop: StopClusterStopResponse, feedOnestopId: strin
     name: stop.stop_name || undefined,
     parentName: stop.parent?.stop_name || undefined,
     feedOnestopId,
+    point: stop.geometry?.coordinates,
   }
 }
 
@@ -164,12 +159,7 @@ async function deriveAndEmitClusters (
 ): Promise<StopCluster[]> {
   const inputs = await fetchStopClusterInputs(config, client, emit, opts)
   const derived = deriveStopClusters(inputs, config.maxDistanceMeters, config.membership)
-  const [named, placed] = await Promise.all([
-    addNearNames(derived, inputs, client, config, opts),
-    addPlaces(derived, client, config, opts),
-  ])
-  // Both keep the clusters' order.
-  const clusters = named.map((cluster, i) => ({ ...cluster, places: placed[i]!.places }))
+  const clusters = await addPlaces(derived, client, config, opts)
   console.log(`[stop-clusters] ${clusters.length} clusters of stops within ${config.maxDistanceMeters}m`)
   await emit({
     currentStage: 'stop-clusters',
@@ -205,8 +195,8 @@ async function emitClusterDemographics (
   await queue.run()
 }
 
-// Name the places each cluster's stops are in. As with the "near" names, a failed
-// lookup is reported and leaves the names out.
+// Name the places each cluster's stops are in. A failed lookup is reported and
+// leaves the names out.
 async function addPlaces (
   clusters: StopCluster[],
   client: GraphQLClient,
@@ -228,64 +218,5 @@ async function addPlaces (
       places[layer] = [...new Set(cluster.memberStopIds.flatMap(id => names.get(id) ?? []))].sort((a, b) => a.localeCompare(b))
     }
     return { ...cluster, places }
-  })
-}
-
-// Anchors per request for the "near" lookup.
-const NEAR_QUERY_CHUNK = 100
-
-/**
- * Say what better-known place each cluster is near, where that helps
- * (chooseNearName). Names only: a failed lookup is reported as a non-fatal
- * error and leaves the clusters as they were rather than failing the phase.
- */
-async function addNearNames (
-  clusters: StopCluster[],
-  inputs: ClusterInputStop[],
-  client: GraphQLClient,
-  config: StopClusterFetchConfig,
-  opts: PhaseOpts,
-): Promise<StopCluster[]> {
-  if (clusters.length === 0) {
-    return clusters
-  }
-  const radius = Math.min(config.maxDistanceMeters * STOP_CLUSTER_NEAR_RADIUS_FACTOR, STOP_CLUSTER_NEAR_MAX_RADIUS)
-  // Only the scenario's feeds name a place: nearby_stops reads every feed's
-  // active version, including feeds the user did not select.
-  const scenarioFeeds = new Set(config.feedVersions.map(fv => fv.feedOnestopId))
-  const nearbyByAnchor = new Map<number, (NamedStop & { id: number })[]>()
-  try {
-    const anchors = clusters.map(c => c.anchorStopId)
-    const chunks: number[][] = []
-    for (let i = 0; i < anchors.length; i += NEAR_QUERY_CHUNK) {
-      chunks.push(anchors.slice(i, i + NEAR_QUERY_CHUNK))
-    }
-    const responses = await Promise.all(chunks.map(ids => client.query<{ stops: StopClusterNearResponse[] }>(stopClusterNearQuery, {
-      ids,
-      limit: ids.length,
-      radius,
-      nearbyLimit: NEARBY_STOPS_LIMIT,
-    })))
-    for (const response of responses) {
-      for (const stop of response.data?.stops || []) {
-        nearbyByAnchor.set(stop.id, (stop.nearby_stops || [])
-          .filter(n => n.stop_name && scenarioFeeds.has(n.feed_version?.feed.onestop_id ?? ''))
-          .map(n => ({ id: n.id, name: n.stop_name!, parentName: n.parent?.stop_name || undefined, feedOnestopId: n.feed_version!.feed.onestop_id })))
-      }
-    }
-  } catch (err) {
-    opts.onError?.(err)
-    return clusters
-  }
-  const byId = new Map(inputs.map(s => [s.id, s]))
-  return clusters.map((cluster) => {
-    const members = namedStops(cluster.memberStopIds, byId)
-    // Everything within the cluster distance of the anchor is part of the hub,
-    // member or not (another bay of the same station): a cluster is near what
-    // lies beyond it. chooseNearName also drops anything sharing a member's name.
-    const inHub = new Set([cluster.anchorStopId, ...cluster.memberStopIds, ...(byId.get(cluster.anchorStopId)?.neighborIds || [])])
-    const nearby = (nearbyByAnchor.get(cluster.anchorStopId) || []).filter(n => !inHub.has(n.id))
-    const nearName = chooseNearName(chooseStopName(members), members, nearby)
-    return nearName ? { ...cluster, nearName } : cluster
   })
 }

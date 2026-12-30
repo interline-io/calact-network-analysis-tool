@@ -388,6 +388,7 @@ describe('applyScenarioResultFilter — stop cluster filters', () => {
       routeIds: [ROUTE_A, ROUTE_B],
       maxDistanceMeters: 100,
       name: 'Cluster stop',
+      names: [],
     }]
     return data
   }

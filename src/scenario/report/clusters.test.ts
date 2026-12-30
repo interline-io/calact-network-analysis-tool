@@ -21,7 +21,7 @@ function makeRoute (id: number, agency: string): RouteGql {
 function makeCluster (id: number, memberStopIds: number[], rest: Partial<StopCluster> = {}): StopCluster {
   const routeStops = memberStopIds.flatMap(stopId => stops.get(stopId)!.route_stops)
   const [agencyIds, routeIds] = [[...new Set(routeStops.map(rs => rs.agency_id))], [...new Set(routeStops.map(rs => rs.route_id))]]
-  return { id: `cluster:${id}`, anchorStopId: id, membership: 'distance', memberStopIds, agencyIds, routeIds, maxDistanceMeters: 100, name: `Cluster ${id}`, ...rest }
+  return { id: `cluster:${id}`, anchorStopId: id, membership: 'distance', memberStopIds, agencyIds, routeIds, maxDistanceMeters: 100, name: `Cluster ${id}`, names: [], ...rest }
 }
 
 // Stops 1 and 3 are one agency's.
@@ -50,9 +50,9 @@ describe('stopClusterCsv', () => {
     expect(rows.map(r => r.cluster)).toEqual(['Cluster 2', 'Cluster 1', 'Cluster 4'])
   })
 
-  it('names its places, and the place it is near', () => {
-    const [row] = stopClusterCsv([makeCluster(1, [1, 2], { nearName: 'Union Station', places: { place: ['Portland', 'Gresham'], county: ['Multnomah'] } })], stops, routes)
-    expect(row).toMatchObject({ cluster: 'Cluster 1, near Union Station', near: 'Union Station', places: 'Portland; Gresham', counties: 'Multnomah', urban_areas: '' })
+  it('names its places', () => {
+    const [row] = stopClusterCsv([makeCluster(1, [1, 2], { places: { place: ['Portland', 'Gresham'], county: ['Multnomah'] } })], stops, routes)
+    expect(row).toMatchObject({ places: 'Portland; Gresham', counties: 'Multnomah', urban_areas: '' })
   })
 
   it('apportions demographics to the ground around the cluster, and leaves them blank where none loaded', () => {

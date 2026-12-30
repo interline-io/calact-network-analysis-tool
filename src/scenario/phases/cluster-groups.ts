@@ -3,8 +3,8 @@
 // Stop.nearby_stops) already say which stops are within the max distance. Runs
 // server-side, in the stop-clusters phase.
 
-import { STOP_CLUSTER_MIN_AGENCIES } from '~~/src/core'
-import { chooseStopName, type NamedStop } from './cluster-names'
+import { haversineMeters, STOP_CLUSTER_MIN_AGENCIES } from '~~/src/core'
+import { rankClusterNames, type ClusterNameCandidate, type NamedStop } from './cluster-names'
 
 /** Minimal per-stop input for clustering, decoupled from GraphQL types. */
 export interface ClusterInputStop {
@@ -19,6 +19,8 @@ export interface ClusterInputStop {
   name?: string
   parentName?: string
   feedOnestopId?: string
+  /** [lon, lat] */
+  point?: number[]
 }
 
 // The census layers that say where a cluster is.
@@ -59,8 +61,11 @@ export interface StopCluster {
    * no member stop has a name at all.
    */
   name: string
-  /** A better-known place just outside the cluster, for "near …". */
-  nearName?: string
+  /**
+   * The names its stops used when the query ran, its own first; see
+   * cluster-names.ts. Filters that drop stops leave them as they were.
+   */
+  names: ClusterNameCandidate[]
 }
 
 /** A cluster needs at least this many member stops (a hub is multi-stop). */
@@ -141,7 +146,7 @@ function buildCluster (
       routeIds.add(r)
     }
   }
-  const name = chooseStopName(namedStops(memberStopIds, byId))?.name ?? `Stop cluster ${anchor}`
+  const names = rankClusterNames(namedStops(memberStopIds, anchor, byId))
   return {
     id: `cluster:${anchor}`,
     anchorStopId: anchor,
@@ -150,20 +155,23 @@ function buildCluster (
     agencyIds: [...agencyIds].sort((a, b) => a - b),
     routeIds: [...routeIds].sort((a, b) => a - b),
     maxDistanceMeters,
-    name,
+    name: names[0]?.name ?? `Stop cluster ${anchor}`,
+    names,
   }
 }
 
 // The named stops among `ids`, as cluster-names.ts takes them.
-export function namedStops (ids: number[], byId: Map<number, ClusterInputStop>): NamedStop[] {
-  const out: NamedStop[] = []
-  for (const id of ids) {
+function namedStops (ids: number[], anchor: number, byId: Map<number, ClusterInputStop>): NamedStop[] {
+  const center = byId.get(anchor)?.point
+  return ids.flatMap((id) => {
     const stop = byId.get(id)
-    if (stop?.name) {
-      out.push({ name: stop.name, parentName: stop.parentName, feedOnestopId: stop.feedOnestopId ?? '' })
+    const name = stop?.parentName || stop?.name
+    if (!stop || !name) {
+      return []
     }
-  }
-  return out
+    const meters = center && stop.point ? haversineMeters(center, stop.point) : 0
+    return [{ id, name, feedOnestopId: stop.feedOnestopId ?? '', routeIds: stop.routeIds, meters }]
+  })
 }
 
 /**

@@ -362,6 +362,7 @@ describe('hiding duplicate routes', () => {
       routeIds: [1, 2],
       maxDistanceMeters: 100,
       name: 'Stop 10',
+      names: [],
     }
     const data = makeData([a, b, makeRoute(3, 'f-a', 1)], [makeStop(10, 'f-a', [[1, 1]]), makeStop(20, 'f-b', [[2, 2]])], new StopDepartureCache(), [cluster])
     expect(applyScenarioResultFilter(data, config, {}).stopClusters).toEqual([])

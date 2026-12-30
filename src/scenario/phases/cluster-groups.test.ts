@@ -144,13 +144,14 @@ describe('deriveStopClusters', () => {
     expect(clusters[0]?.name).toBe('Stop cluster 1')
   })
 
-  it('names a cluster for what most of its members\' feeds call the place', () => {
-    const clusters = deriveStopClusters([
-      { ...stop(1, [10], [2, 3]), name: 'Tacoma', feedOnestopId: 'f-a' },
-      { ...stop(2, [20], [1, 3]), name: 'Tacoma Dome Station - Zone H', feedOnestopId: 'f-b' },
-      { ...stop(3, [30], [1, 2]), name: 'Tacoma Dome Station', feedOnestopId: 'f-c' },
+  it('names a cluster for its members, a station\'s name before a stop\'s own', () => {
+    const [cluster] = deriveStopClusters([
+      { ...stop(1, [10], [2, 3]), name: 'Bay 4', parentName: 'Tacoma Dome Station', feedOnestopId: 'f-a', point: [-122.43, 47.24] },
+      { ...stop(2, [20], [1, 3]), name: 'Tacoma', feedOnestopId: 'f-b', point: [-122.43, 47.24] },
+      { ...stop(3, [30], [1, 2]), name: 'Tacoma Dome Station', feedOnestopId: 'f-c', point: [-122.431, 47.24] },
     ], DIST)
-    expect(clusters[0]?.name).toBe('Tacoma Dome Station')
+    expect(cluster?.name).toBe('Tacoma Dome Station')
+    expect(cluster?.names.map(n => [n.name, n.feeds, n.meters])).toEqual([['Tacoma Dome Station', 2, 0], ['Tacoma', 1, 0]])
   })
 
   it('keeps a stop that shares an agency but also contributes a new one', () => {

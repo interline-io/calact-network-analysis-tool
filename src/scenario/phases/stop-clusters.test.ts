@@ -7,8 +7,8 @@ import { ScenarioDataReceiver } from '../scenario'
 import { runStopClustersPhase, type StopClusterFetchConfig } from './stop-clusters'
 
 // Against the fixture transitland-server (docker/docker-compose.services.yaml):
-// the cluster query's stop names and feeds, and the "near" lookup, as the
-// server answers them. Downtown Portland, where TriMet and C-TRAN share stops
+// the cluster query's stop names, feeds and positions, as the server answers
+// them. Downtown Portland, where TriMet and C-TRAN share stops
 // on the transit mall.
 describe('runStopClustersPhase (integration)', () => {
   const client = new BasicGraphQLClient(
@@ -44,11 +44,10 @@ describe('runStopClustersPhase (integration)', () => {
   it('names every cluster and centers it on one of its own stops', async () => {
     const { clusters } = await run(new ScenarioDataReceiver({}))
     for (const c of clusters) {
-      expect(c.name, c.id).toBeTruthy()
       expect(c.memberStopIds, c.id).toContain(c.anchorStopId)
-      if (c.nearName !== undefined) {
-        expect(c.nearName).not.toBe(c.name)
-      }
+      expect(c.names[0]?.name, c.id).toBe(c.name)
+      // The members' positions came with them: one is the center.
+      expect(Math.min(...c.names.map(n => n.meters)), c.id).toBe(0)
     }
     // Where both agencies name the stop alike, the cluster takes that name.
     expect(clusters.map(c => c.name)).toContain('NW Everett & 5th')

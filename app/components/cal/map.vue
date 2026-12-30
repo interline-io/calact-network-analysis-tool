@@ -103,7 +103,7 @@ import { useToastNotification } from '~/composables/useToastNotification'
 import { type CensusGeography, type Stop, type StopGql, stopToStopCsv, type Route, type RouteGql, routeToRouteCsv, routesById } from '~~/src/tl'
 import type { Bbox, Feature, Geometry, MapCamera, Point, PopupFeature, ChoroplethClassification, ClusterMemberInfo, QueryPolygon } from '~~/src/core'
 import { bboxString, categoricalColors, censusGeographyStateName, routeTypeNames, flexColors, createCategoryColorScale, isPolygonal, polygonBbox } from '~~/src/core'
-import { buildStyleData, clusterDisplayName, crossrefKey, flexTarget, popupFeatureTarget, visibleAgencyIds, type CrossrefRequest, type CrossrefTarget, type Matcher, type ScenarioFilterResult, type StopCluster, type TripSubject } from '~~/src/scenario'
+import { buildStyleData, crossrefKey, flexTarget, popupFeatureTarget, visibleAgencyIds, type CrossrefRequest, type CrossrefTarget, type Matcher, type ScenarioFilterResult, type StopCluster, type TripSubject } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 import type { AccessMapState, AccessRequest } from '~/composables/useAccessAnalysis'
 
@@ -1149,7 +1149,7 @@ function buildClusterPopup (cluster: StopCluster, pt: any): PopupFeature {
     inTable: fixedRouteEnabled.value !== false,
     data: {
       cluster_id: cluster.id,
-      cluster_name: clusterDisplayName(cluster.name, cluster.nearName),
+      cluster_name: cluster.name,
       agency_names: [...allAgencies],
       cluster_members: members,
     },

@@ -4,15 +4,13 @@
 import { apportionBuffer, routeTypeNames, type TableColumn } from '../../core'
 import type { BufferGeographyIntersection, RouteGql, Stop } from '../../tl'
 import type { StopCluster } from '../phases/cluster-groups'
-import { clusterDisplayName } from '../phases/cluster-names'
+import { CLUSTER_NAMING_RULE } from '../phases/cluster-names'
 import { buildCensusColumns } from './tables'
 import { routeLabel } from './transfers'
 
 export interface StopClusterCsv {
   id: string
   cluster: string
-  // On its own for the CSV; the cluster's name has it too.
-  near: string
   agencies_count: number
   agencies: string
   stops_count: number
@@ -33,7 +31,7 @@ export interface StopClusterCsv {
 export function buildStopClusterColumns (allDay: boolean, includeCensus: boolean): TableColumn[] {
   const acrossDays = allDay ? 'across all calendar days' : 'across all calendar days and hours'
   const cols: TableColumn[] = [
-    { key: 'cluster', label: 'Cluster', sortable: true, tooltip: 'What most of the member stops\' feeds call the place, and a better-known place nearby where that says more.' },
+    { key: 'cluster', label: 'Cluster', sortable: true, tooltip: `${CLUSTER_NAMING_RULE} A row's menu shows how its name was chosen.` },
     { key: 'transfers', label: 'Transfers', sortable: false },
     { key: 'agencies_count', label: 'Agencies', sortable: true, numeric: true, tooltip: 'Number of distinct agencies meeting at this cluster.' },
     { key: 'stops_count', label: 'Stops', sortable: true, numeric: true, tooltip: 'Number of stops in the cluster, as set under Stop Clusters in the Filter tab.' },
@@ -75,8 +73,7 @@ export function stopClusterCsv (
     const buffer = bufferGeographies?.get(cluster.id)
     return {
       id: cluster.id,
-      cluster: clusterDisplayName(cluster.name, cluster.nearName),
-      near: cluster.nearName ?? '',
+      cluster: cluster.name,
       // Counted by id: two feeds can name different agencies the same thing.
       agencies_count: cluster.agencyIds.length,
       agencies: names(routes.map(r => r.agency.agency_name).filter(Boolean)),
