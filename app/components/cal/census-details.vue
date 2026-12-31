@@ -73,8 +73,7 @@
         <p class="mb-3">
           Demographic columns show the <strong>full ACS value for the whole
             geography</strong>. Toggle the checkbox below to scale counts by
-          Intersection %. Ratios and medians don't scale, but show — for a
-          geography entirely outside that area.
+          Intersection %. Ratios and medians don't scale.
         </p>
         <cat-checkbox v-model="geographiesApportioned">
           Scale counts by intersection %
