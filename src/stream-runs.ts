@@ -16,6 +16,7 @@ import {
   runFlexPhase,
   runProgressStream,
   runRoutesPhase,
+  runSimilarRoutesPhase,
   runStopCensusPhase,
   runStopClustersPhase,
   runStopsPhase,
@@ -30,6 +31,7 @@ import {
   type RoutesPhaseConfig,
   type ScenarioConfig,
   type ScenarioPhaseName,
+  type SimilarRoutesPhaseConfig,
   type StopCensusPhaseConfig,
   type StopClusterFetchConfig,
   type StopsPhaseConfig,
@@ -46,14 +48,14 @@ import { runVisionEvalAnalysisStreaming, type VisionEvalConfig } from '~~/src/an
 export type StreamRun = (body: any, client: GraphQLClient, controller: ReadableStreamDefaultController) => Promise<void>
 
 // Wraps a run that reports its own failure on the stream and closes it before
-// rethrowing. The rethrow stops here: reaching producerStream's error
-// backstop would discard the queued error event.
+// rethrowing. The rethrow stops here, logged under `tag`: reaching
+// producerStream's error backstop would discard the queued error event.
 function reported<B> (
-  label: string,
+  tag: string,
   run: (body: B, client: GraphQLClient, controller: ReadableStreamDefaultController) => Promise<unknown>,
 ): StreamRun {
   return async (body, client, controller) => {
-    await run(body, client, controller).catch(err => console.error(`${label} failed:`, err))
+    await run(body, client, controller).catch(err => console.error(`[${tag}] run failed:`, err))
   }
 }
 
@@ -63,22 +65,22 @@ function phase<B> (
   startMessage: string,
   run: (body: B, client: GraphQLClient, emit: ProgressEmit, onError: (error: any) => void) => Promise<unknown>,
 ): StreamRun {
-  return reported(`Phase run (${name})`, (body: B, client, controller) =>
+  return reported(name, (body: B, client, controller) =>
     runProgressStream(requestStream(controller), client, { startMessage, phasePlan: [name] },
       (emit, onError) => run(body, client, emit, onError)))
 }
 
 // Each endpoint's run, by the endpoint's path under /api.
 export const streamRuns = {
-  'scenario': reported('Scenario run', async (config: ScenarioConfig, client, controller) => {
+  'scenario': reported('scenario', async (config: ScenarioConfig, client, controller) => {
     await streamScenario(controller, config, client)
     logMemory('stream-complete')
   }),
-  'wsdot': reported('WSDOT run', ({ config }: { config: WSDOTReportConfig }, client, controller) =>
+  'wsdot': reported('wsdot', ({ config }: { config: WSDOTReportConfig }, client, controller) =>
     runAnalysis(controller, config, client)),
   'wsdot-level-geometry': phase('wsdot-geographies', 'Fetching stop buffer outlines', (config: WSDOTLevelGeometryConfig, client, emit) =>
     runWsdotLevelGeometryPhase(config, client, emit)),
-  'visioneval': reported('VisionEval run', ({ config }: { config: VisionEvalConfig }, client, controller) =>
+  'visioneval': reported('visioneval', ({ config }: { config: VisionEvalConfig }, client, controller) =>
     runVisionEvalAnalysisStreaming(controller, config, client)),
   'buffer-geographies': phase('buffers', 'Starting buffer refetch', async (config: BufferFetchConfig, client, emit, onError) => {
     await runBufferPasses(config, client, emit, { onError })
@@ -88,8 +90,8 @@ export const streamRuns = {
     await runStopClustersPhase(config, client, emit)
     logMemory('stop-clusters-stream-complete')
   }),
-  'scenario/census-values': phase('census-values', 'Starting census-values phase', (config: CensusValuesPhaseConfig, client, emit) =>
-    runCensusValuesPhase(config, client, emit)),
+  'scenario/census-values': phase('census-values', 'Starting census-values phase', (config: CensusValuesPhaseConfig, client, emit, onError) =>
+    runCensusValuesPhase(config, client, emit, { onError })),
   'scenario/departures': phase('departures', 'Starting departures phase', (config: DeparturesPhaseConfig, client, emit, onError) =>
     runDeparturesPhase(config, client, emit, { onError })),
   'scenario/fares': phase('fares', 'Starting fares phase', (config: FaresPhaseConfig, client, emit, onError) =>
@@ -104,6 +106,8 @@ export const streamRuns = {
     runFlexPhase(config, client, emit, { onError })),
   'scenario/routes': phase('routes', 'Starting routes phase', (config: RoutesPhaseConfig, client, emit, onError) =>
     runRoutesPhase(config, client, emit, { onError })),
+  'scenario/similar-routes': phase('similar-routes', 'Starting similar-routes phase', (config: SimilarRoutesPhaseConfig, client, emit, onError) =>
+    runSimilarRoutesPhase(config, client, emit, { onError })),
   'scenario/stop-census': phase('stop-census', 'Starting stop census phase', (config: StopCensusPhaseConfig, client, emit, onError) =>
     runStopCensusPhase(config, client, emit, { onError })),
   'scenario/stops': phase('stops', 'Starting stops phase', (config: StopsPhaseConfig, client, emit, onError) =>

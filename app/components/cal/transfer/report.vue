@@ -148,8 +148,11 @@
         <cat-msg variant="info" title="Pick where to look" class="content">
           <p>Choose a station or stop cluster above, or:</p>
           <ul>
-            <li>On the map, open a stop's or cluster's trip information and choose Enter Transfer Analyst.</li>
-            <li>In Stop Clusters, use a row's Transfer Analyst link.</li>
+            <li>On the map, click a stop{{ hasClusters ? ' or cluster' : '' }} and choose Enter Transfer Analyst.</li>
+            <!-- The Stop Clusters tab shows only when there are clusters. -->
+            <li v-if="hasClusters">
+              In Stop Clusters, use a row's Transfer Analyst link.
+            </li>
           </ul>
         </cat-msg>
       </div>
@@ -193,6 +196,15 @@
         <p v-if="overview.arrivals === 0 && !detailsLoading && !detailsError && missingDetails === 0" class="has-text-grey mb-4">
           No trips arrive here on this date within the filters.
         </p>
+        <!-- Trips arrive but none connect: why, and the settings to change. -->
+        <cat-msg v-if="noConnections" variant="info" title="No transfers to show">
+          <p :class="{ 'mb-3': openSection !== noConnections.section }">
+            {{ noConnections.text }}
+          </p>
+          <cat-button v-if="openSection !== noConnections.section" @click="openSection = noConnections.section">
+            {{ noConnections.action }}
+          </cat-button>
+        </cat-msg>
         <!-- Departures are loaded for the query's dates alone. -->
         <p v-if="midnightCut" class="has-text-grey mb-4">
           {{ midnightCut === 'after'
@@ -315,6 +327,7 @@ import {
   choiceDestinations,
   focusFilters,
   formatWait,
+  noTransfersReason,
   tripTimeLabel,
   type TransferCompassPlace,
   type TransferGrade,
@@ -417,14 +430,16 @@ const subjectChoice = computed({
 const hasSubject = computed(() => !!transferSubjectFromKey(subject.value))
 const view = defineModel<TransferReportView>('view', { default: 'summary' })
 const date = defineModel<string | undefined>('date')
-// The scenario's time of day, shared with the Filter tab, through the URL.
-const { startTime, endTime } = useScenarioFilters()
+// The scenario's time of day, shared with the Filter tab.
+const startTime = defineModel<Date | undefined>('startTime')
+const endTime = defineModel<Date | undefined>('endTime')
 const settings = defineModel<TransferSettings>('settings', { required: true })
 // The open settings panel, if any; one opens at a time.
 const openSection = defineModel<TransferReportSection | undefined>('section', { required: true })
 // Whether a settings panel shows: one is open and a subject is picked.
 const panelOpen = computed(() => hasSubject.value && !!openSection.value)
 const settingsId = useId()
+const hasClusters = computed(() => props.subjectOptions.clusters.length > 0)
 
 // The share of trips, arriving and departing, that trip filtering keeps, on
 // its button while it keeps less than all of them.
@@ -450,6 +465,33 @@ const tripsKeptBadge = computed(() => {
   // Rounded down, so it never reads 100% while any trip is left out.
   const percent = Math.floor((kept / total) * 100)
   return { short: `${percent}%`, title: `${percent}% of trips match the trip filters (${kept.toLocaleString()} of ${total.toLocaleString()})` }
+})
+// Why no connections show, once everything has loaded, and the settings that
+// may change that.
+const noConnections = computed((): { text: string, action: string, section: TransferReportSection } | undefined => {
+  if (props.overview.arrivals === 0 || props.overview.connections > 0 || props.detailsLoading || props.detailsError || props.missingDetails > 0) {
+    return undefined
+  }
+  const reason = noTransfersReason(props.routeChoices, tripsKept.value.kept < tripsKept.value.total)
+  switch (reason) {
+    case 'one-route':
+      return {
+        text: 'Expand area to show a sufficient number of incoming/outgoing trips for analysis.',
+        action: 'Add nearby stops',
+        section: 'stops',
+      }
+    case 'filtered':
+      return {
+        text: 'Expand filters to show a sufficient number of incoming/outgoing trips for analysis.',
+        action: 'Change trip filtering',
+        section: 'trips',
+      }
+  }
+  return {
+    text: 'No trips on different routes connect within the wait and walking settings.',
+    action: 'Change wait & walking',
+    section: 'wait-walk',
+  }
 })
 // The count of stops picked, on its button.
 const stopsBadge = computed(() => ({ short: String(props.stops.length), title: `${props.stops.length} ${props.stops.length === 1 ? 'stop' : 'stops'} picked` }))

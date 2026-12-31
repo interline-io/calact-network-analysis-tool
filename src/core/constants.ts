@@ -122,9 +122,10 @@ export const UPLOAD_COORDINATE_PRECISION = 5
 export const UPLOAD_SIMPLIFY_MIN_WEIGHT = 1e-7
 // Larger files aren't read at all.
 export const UPLOAD_MAX_FILE_BYTES = 50 * 1024 * 1024
-// The largest geography that can be saved: Interline stores saved geographies
-// as documents of at most 2 MB, less room for the rest of the document.
-export const SAVED_GEOGRAPHY_MAX_BYTES = 1.9 * 1024 * 1024
+// The largest content a saved geography or query can have: Interline stores
+// user assets as documents of at most 2 MB, less room for the rest of the
+// document.
+export const USER_ASSET_MAX_BYTES = 1.9 * 1024 * 1024
 
 export const routeColorModes = [
   'Mode',
@@ -337,17 +338,17 @@ export const STOP_BUFFER_DEFAULT_LAYER = 'tract'
 // enabling the optional prune. The prune is off (0) by default — proximity alone.
 export const STOP_CLUSTER_DEFAULT_DISTANCE = 100
 export const STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES = 60
-// How far around a cluster's center to look for a better-known place to say it
-// is near ("Portland Curbside Bus Stop, near Portland Union Station"), as a
-// multiple of the cluster distance the user chose: the place is next door, not
-// in the cluster. 250 m at the default 100 m.
-export const STOP_CLUSTER_NEAR_RADIUS_FACTOR = 2.5
-// The lookup's radius stops growing here however wide the cluster distance: in
-// a dense downtown a wider circle holds more stops than one request returns.
-export const STOP_CLUSTER_NEAR_MAX_RADIUS = 1000
-// Feeds that must use the same name for a nearby place before a cluster is
-// said to be near it.
-export const CLUSTER_NEAR_MIN_FEEDS = 2
+
+// Comparing a route with its duplicates in other feeds (src/scenario/route-match.ts),
+// which decides the duplicate routes the result filter hides. Two trip runs match when they start
+// within SIMILAR_ROUTE_START_TOLERANCE_SECONDS of each other and their first
+// stops are within SIMILAR_ROUTE_FIRST_STOP_MAX_METERS, which keeps a trip from
+// matching one that leaves the far end of the line at the same time. A route's
+// trips run in another's when at least SIMILAR_ROUTE_RUN_IN_FRACTION of them
+// are matched.
+export const SIMILAR_ROUTE_START_TOLERANCE_SECONDS = 60
+export const SIMILAR_ROUTE_FIRST_STOP_MAX_METERS = 500
+export const SIMILAR_ROUTE_RUN_IN_FRACTION = 0.9
 
 // Seeded when the user ticks a Fixed-Route Services threshold: route frequency
 // (minutes between trips) and stop visits (total visits during the filtered
@@ -372,13 +373,27 @@ export const TRANSFER_UNPICKED_COLOR = '#5b6470'
 export const KM_PER_DEGREE = 111.32
 
 export const censusLayerLabels: Record<string, { singular: string, plural: string }> = {
-  'state': { singular: 'State', plural: 'states' },
-  'county': { singular: 'County', plural: 'counties' },
-  'tract': { singular: 'Census Tract', plural: 'census tracts' },
-  'bg': { singular: 'Block Group', plural: 'block groups' },
-  'place': { singular: 'City/Place', plural: 'cities/places' },
-  'cbsa': { singular: 'Metropolitan Area', plural: 'metropolitan areas' },
-  'csa': { singular: 'Combined Statistical Area', plural: 'combined statistical areas' },
-  'uac20': { singular: 'Urban Area', plural: 'urban areas' },
-  'fta-uac20-nonurban': { singular: 'Non-urban Area', plural: 'non-urban areas' },
+  state: { singular: 'State', plural: 'states' },
+  county: { singular: 'County', plural: 'counties' },
+  tract: { singular: 'Census Tract', plural: 'census tracts' },
+  bg: { singular: 'Block Group', plural: 'block groups' },
+  place: { singular: 'City/Place', plural: 'cities/places' },
+  cbsa: { singular: 'Metropolitan Area', plural: 'metropolitan areas' },
+  csa: { singular: 'Combined Statistical Area', plural: 'combined statistical areas' },
+  uac20: { singular: 'Urban Area', plural: 'urban areas' },
+  rural: { singular: 'Rural Area', plural: 'rural areas' },
 }
+
+// Census layers from smallest to largest, the order the layer dropdowns list
+// them in (#468). Layers not named here follow, alphabetically by label.
+export const CENSUS_LAYER_SIZE_ORDER = [
+  'bg',
+  'tract',
+  'place',
+  'county',
+  'uac20',
+  'cbsa',
+  'csa',
+  'rural',
+  'state',
+]

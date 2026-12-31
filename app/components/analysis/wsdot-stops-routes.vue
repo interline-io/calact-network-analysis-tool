@@ -71,6 +71,7 @@
             label="Census geography dataset"
             tooltip="Select which version of TIGER census boundaries to use for geographic analysis."
             name-filter="tiger"
+            :locked-reason="geoDatasetLockedReason"
           />
           <cal-census-dataset-picker
             v-model="wsdotReportConfig!.tableDatasetName"
@@ -126,16 +127,24 @@ import type {
   ScenarioData,
   ScenarioConfig,
 } from '~~/src/scenario'
-import type { FetchMode } from '~/composables/useOpenStream'
+import type { FetchMode } from '~/composables/scenarioInputs'
 
 const props = defineProps<{
   fetchMode: FetchMode
+  // Resolves to whether the report may run
+  preflight: () => Promise<boolean>
 }>()
 const scenarioConfig = defineModel<ScenarioConfig>('scenarioConfig', { required: true })
 const scenarioData = defineModel<ScenarioData>('scenarioData')
 // shallowRef: replaced wholesale on completion, never mutated, and large
 // enough statewide that deep proxying every row would be real overhead.
 const wsdotStopsRoutesReport = shallowRef<WSDOTStopsRoutesReport>()
+
+const emit = defineEmits<{
+  cancel: []
+  // The report started running.
+  run: []
+}>()
 
 // Report scaffolding shared with the frequency report: config, stream state,
 // receiver, and the run lifecycle around the loading modal. This report is
@@ -148,37 +157,28 @@ const {
   phaseFractions: scenarioPhaseFractions,
   stopDepartureCount,
   showLoadingModal,
+  running,
   wsdotReport,
   wsdotReportConfig,
+  geoDatasetLockedReason,
   runQuery,
 } = useWsdotReport({
   scenarioConfig,
   scenarioData,
   fetchMode: () => props.fetchMode,
+  preflight: () => props.preflight(),
   successToast: 'WSDOT stops and routes analysis completed successfully!',
+  onStart: () => emit('run'),
   onComplete: (data, report) => {
     wsdotStopsRoutesReport.value = processWsdotStopsRoutesReport(data, report)
   },
 })
 
-const emit = defineEmits<{
-  cancel: []
-}>()
-
-// Track if results are loaded, to collapse the about message, also for navigation guard
-const { setHasResults } = useAnalysisResults()
-const hasResults = computed(() => {
-  const hasResultsValue = wsdotStopsRoutesReport.value !== undefined
-  setHasResults('wsdot-stops-routes', hasResultsValue)
-  return hasResultsValue
-})
+// Whether results are loaded, which also collapses the about message
+const hasResults = computed(() => wsdotStopsRoutesReport.value !== undefined)
+useNavGuard({ kind: 'analysis', hasResults, running })
 
 const handleCancel = () => {
   emit('cancel')
 }
-
-// Expose hasResults to parent component
-defineExpose({
-  hasResults
-})
 </script>

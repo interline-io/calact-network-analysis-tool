@@ -4,10 +4,10 @@
     <component
       :is="analysisComponents[selectedReportType]?.component"
       v-if="selectedReportType && analysisComponents && analysisComponents[selectedReportType]"
-      :scenario-config="scenarioConfig"
-      :scenario-data="scenarioData"
       :fetch-mode="fetchMode"
+      v-bind="analysisTypes[selectedReportType]?.requiresScenario ? { scenarioConfig, scenarioData, preflight } : {}"
       @cancel="handleCancel"
+      @run="emit('run')"
     />
     <!-- Analysis selection interface -->
     <div v-else>
@@ -61,10 +61,12 @@
 <script lang="ts" setup>
 import { defineAsyncComponent, computed } from 'vue'
 import type { ScenarioData, ScenarioConfig } from '~~/src/scenario'
-import type { FetchMode } from '~/composables/useOpenStream'
+import type { FetchMode } from '~/composables/scenarioInputs'
 
 defineProps<{
   fetchMode: FetchMode
+  // Resolves to whether a report may run
+  preflight: () => Promise<boolean>
 }>()
 const scenarioConfig = defineModel<ScenarioConfig>('scenarioConfig')
 const scenarioData = defineModel<ScenarioData>('scenarioData')
@@ -88,38 +90,19 @@ const analysisComponents: Record<string, { component: any }> = {
   'visioneval': { component: defineAsyncComponent(() => import('./visioneval.vue')) },
 }
 
-// The selected report type, kept in the URL.
-const { query, setQuery } = useUrlQuery()
-const selectedReportType = computed<string>({
-  get: () => String(query.value.advancedReport || ''),
-  set: (v) => { setQuery({ advancedReport: v || undefined }) },
-})
-
-const { hasResultsState } = useAnalysisResults()
+// The selected report type.
+const selectedReportType = defineModel<string>('advancedReport', { default: '' })
 
 const emit = defineEmits<{
   cancel: []
+  // A report started running.
+  run: []
 }>()
-
-// Check if any analysis has results
-const hasAnalysisResults = computed(() => {
-  if (!scenarioData.value || selectedReportType.value === '') {
-    return false
-  }
-  // Use the persistent state
-  const hasResults = hasResultsState.value[selectedReportType.value] || false
-  return hasResults
-})
 
 const handleCancel = () => {
   selectedReportType.value = ''
   emit('cancel')
 }
-
-// Expose hasAnalysisResults to parent component
-defineExpose({
-  hasAnalysisResults,
-})
 </script>
 
 <style scoped lang="scss">

@@ -10,6 +10,7 @@ import {
   encodeTransferSettings,
   focusFilters,
   formatWait,
+  noTransfersReason,
   summarizeTransfers,
   transferEvents,
   transferGrade,
@@ -411,6 +412,19 @@ describe('summarizeTransfers and transferOverview', () => {
       ['07:30:00', '07:45:00', 'unacceptable', 'Unacceptable'],
       ['08:00:00', '', 'none', 'No connection'],
     ])
+  })
+})
+
+describe('noTransfersReason', () => {
+  const choices = (...routeIds: number[]) => transferTripChoices(routeIds.map((id, i) => event(i, id, hms(8))), new Map())
+
+  it('finds a single route, even where trip filters apply', () => {
+    expect(noTransfersReason({ from: choices(20), to: choices(20) }, true)).toBe('one-route')
+  })
+
+  it('finds the trip filters, else the waits, where routes differ', () => {
+    expect(noTransfersReason({ from: choices(20), to: choices(20, 4) }, true)).toBe('filtered')
+    expect(noTransfersReason({ from: choices(20), to: choices(4) }, false)).toBe('wait')
   })
 })
 

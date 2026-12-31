@@ -169,63 +169,54 @@ export function processServiceLevel (
   // Peak hours analysis
   if (config.peak) {
     const peakStops = analyzeFrequency(weekdayFreq.stops, weekdayFreq.routes, config.peak)
-    console.log(`Stops meeting peak criteria: ${peakStops.size}`)
     stopResults.push(peakStops)
   }
 
   // Extended hours analysis
   if (config.extended) {
     const extendedStops = analyzeFrequency(weekdayFreq.stops, weekdayFreq.routes, config.extended)
-    console.log(`Stops meeting extended criteria: ${extendedStops.size}`)
     stopResults.push(extendedStops)
   }
 
   // Night segments analysis
   if (config.nightSegments) {
     const nightStops = processNightSegments(weekdayFreq.stops, overnightFreq.stops, config.nightSegments)
-    console.log(`Stops meeting night criteria: ${nightStops.size}`)
     stopResults.push(nightStops)
   }
 
   // Handle total trips threshold levels (level5 and level6)
   if (config.any) {
     const { matchedStops: totalTripStops } = analyzeRouteFrequency(weekdayFreq.stops, weekdayFreq.routes, config.any, routeHourCompatMode)
-    console.log(`Stops meeting total trips criteria: ${totalTripStops.size}`)
     stopResults.push(totalTripStops)
   }
 
   // Route level analysis
   if (config.peak) {
     const { matchedStops: peakRouteStops } = analyzeRouteFrequency(weekdayFreq.stops, weekdayFreq.routes, config.peak, routeHourCompatMode)
-    console.log(`Stops on routes meeting peak criteria: ${peakRouteStops.size}`)
     stopResults.push(peakRouteStops)
   }
   if (config.extended) {
     const { matchedStops: extendedRouteStops } = analyzeRouteFrequency(weekdayFreq.stops, weekdayFreq.routes, config.extended, routeHourCompatMode)
-    console.log(`Stops on routes meeting extended criteria: ${extendedRouteStops.size}`)
     stopResults.push(extendedRouteStops)
   }
 
   // Weekend analysis
   if (config.weekend) {
     const weekendStops = analyzeFrequency(weekendFreq.stops, weekendFreq.routes, config.weekend)
-    console.log(`Stops meeting weekend hour criteria: ${weekendStops.size}`)
     stopResults.push(weekendStops)
 
     const { matchedStops: weekendRouteStops } = analyzeRouteFrequency(weekendFreq.stops, weekendFreq.routes, config.weekend, routeHourCompatMode)
-    console.log(`Stops on routes meeting weekend criteria: ${weekendRouteStops.size}`)
     stopResults.push(weekendRouteStops)
   }
 
   // Merge stop-level results (intersection)
   const mergedStops = mergeSets(stopResults)
 
-  console.log(`Total qualifying stops for service level: ${mergedStops.size}`)
   // Sorting and stringifying every qualifying id costs a pair of arrays and a
   // multi-megabyte string per level on a statewide run, at the moment three
   // frequency maps are also resident, so it is only built when asked for.
   if (traceEnabled()) {
-    console.log(printStopIds(mergedStops))
+    console.log(`[wsdot-levels] ${config.name} qualifying stops: ${printStopIds(mergedStops)}`)
   }
   return mergedStops
 }
@@ -270,12 +261,9 @@ function analyzeRouteFrequency (stops: Map<number, StopFrequencyData>, routes: M
 
   // Use route trips per hour per direction
   for (const routeData of routes.values()) {
-    // console.log('\n===== Route', routeData.route.route_id)
     const allTrips = new Set<number>()
 
     for (const directionId of [0, 1]) {
-      // console.log('Direction', directionId)
-
       // Bucket route-direction trips into hours
       const dirHourTrips: Map<number, Set<number>> = new Map()
       const dirAllTrips = new Set<number>()
@@ -299,7 +287,6 @@ function analyzeRouteFrequency (stops: Map<number, StopFrequencyData>, routes: M
         for (const tripId of hourTrips) {
           dirAllTrips.add(tripId)
         }
-        // console.log('\thour', hour, 'trips:', hourTrips.size, 'trip_ids:', Array.from(hourTrips).join(' '))
       }
 
       // FIXME: Feature flag to match Python implementation quirk
@@ -311,34 +298,24 @@ function analyzeRouteFrequency (stops: Map<number, StopFrequencyData>, routes: M
       for (const hour of routeHours) {
         const hourTrips = dirHourTrips.get(hour) || new Set<number>()
         if (hourTrips.size < timeConfig.min_tph) {
-          // console.log(`\t\thour ${hour} does not meet tph requirement (${hourTrips.size} < ${timeConfig.min_tph})`)
           dirTphMatches = false
         }
       }
 
       if (!dirTphMatches) {
-        // console.log('Does not meet tph requirement')
         continue
       }
       if (dirAllTrips.size < timeConfig.min_total) {
-        // console.log(`\t\tdirection does not meet total trip requirement (${dirAllTrips.size} < ${timeConfig.min_total})`)
         continue
       }
 
       // Add all stops served by this qualifying route-direction
-      // console.log('QUALIFIES')
       qualifyingRoutes.add(routeData.routeGtfsId)
       for (const stopId of routeData.stopIds) {
         qualifyingRouteStops.add(stopId)
       }
     }
-
-    // console.log('all scheduled trips:', allTrips.size)
-    // console.log('\n\t', Array.from(allTrips).join(' '))
   }
-  // console.log(`Stops on qualifying routes: ${qualifyingRouteStops.size}`)
-  // console.log(JSON.stringify(Array.from(qualifyingRoutes).sort()))
-  // console.log(`Qualifying routes: ${qualifyingRoutes.size}`)
   return { matchedStops: qualifyingRouteStops, matchedRoutes: qualifyingRoutes }
 }
 

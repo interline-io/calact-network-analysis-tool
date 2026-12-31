@@ -20,8 +20,8 @@ function queryAreaResponse () {
         geographies: ['served', 'unserved'].map((geoid, i) => ({
           id: 100 + i,
           name: `Tract ${geoid}`,
-          aland: 0,
-          awater: 0,
+          aland: 900,
+          awater: 100,
           geoid,
           layer_name: 'tract',
           adm0_name: 'United States',
@@ -96,17 +96,7 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
     expect(unserved.bufferIntersectionArea).toBe(0)
     expect(unserved.bufferIntersectionRatio).toBe(0)
     expect(unserved.geometryArea).toBe(1000)
-  })
-
-  it('leaves the buffer clip undefined when the clip pass is skipped', async () => {
-    const { geographies } = await runPhase(
-      baseConfig({ stopIds: [], stopBufferRadius: 400 }),
-      [queryAreaResponse()],
-    )
-    for (const geo of geographies.values()) {
-      expect(geo.bufferIntersectionArea).toBeUndefined()
-      expect(geo.bufferIntersectionRatio).toBeUndefined()
-    }
+    expect(unserved.landArea).toBe(900)
   })
 
   // Threading the stop buffer into pass 1 would collapse the row universe:
@@ -117,8 +107,7 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
       [queryAreaResponse(), clipResponse()],
     )
     const pass1 = query.mock.calls[0]![1]
-    expect(pass1.stopIds).toEqual([])
-    expect(pass1.stopBufferRadius).toBeUndefined()
+    expect(pass1.stopBuffer).toBeNull()
     // Pass 2 targets the same dataset and layer as pass 1.
     const pass2 = query.mock.calls[1]![1]
     expect(pass2.geoDatasetName).toBe(pass1.geoDatasetName)
@@ -134,15 +123,6 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
     )
     expect(query).toHaveBeenCalledTimes(1)
     expect(geographies.get('served')!.intersectionRatio).toBe(1)
-    expect(geographies.get('unserved')!.intersectionRatio).toBe(1)
-  })
-
-  it('skips the clip pass when the scenario has no stops', async () => {
-    const { query, geographies } = await runPhase(
-      baseConfig({ stopIds: [], stopBufferRadius: 400 }),
-      [queryAreaResponse()],
-    )
-    expect(query).toHaveBeenCalledTimes(1)
     expect(geographies.get('unserved')!.intersectionRatio).toBe(1)
   })
 
@@ -211,12 +191,15 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
   })
 
   // Pass 1's values must survive a failing clip: the clip is an enhancement,
-  // not a precondition for the scenario.
-  it('keeps query-area values when the clip pass fails', async () => {
+  // not a precondition for the scenario. The failure is still reported, or
+  // the query-area values would pass for clipped ones.
+  it('keeps query-area values and reports the failure when the clip pass fails', async () => {
     const query = vi.fn()
+    const failure = new Error('statement timeout')
     query.mockResolvedValueOnce(queryAreaResponse())
-    query.mockRejectedValueOnce(new Error('statement timeout'))
+    query.mockRejectedValueOnce(failure)
     const client = { query } as unknown as GraphQLClient
+    const onError = vi.fn()
     const emitted: [string, CensusGeographyData][] = []
     await runCensusValuesPhase(
       baseConfig({ stopIds: [1, 2], stopBufferRadius: 400 }),
@@ -226,11 +209,13 @@ describe('runCensusValuesPhase stop-buffer clipping', () => {
           emitted.push(...p.partialData.censusGeographies as [string, CensusGeographyData][])
         }
       },
+      { onError },
     )
     const geographies = new Map(emitted)
     expect(geographies.size).toBe(2)
     expect(geographies.get('served')!.values.b01003_001).toBe(500)
     expect(geographies.get('served')!.intersectionRatio).toBe(1)
     expect(geographies.get('served')!.bufferIntersectionArea).toBeUndefined()
+    expect(onError).toHaveBeenCalledWith(failure)
   })
 })

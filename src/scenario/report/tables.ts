@@ -206,38 +206,6 @@ export function buildStopGeoAggregateColumns (allDay: boolean, bufferAggregation
   return cols
 }
 
-// one row per cross-agency transfer-hub cluster.
-export const stopClusterColumns: TableColumn[] = [
-  {
-    key: 'cluster',
-    label: 'Cluster',
-    sortable: true,
-    tooltip: 'What most of the member stops\' feeds call the place.',
-  },
-  {
-    key: 'near',
-    label: 'Near',
-    sortable: true,
-    tooltip: 'A better-known place just outside the cluster, where more feeds agree on its name than on the cluster\'s own.',
-  },
-  {
-    key: 'agencies_count',
-    label: 'Agencies',
-    sortable: true,
-    tooltip: 'Number of distinct agencies meeting at this cluster.',
-  },
-  { key: 'agencies', label: 'Agency Names', sortable: true },
-  {
-    key: 'stops_count',
-    label: 'Stops',
-    sortable: true,
-    tooltip: 'Number of member stops in the cluster.',
-  },
-  { key: 'routes_count', label: 'Routes', sortable: true },
-  { key: 'routes_modes', label: 'Modes', sortable: true },
-  { key: 'member_stops', label: 'Member Stops', sortable: false },
-]
-
 export function buildAgencyColumns (includeCensus: boolean): TableColumn[] {
   const cols: TableColumn[] = [
     { key: 'agency_id', label: 'Agency ID', sortable: true },

@@ -70,6 +70,10 @@ export interface CensusGeographyData {
   intersectionRatio: number
   // Full geography area in m².
   geometryArea: number
+  // The geography's land area in m², which densities divide by: TIGER's
+  // boundaries take in water. Null where the dataset has none, as for the
+  // rural layer.
+  landArea: number | null
   // Geography ∩ query area in m².
   intersectionArea: number
   // Geography ∩ query area ∩ stop buffers in m². Absent when no stop buffer
@@ -381,9 +385,10 @@ export function formatArea (m2: number | null | undefined, unitSystem: UnitSyste
   return `${Math.round(m2).toLocaleString('en-US')} m²`
 }
 
-// Label for "per <area unit>" used in density-mode legend / tooltip.
+// Label for "per <area unit> of land", for the density checkbox, legend and
+// tooltip.
 export function densityUnitLabel (unitSystem: UnitSystem): string {
-  return unitSystem === 'us' ? 'per mi²' : 'per km²'
+  return unitSystem === 'us' ? 'per mi² of land' : 'per km² of land'
 }
 
 // m² per the unit-system's "large area" (mi² or km²). Used by densityPerArea.

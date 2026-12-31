@@ -17,8 +17,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useStorage } from '@vueuse/core'
+import { usePublishedHeight } from '~/composables/usePublishedHeight'
 
 const { info, isProduction, environmentLabel } = useBuildInfo()
 
@@ -37,29 +38,7 @@ function dismiss (): void {
 // two lines on narrow windows — so those rules can subtract it instead of
 // pushing the page into a scroll.
 const rootEl = ref<HTMLElement | null>(null)
-let observer: ResizeObserver | null = null
-
-function setBannerHeight (px: number): void {
-  document.documentElement.style.setProperty('--cal-build-banner-height', `${px}px`)
-}
-
-watch(rootEl, (el) => {
-  observer?.disconnect()
-  observer = null
-  if (!el) {
-    setBannerHeight(0)
-    return
-  }
-  observer = new ResizeObserver(() => {
-    setBannerHeight(el.getBoundingClientRect().height)
-  })
-  observer.observe(el)
-}, { immediate: true })
-
-onBeforeUnmount(() => {
-  observer?.disconnect()
-  setBannerHeight(0)
-})
+usePublishedHeight(rootEl, '--cal-build-banner-height')
 </script>
 
 <style scoped lang="scss">

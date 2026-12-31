@@ -199,7 +199,7 @@ export async function runWsdotLevelsPhase (
   // the weekday is in the next day's data — its early hours feed levelNights.
   const overnightFreq = buildFrequencyData(input.frequency, overnightDate!, labels, 'overnight')
   if (input.frequency.departureCount(overnightDate!) === 0) {
-    console.warn(`No departures on ${fmtDate(overnightDate)} — night service after ${fmtDate(weekdayDate)} cannot be evaluated`)
+    console.warn(`[wsdot-levels] no departures on ${fmtDate(overnightDate)} — night service after ${fmtDate(weekdayDate)} cannot be evaluated`)
   }
 
   const levelSets: Record<string, Set<number>> = {}
@@ -208,8 +208,8 @@ export async function runWsdotLevelsPhase (
     const qualifyingStops = processServiceLevel(levelConfig, weekdayFreq, weekendFreq, overnightFreq, config.routeHourCompatMode)
     levelSets[levelKey] = qualifyingStops
     levelStops[levelKey] = Array.from(qualifyingStops)
-    console.log(`${levelKey}: ${qualifyingStops.size} qualifying stops`)
   }
+  console.log(`[wsdot-levels] qualifying stops: ${Object.entries(levelStops).map(([levelKey, stopIds]) => `${levelKey} ${stopIds.length}`).join(', ')}`)
 
   // Every stop in the scenario is listed; stops without geometry are skipped.
   const stops: WSDOTStopResult[] = []
@@ -260,14 +260,11 @@ export async function runWsdotLevelsPhase (
   return { levelSets, levelStops, stops }
 }
 
-// One date's frequency maps, with a per-hour departure summary logged.
+// One date's frequency maps, with its departures by hour logged.
 function buildFrequencyData (frequency: WSDOTFrequencyAggregator, date: Date, labels: FrequencyLabels, label: string) {
   const freq = frequency.build(date, labels)
-  console.log(`Analyzed ${freq.stops.size} stops for ${label} ${fmtDate(date)} with ${frequency.departureCount(date)} departures`)
-  const totals = frequency.hourlyTotals(date)
-  for (let hour = 0; hour < totals.length; hour++) {
-    console.log(`\thour ${hour}: ${totals[hour]} departures`)
-  }
+  const byHour = frequency.hourlyTotals(date).join(' ')
+  console.log(`[wsdot-levels] ${label} ${fmtDate(date)}: ${freq.stops.size} stops, ${frequency.departureCount(date)} departures, by hour ${byHour}`)
   return freq
 }
 
@@ -302,7 +299,7 @@ export async function runWsdotGeographiesPhase (
 
   const bufferRadius = config.stopBufferRadius || 0
   if (bufferRadius <= 0) {
-    console.warn('[WSDOTGeographies] stopBufferRadius is zero or negative — skipping the per-level geography fetches')
+    console.warn('[wsdot-geographies] no stop buffer radius — skipping the per-level geography fetches')
   }
 
   // The task list up front, so progress counts the fetches honestly.
@@ -310,7 +307,7 @@ export async function runWsdotGeographiesPhase (
   // it would ask for every tract nationwide.
   const fetchBbox = hasSearchArea(config)
   if (!fetchBbox) {
-    console.warn('No search area — skipping the bbox tract population, which would otherwise be unbounded')
+    console.warn('[wsdot-geographies] no query area — skipping the bbox tract population, which would otherwise be unbounded')
   }
   const levelTasks: { level: string, layer: string, stopIds: Set<number> }[] = []
   // The state rollup (the viewer's population denominator) reads only
@@ -332,7 +329,6 @@ export async function runWsdotGeographiesPhase (
   // Bbox population (tract intersections), clipped to the query area.
   let bboxIntersection: GeographyDataFeature[] = []
   if (fetchBbox) {
-    console.log(`Fetching tract populations for bbox...`)
     bboxIntersection = await getGeographyData({
       ...baseGeographyConfig,
       geoDatasetLayer: LEVEL_GEOGRAPHY_LAYER,
@@ -350,14 +346,15 @@ export async function runWsdotGeographiesPhase (
     }
   }
 
+  let rollupCount = 0
   for (const task of levelTasks) {
-    console.log(`Fetching geography data for ${task.level} layer ${task.layer} with ${task.stopIds.size} stop IDs`)
     const data = await getGeographyData({
       ...baseGeographyConfig,
       stopIds: task.stopIds,
       geoDatasetLayer: task.layer,
       stopBufferRadius: bufferRadius,
     })
+    rollupCount += data.length
     completed++
     const featureChunks = chunkArray(data, PROGRESS_LIMIT_STOPS)
     for (let i = 0; i < featureChunks.length; i++) {
@@ -370,6 +367,7 @@ export async function runWsdotGeographiesPhase (
     }
   }
 
+  console.log(`[wsdot-geographies] ${bboxIntersection.length} ${LEVEL_GEOGRAPHY_LAYER} geographies in the query area, ${rollupCount} in ${levelTasks.length} level rollups`)
   await emit({ currentStage: 'wsdot-geographies', phaseProgress: phaseDone('wsdot-geographies') })
   return { bboxIntersection }
 }
@@ -431,15 +429,15 @@ export async function runWsdotLevelGeometryPhase (
   const radius = config.stopBufferRadius || 0
   const levels = radius > 0 ? config.levels.filter(l => l.stopIds.length > 0) : []
   if (levels.length === 0) {
-    console.warn('[WSDOTLevelGeometry] No levels with stops at a positive radius — nothing to outline')
+    console.warn('[wsdot-geographies] no levels with stops at a positive radius — nothing to outline')
     await emit({ currentStage: 'wsdot-geographies', phaseProgress: phaseDone('wsdot-geographies') })
     return
   }
 
   let completed = 0
+  let outlineCount = 0
   const progress = () => ({ phase: 'wsdot-geographies' as const, completed, total: levels.length })
   for (const level of levels) {
-    console.log(`Fetching ${LEVEL_GEOGRAPHY_LAYER} outlines for ${level.level} from ${level.stopIds.length} stop IDs`)
     const geometry = await fetchBufferClipGeometry({
       client,
       geoDatasetName: config.geoDatasetName,
@@ -447,6 +445,7 @@ export async function runWsdotLevelGeometryPhase (
       stopIds: level.stopIds,
       stopBufferRadius: radius,
     })
+    outlineCount += geometry.length
     completed++
     // Chunked and awaited like the rollups: a statewide level is several MB of
     // polygons, and encoding it as one event holds two copies at once.
@@ -461,5 +460,6 @@ export async function runWsdotLevelGeometryPhase (
     }
   }
 
+  console.log(`[wsdot-geographies] ${outlineCount} ${LEVEL_GEOGRAPHY_LAYER} outlines for ${levels.length} levels`)
   await emit({ currentStage: 'wsdot-geographies', phaseProgress: phaseDone('wsdot-geographies') })
 }

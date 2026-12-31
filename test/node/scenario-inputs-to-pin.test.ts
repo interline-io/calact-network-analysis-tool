@@ -8,13 +8,14 @@ const inputs = (partial: Partial<ScenarioInputsForPin>): ScenarioInputsForPin =>
   startDate: parseDate('2026-10-19')!,
   endDate: parseDate('2026-10-25')!,
   geoDatasetName: 'tiger2024',
+  tableDatasetName: 'acsdt5y2023',
   ...partial,
 })
 
-const dates = { startDate: '2026-10-19', endDate: '2026-10-25', geoDatasetName: 'tiger2024' }
+const dates = { startDate: '2026-10-19', endDate: '2026-10-25', geoDatasetName: 'tiger2024', tableDatasetName: 'acsdt5y2023' }
 
 describe('scenarioInputsToPin', () => {
-  it('records a canned area by its example key, with the default dates and dataset', () => {
+  it('records a canned area by its example key, with the default dates and datasets', () => {
     expect(scenarioInputsToPin(inputs({}))).toEqual({ ...dates, example: 'downtown-portland' })
   })
 

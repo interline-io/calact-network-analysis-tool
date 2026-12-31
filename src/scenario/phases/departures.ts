@@ -8,10 +8,9 @@
 // departing after midnight belongs to the day it actually departs on, at its
 // wall-clock time.
 
-import { format } from 'date-fns'
 import { chunkArray, parseHMS, type GraphQLClient } from '~~/src/core'
 import { routeTripsQuery, type RouteTripFrequency, type RouteTripsResponse } from '~~/src/tl'
-import { getSelectedDateRange, phaseQueue, type PhaseEmit, type PhaseOpts } from './common'
+import { phaseQueue, requestedDates, SECONDS_PER_DAY, shiftDate, TRIP_DATE_WINDOW_DAYS, type PhaseEmit, type PhaseOpts } from './common'
 
 // Routes per GraphQL request. One, because that is the shape this phase's
 // measured performance was established with.
@@ -27,8 +26,6 @@ const TRIP_ROUTE_BATCH_SIZE = 1
 // Tuples per emitted progress event; one route batch can expand to hundreds of
 // thousands of departures.
 const TRIP_DEPARTURE_EMIT_SIZE = 50_000
-
-const SECONDS_PER_DAY = 86400
 
 // Optimized wire format: departure_time as seconds, no string trip_id.
 export type StopDepartureTuple = readonly [
@@ -104,11 +101,7 @@ function shiftDates (serviceDates: string[], days: number): string[] {
   if (days === 0) {
     return serviceDates
   }
-  return serviceDates.map((serviceDate) => {
-    const d = new Date(`${serviceDate}T00:00:00`)
-    d.setDate(d.getDate() + days)
-    return format(d, 'yyyy-MM-dd')
-  })
+  return serviceDates.map(serviceDate => shiftDate(serviceDate, days))
 }
 
 // A trip's first departure, which generated departures are measured from.
@@ -176,10 +169,9 @@ export async function runDeparturesPhase (
   // `undefined` means the caller did not narrow the range; `[]` means it
   // narrowed to nothing. Treating them alike would have a caller that computed
   // zero dates run the widest query there is.
-  const selectedDates = config.dates
-    ? [...config.dates]
-    : getSelectedDateRange(config).map(d => format(d, 'yyyy-MM-dd'))
+  const selectedDates = requestedDates(config)
   const batchSize = config.routeBatchSize ?? TRIP_ROUTE_BATCH_SIZE
+  let departureCount = 0
 
   const { queue, progressEvent, done } = phaseQueue<TripFetchTask>('departures', emit, task => fetchRouteTrips(task), opts)
 
@@ -253,6 +245,7 @@ export async function runDeparturesPhase (
         }
       }
     }
+    departureCount += stopDepartures.length
     // A route batch expands to far more departures than a stop batch, so tuples
     // go out in bounded slices. The tripIdStrings sidecar rides on the first.
     const tripIdStringPairs: [number, string][] = [...tripIdStrings.entries()]
@@ -280,9 +273,6 @@ export async function runDeparturesPhase (
     ? routeIds.filter(id => (routeStopIds[id] || []).length > 0)
     : routeIds
   const skipped = routeIds.length - fetchableRouteIds.length
-  if (skipped > 0) {
-    console.log(`Skipping ${skipped} routes with no stops in the scenario`)
-  }
   const batches = chunkArray(fetchableRouteIds, batchSize).map(ids => ({
     routeIds: ids,
     stopIds: routeStopIds
@@ -295,11 +285,13 @@ export async function runDeparturesPhase (
 
   // One task per (route batch × 7-day window), bounding response size. A
   // departure crossing a window boundary is claimed by exactly one window.
-  for (const dates of chunkArray(selectedDates, 7)) {
+  for (const dates of chunkArray(selectedDates, TRIP_DATE_WINDOW_DAYS)) {
     for (const batch of fetchable) {
       queue.enqueueOne({ ...batch, dates })
     }
   }
   await queue.run()
+  const skippedNote = skipped > 0 ? `, skipping ${skipped} with no stops in the scenario` : ''
+  console.log(`[departures] ${departureCount} departures on ${selectedDates.length} days from ${fetchableRouteIds.length} routes${skippedNote}`)
   done()
 }

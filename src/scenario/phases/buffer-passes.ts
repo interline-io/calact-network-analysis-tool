@@ -42,6 +42,35 @@ export interface BufferFetchConfig {
   entityChunkSize?: number
 }
 
+// The census geographies reached by the union of the stops' buffers, so ground
+// near several of the stops counts once.
+export async function fetchStopUnionGeographies (
+  config: Pick<BufferFetchConfig, 'radius' | 'layer' | 'geoDatasetName' | 'tableDatasetName' | 'stopIds'>,
+  client: GraphQLClient,
+): Promise<BufferGeographyIntersection[]> {
+  const features = await fetchCensusIntersection({
+    client,
+    geoDatasetName: config.geoDatasetName,
+    geoDatasetLayer: config.layer,
+    tableDatasetName: config.tableDatasetName,
+    tableNames: REQUIRED_ACS_TABLES,
+    stopIds: config.stopIds,
+    stopBufferRadius: config.radius,
+  })
+  return features
+    .filter(f => (f.properties.geometry_area ?? 0) > 0)
+    .map(f => ({
+      geoid: f.properties.geoid,
+      layer: f.properties.layer_name || config.layer,
+      // Carried so the aggregation table can seed a named row for a
+      // geography only the buffer reaches.
+      name: f.properties.name,
+      geometryArea: f.properties.geometry_area,
+      intersectionArea: f.properties.intersection_area,
+      values: f.properties.values,
+    }))
+}
+
 // Pure over its inputs; callers wrap `emit` with either a stream sender or
 // an in-process accumulator.
 export async function runBufferPasses (
@@ -111,28 +140,8 @@ export async function runBufferPasses (
 
   // Pass F — server-side union of every stop's buffer ∩ tracts.
   if (config.stopIds.length > 0) {
-    const features = await fetchCensusIntersection({
-      client,
-      geoDatasetName: config.geoDatasetName,
-      geoDatasetLayer: config.layer,
-      tableDatasetName: config.tableDatasetName,
-      tableNames: REQUIRED_ACS_TABLES,
-      stopIds: config.stopIds,
-      stopBufferRadius: config.radius,
-    })
-    const geographies: BufferGeographyIntersection[] = features
-      .filter(f => (f.properties.geometry_area ?? 0) > 0)
-      .map(f => ({
-        geoid: f.properties.geoid,
-        layer: f.properties.layer_name || config.layer,
-        // Carried so the aggregation table can seed a named row for a
-        // geography only the buffer reaches.
-        name: f.properties.name,
-        geometryArea: f.properties.geometry_area,
-        intersectionArea: f.properties.intersection_area,
-        values: f.properties.values,
-      }))
-    console.log(`[AggregationBuffer] union over ${config.stopIds.length} stops → ${geographies.length} geographies`)
+    const geographies = await fetchStopUnionGeographies(config, client)
+    console.log(`[buffers] ${config.radius}m buffers around ${config.stopIds.length} stops reach ${geographies.length} ${config.layer} geographies`)
     completedChunks += 1
     await emit({
       currentStage: 'buffers',

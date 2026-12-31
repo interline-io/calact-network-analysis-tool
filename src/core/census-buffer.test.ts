@@ -140,6 +140,7 @@ describe('censusEntryRow', () => {
     name: 'Tract 1',
     values: { b01003_001: 1000, b19013_001: 80000 },
     geometryArea: 1000,
+    landArea: 1000,
     intersectionArea: 800,
     intersectionRatio: 0.8,
     bufferIntersectionArea: 300,

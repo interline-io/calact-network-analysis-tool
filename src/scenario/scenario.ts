@@ -34,6 +34,7 @@ import {
   runStopsPhase,
   runStopCensusPhase,
   runRoutesPhase,
+  runSimilarRoutesPhase,
   runDeparturesPhase,
   runFlexPhase,
   runFaresPhase,
@@ -42,8 +43,10 @@ import {
   FlexDepartureTuple,
   SCENARIO_PHASE_ORDER,
   type FeedVersionRef,
+  type FeedVersionsRefusal,
   type FlexPhaseResult,
   type StopsPhaseResult,
+  type SimilarRoute,
   type ScenarioPhaseName,
 } from './phases'
 
@@ -72,9 +75,13 @@ export interface ScenarioConfig extends QueryArea {
   // Whether to fetch census demographics (aggregation-layer ACS values and
   // the stop-buffer passes). Default true.
   includeCensus?: boolean
+  // Compare routes that share a route Onestop ID across feeds (the
+  // similar-routes phase), so the result filter can hide duplicates. Default
+  // true.
+  detectDuplicateRoutes?: boolean
   // Also fetch the clipped outlines of each census geography. Set from the
-  // display so a run started in a clipped mode arrives ready to draw, rather
-  // than needing a follow-up recompute.
+  // census overlay's settings, so a run started with a clipped overlay arrives
+  // ready to draw, rather than needing a follow-up recompute.
   includeIntersectionGeometry?: boolean
   // Also clip each census geography to the query area outside the stop
   // buffers. Opt-in, since the clip costs a server pass of its own.
@@ -83,6 +90,9 @@ export interface ScenarioConfig extends QueryArea {
   feedVersionOverrides?: Record<string, number>
   // Picker-excluded onestop_ids. Dropped before any stop/route fetch.
   excludedFeeds?: string[]
+  // Run the versions in feedVersionOverrides and no others, stopping if any
+  // isn't available
+  exactFeedVersions?: boolean
   // 0 disables the per-entity buffer passes (C/D/E/F).
   stopBufferRadius?: number
   // Aggregation-table rollup only fires when this is in `HIERARCHICAL_TIGER_LAYERS`.
@@ -105,6 +115,8 @@ const PHASE_ENABLED: Record<ScenarioPhaseName, (config: ScenarioConfig) => boole
   // it, back when these geographies rode on the stop query.
   'stop-census': config => config.includeFixedRoute !== false && !!config.aggregateLayer,
   'routes': config => config.includeFixedRoute !== false,
+  // Compares the routes phase's routes, so it runs wherever routes do.
+  'similar-routes': config => config.includeFixedRoute !== false && config.detectDuplicateRoutes !== false,
   'departures': config => config.includeFixedRoute !== false,
   'buffers': config => config.includeFixedRoute !== false
     && config.includeCensus !== false
@@ -157,6 +169,9 @@ export interface ScenarioFilter {
   // max transfer time (minutes) for the client-side temporal cluster
   // prune. 0/undefined leaves the proximity clusters unfiltered.
   clusterMaxTransferMinutes?: number
+  // Hide duplicates of a route published in more than one feed
+  // (duplicate-routes.ts). On unless false.
+  hideDuplicateRoutes?: boolean
 }
 
 // Accumulated scenario results.
@@ -191,6 +206,11 @@ export interface ScenarioData {
   // Standard-fare summary per route id, from the fares phase. A route with no
   // entry has not loaded yet, or its feed version's fare query failed.
   routeFares?: Map<number, RouteFareSummary>
+  // Route id -> how it compares with the routes in other feeds sharing its
+  // route Onestop ID, from the similar-routes phase; the result filter hides
+  // duplicate routes with it. Undefined until that phase reports; a route with
+  // no entry has no such route.
+  similarRoutes?: Map<number, SimilarRoute[]>
 }
 
 // Callback interface for scenario stream receivers.
@@ -242,6 +262,9 @@ export interface ScenarioProgress {
     stopClusters?: StopCluster[]
     // Route id -> standard-fare summary, one batch per feed version.
     routeFares?: [number, RouteFareSummary][]
+    // Route id -> its comparisons with similar routes, in one event, which
+    // may be empty.
+    similarRoutes?: [number, SimilarRoute[]][]
   }
   config?: any
 }
@@ -258,12 +281,13 @@ export async function streamScenario (controller: ReadableStreamDefaultControlle
     phasePlan: plan,
   }, async (emit, onError) => {
     const fetcher = new ScenarioFetcher(config, client, emit, { onError, plan })
-    await fetcher.fetch()
+    return fetcher.fetch()
   })
 }
 
 // Run the scenario fetcher, both streaming to the controller and returning
-// the accumulated data — the CLI path.
+// the accumulated data — the CLI path. A refused run returns no data, and its
+// stream ends with the reason.
 export async function runScenarioFetcher (controller: ReadableStreamDefaultController, config: ScenarioConfig, client: GraphQLClient): Promise<ScenarioData> {
   const { inputStream, outputStream } = multiplexStream(requestStream(controller))
   const receiver = new ScenarioDataReceiver({})
@@ -276,7 +300,7 @@ export async function runScenarioFetcher (controller: ReadableStreamDefaultContr
     phasePlan: plan,
   }, async (emit, onError) => {
     const fetcher = new ScenarioFetcher(config, client, emit, { onError, plan })
-    await fetcher.fetch()
+    return fetcher.fetch()
   })
 
   // Ensure all scenario client progress has been processed
@@ -297,10 +321,10 @@ export interface ScenarioFetcherOpts extends PhaseOpts {
 
 // Composes the scenario pipeline out of the standalone phases in ./phases:
 //
-//   feed-versions ── stops ─┬─ departures ───┐
-//                           ├─ stop-census ──┤
-//                           ├─ routes ───────┴─ buffer passes ─┬─ flex
-//                           │                                  └─ census-values
+//   feed-versions ── stops ─┬─ departures ─────────────────┐
+//                           ├─ stop-census ────────────────┤
+//                           ├─ routes ── similar-routes ───┴─ buffer passes ─┬─ flex
+//                           │                                                └─ census-values
 //                           └─ fares (fixed routes, then the flex routes)
 //
 // Follows the same contract as a phase — emit plus non-fatal onError — and
@@ -327,7 +351,8 @@ export class ScenarioFetcher {
     this.plan = opts.plan ?? scenarioPhasePlan(config)
   }
 
-  async fetch () {
+  // Resolves to why the run can't go on, when it stops before its phases
+  async fetch (): Promise<FeedVersionsRefusal | undefined> {
     logMemory('fetchMain-start')
     const emit = this.emit
     const onError = this.onError
@@ -336,15 +361,20 @@ export class ScenarioFetcher {
     // Phases in the plan this fetcher doesn't implement (the report phases)
     // are run afterwards by whoever composed it.
     const enabled = new Set(this.plan)
-    console.log(`[Scenario] phase plan: ${this.plan.join(', ')}`)
+    console.log(`[scenario] plan: ${this.plan.join(', ')}`)
 
-    // FIRST STAGE: the active feed versions in the query area
-    const feedVersions = await runFeedVersionsPhase({
+    // FIRST STAGE: the feed versions the run uses
+    const resolved = await runFeedVersionsPhase({
       ...queryArea(this.config),
       geoDatasetName: this.config.geoDatasetName,
       feedVersionOverrides: this.config.feedVersionOverrides,
       excludedFeeds: this.config.excludedFeeds,
+      exactFeedVersions: this.config.exactFeedVersions,
     }, this.client, emit)
+    if ('refusal' in resolved) {
+      return resolved
+    }
+    const { feedVersions } = resolved
     logMemory('after-feed-versions')
     const fvRefs: FeedVersionRef[] = feedVersions.map(fv => ({
       feedOnestopId: fv.feed.onestop_id,
@@ -373,7 +403,7 @@ export class ScenarioFetcher {
         }, this.client, emit, { onError }))
       : Promise.resolve({ feedVersionRouteIds: {} })
     const censusPromise = fixedRoutePromise.then(stopIds => enabled.has('census-values')
-      ? this.fetchCensusValues(stopIds)
+      ? this.fetchCensusValues(stopIds, onError)
       : undefined)
 
     // Fares for the fixed routes start with the stops phase's ids, alongside
@@ -402,11 +432,13 @@ export class ScenarioFetcher {
     // No completion event here: 'complete' is the envelope's, emitted once
     // the whole run — including any report phases after this — has finished.
     logMemory('fetchMain-complete')
-    console.log(`🎉 Scenario fetch complete`)
+    console.log('[scenario] fetch complete')
+    return undefined
   }
 
   // The phases that consume the stops phase's ids: departures, the per-stop
-  // census, and routes together, then the buffer passes and stop clusters.
+  // census, and routes (then similar-routes) together, then the buffer passes
+  // and stop clusters.
   private async fetchFixedRoute (stops: StopsPhaseResult, fvRefs: FeedVersionRef[], enabled: Set<ScenarioPhaseName>): Promise<number[]> {
     const onError = this.onError
     const { stopIds, routeIds, routeStopIds } = stops
@@ -432,8 +464,17 @@ export class ScenarioFetcher {
           routeIds,
           includeGeometry: this.config.includeRouteGeometry,
         }, this.client, this.emit, { onError })
-      : Promise.resolve({ agencyIds: [] as number[] })
-    const [, , { agencyIds }] = await Promise.all([departuresPromise, stopCensusPromise, routesPromise])
+      : Promise.resolve({ agencyIds: [] as number[], similarRouteCandidateIds: [] as number[] })
+    // Copies are compared on the days departures are fetched for.
+    const similarRoutesPromise = enabled.has('similar-routes')
+      ? routesPromise.then(({ similarRouteCandidateIds }) => runSimilarRoutesPhase({
+          routeIds: similarRouteCandidateIds,
+          startDate: this.config.startDate,
+          endDate: this.config.endDate,
+          dates: this.config.departureDates,
+        }, this.client, this.emit, { onError }))
+      : Promise.resolve()
+    const [, , { agencyIds }] = await Promise.all([departuresPromise, stopCensusPromise, routesPromise, similarRoutesPromise])
     logMemory('after-departures')
 
     if (enabled.has('buffers')) {
@@ -457,7 +498,7 @@ export class ScenarioFetcher {
   private async fetchStopCensus (stopIds: number[], onError: (error: any) => void): Promise<void> {
     const { aggregateLayer, geoDatasetName } = this.config
     if (!aggregateLayer) {
-      console.warn('[StopCensus] Planned but aggregateLayer missing — skipping')
+      console.warn('[stop-census] planned without an aggregateLayer — skipping')
       await this.emit({ currentStage: 'stop-census', phaseProgress: phaseDone('stop-census') })
       return
     }
@@ -470,10 +511,10 @@ export class ScenarioFetcher {
 
   // Config projection around the census-values phase. Gating is the plan's
   // job; the guard is type narrowing that only fires on a plan/config bug.
-  private async fetchCensusValues (stopIds: number[]): Promise<void> {
+  private async fetchCensusValues (stopIds: number[], onError: (error: any) => void): Promise<void> {
     const { tableDatasetName, aggregateLayer, geoDatasetName } = this.config
     if (!tableDatasetName || !aggregateLayer) {
-      console.warn('[CensusValues] Planned but tableDatasetName/aggregateLayer missing — skipping')
+      console.warn('[census-values] planned without a tableDatasetName or aggregateLayer — skipping')
       return
     }
     await runCensusValuesPhase({
@@ -485,7 +526,7 @@ export class ScenarioFetcher {
       stopIds,
       includeIntersectionGeometry: this.config.includeIntersectionGeometry,
       includeOutsideClip: this.config.includeOutsideClip,
-    }, this.client, this.emit)
+    }, this.client, this.emit, { onError })
   }
 
   // Config projection around the buffer passes. Gating is the plan's job;
@@ -494,7 +535,7 @@ export class ScenarioFetcher {
     const { tableDatasetName, geoDatasetName } = this.config
     const radius = this.config.stopBufferRadius ?? 0
     if (radius <= 0 || !tableDatasetName) {
-      console.warn('[BufferData] Planned but stopBufferRadius/tableDatasetName missing — skipping')
+      console.warn('[buffers] planned without a stopBufferRadius or tableDatasetName — skipping')
       return
     }
     await runBufferPasses(
@@ -518,7 +559,7 @@ export class ScenarioFetcher {
   private async fetchStopClusters (fvRefs: FeedVersionRef[]): Promise<void> {
     const distance = this.config.stopClusterDistance ?? 0
     if (distance <= 0) {
-      console.warn('[StopClusters] Planned but stopClusterDistance missing — skipping')
+      console.warn('[stop-clusters] planned without a stopClusterDistance — skipping')
       return
     }
     await runStopClustersPhase(
@@ -656,6 +697,10 @@ export class ScenarioDataReceiver {
       mergeIntoMap(p.routeBufferGeographies, this.accumulatedData.routeBufferGeographies)
       mergeIntoMap(p.agencyBufferGeographies, this.accumulatedData.agencyBufferGeographies)
       mergeIntoMap(p.routeFares, this.accumulatedData.routeFares)
+      // Sent whole, in one event.
+      if (p.similarRoutes) {
+        this.accumulatedData.similarRoutes = new Map(p.similarRoutes)
+      }
       if (p.aggregationBufferGeographies && this.accumulatedData.aggregationBufferGeographies) {
         this.accumulatedData.aggregationBufferGeographies.push(...p.aggregationBufferGeographies)
       }
@@ -715,7 +760,7 @@ export class ScenarioDataReceiver {
         flexAreas: this.accumulatedData.flexAreas.length,
         departureCacheStops: this.accumulatedData.stopDepartureCache.cache.size,
       }
-      console.log('[ScenarioDataReceiver] accumulated data stats:', stats)
+      console.log('[memory] receiver data:', stats)
       logMemory('getCurrentData')
     }
     return { ...this.accumulatedData }

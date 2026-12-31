@@ -17,10 +17,30 @@ export interface Point {
   lat: number
 }
 
+// A map's view: where it's centered, how far it's zoomed, and how it's turned
+// (bearing) and tilted (pitch).
+export interface MapCamera {
+  center: Point
+  zoom: number
+  bearing: number
+  pitch: number
+}
+
 export interface Bbox {
   sw: Point
   ne: Point
   valid: boolean
+}
+
+const EARTH_RADIUS_METERS = 6371008.8
+
+// Great-circle distance between two [lon, lat] positions, in meters.
+export function haversineMeters (a: GeoJSON.Position, b: GeoJSON.Position): number {
+  const rad = Math.PI / 180
+  const dLat = (b[1]! - a[1]!) * rad
+  const dLon = (b[0]! - a[0]!) * rad
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1]! * rad) * Math.cos(b[1]! * rad) * Math.sin(dLon / 2) ** 2
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
 export function ptString (p: Point): string {
@@ -64,6 +84,9 @@ export interface PopupFeature {
   sourceLayer?: string // Source layer name for highlighting (e.g., 'flexPolygons', 'lines', 'points')
   // Structured data for Vue component rendering (preferred - avoids XSS concerns)
   featureType?: 'stop' | 'route' | 'flex' | 'cluster'
+  // Whether the feature is a row of a Reports table, so the popup can offer
+  // to show it there. Features the filters leave out are not.
+  inTable?: boolean
   data?: {
     // Stop fields
     stop_id?: string
@@ -81,6 +104,8 @@ export interface PopupFeature {
     frequency_directions_differ?: boolean
     // Flex fields
     location_id?: string
+    // A location_id is unique only within its feed.
+    feed_onestop_id?: string
     location_name?: string
     route_names?: string
     area_type?: string
@@ -90,7 +115,6 @@ export interface PopupFeature {
     marked?: boolean
     // Stop cluster fields
     cluster_id?: string
-    // The cluster's name, with the place it is near.
     cluster_name?: string
     agency_names?: string[]
     cluster_members?: ClusterMemberInfo[]

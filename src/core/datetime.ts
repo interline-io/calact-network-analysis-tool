@@ -99,6 +99,17 @@ export function fmtDate (d: Date | string | undefined, fmt: string = dateFmt): s
   return isValid(date) ? format(date, fmt) : ''
 }
 
+// A date range as the app describes a query's: "2026-12-07 to 2026-12-13", or
+// one date when the range is a single day
+export function fmtDateRange (start: Date | string | undefined, end: Date | string | undefined): string {
+  const s = typeof start === 'string' ? start : fmtDate(start)
+  const e = typeof end === 'string' ? end : fmtDate(end)
+  if (s && e && s !== e) {
+    return `${s} to ${e}`
+  }
+  return s || e
+}
+
 /**
  * Parse a time string in HH:mm:ss format to a Date object.
  * @param s - Time string in HH:mm:ss format
@@ -254,6 +265,65 @@ export function parseHMS (value: string | null | undefined): number {
     return -1
   }
   return a[0]! * 3600 + a[1]! * 60 + a[2]!
+}
+
+// One formatter per timezone: building one is far slower than using it.
+const zoneFormatters = new Map<string, Intl.DateTimeFormat | null>()
+
+function zoneFormatter (timeZone: string): Intl.DateTimeFormat | null {
+  let f = zoneFormatters.get(timeZone)
+  if (f === undefined) {
+    try {
+      f = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        hourCycle: 'h23',
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: 'numeric',
+        second: 'numeric',
+      })
+    } catch {
+      f = null
+    }
+    zoneFormatters.set(timeZone, f)
+  }
+  return f
+}
+
+// Seconds the timezone is ahead of UTC at a moment, in Unix milliseconds.
+function zoneOffsetSeconds (timeZone: string, ms: number): number {
+  const f = zoneFormatter(timeZone)
+  if (!f) {
+    return 0
+  }
+  const parts: Record<string, number> = {}
+  for (const part of f.formatToParts(new Date(ms))) {
+    if (part.type !== 'literal') {
+      parts[part.type] = Number(part.value)
+    }
+  }
+  const local = Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!)
+  return Math.round((local - Math.floor(ms / 1000) * 1000) / 1000)
+}
+
+/**
+ * The moment a GTFS service day starts, in Unix seconds: noon minus twelve
+ * hours, local time, as GTFS measures stop times from. Adding a stop time's
+ * seconds gives the moment it departs, so times past 24:00:00 and duplicates
+ * published in other timezones compare directly. An unknown timezone counts
+ * as UTC.
+ * @param date - Service date as `yyyy-MM-dd`
+ * @param timeZone - IANA timezone, such as the agency's agency_timezone
+ */
+export function serviceDayStart (date: string, timeZone: string): number {
+  const [y, m, d] = date.split('-').map(Number)
+  const noonUtc = Date.UTC(y!, m! - 1, d!, 12)
+  // Local noon is noon UTC less the offset. The offset at noon UTC can differ
+  // from the one at local noon across a change, so it is read again there.
+  const guess = noonUtc - zoneOffsetSeconds(timeZone, noonUtc) * 1000
+  return noonUtc / 1000 - zoneOffsetSeconds(timeZone, guess) - 12 * 3600
 }
 
 /**

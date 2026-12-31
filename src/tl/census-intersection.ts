@@ -1,5 +1,5 @@
 import { gql } from 'graphql-tag'
-import { chunkArray, collectPolygons, hasSearchArea, queryAreaVariables, type Geometry, type GraphQLClient, type CensusValues, type QueryArea } from '~~/src/core'
+import { censusGeographyName, chunkArray, collectPolygons, hasSearchArea, queryAreaVariables, type Geometry, type GraphQLClient, type CensusValues, type QueryArea } from '~~/src/core'
 import { parseAcsValues } from './census'
 
 // Single source of truth for the Transitland `census_datasets.geographies`
@@ -19,6 +19,8 @@ export interface CensusGeographyFeature {
     adm1_iso?: string
     adm1_name?: string
     geometry_area: number
+    /** Land area in m², from TIGER; null where the dataset has none */
+    land_area: number | null
     intersection_area: number
     /** intersection_area / geometry_area, clamped to [0, 1] */
     intersection_ratio: number
@@ -45,8 +47,8 @@ interface geographyIntersectionResponse {
   geographies: {
     id: number
     name: string
-    aland: number
-    awater: number
+    aland: number | null
+    awater: number | null
     geoid: string
     layer_name: string
     geometry_area: number
@@ -73,8 +75,7 @@ query GeographyIntersection(
   $bbox: BoundingBox,
   $within: Polygon,
   $geographyIds: [Int!],
-  $stopIds: [Int!],
-  $stopBufferRadius: Float,
+  $stopBuffer: StopBuffer,
   $includeIntersectionGeometry: Boolean = false
 ) {
   census_datasets(where: {name: $geoDatasetName}) {
@@ -90,7 +91,7 @@ query GeographyIntersection(
           bbox: $bbox,
           within: $within,
           geography_ids: $geographyIds,
-          stop_buffer: {stop_ids: $stopIds, radius: $stopBufferRadius}
+          stop_buffer: $stopBuffer
         }
       }
     ) {
@@ -318,13 +319,15 @@ async function queryEachPass<T> (config: QueryArea, run: (pass: ReturnType<typeo
 export async function fetchCensusIntersection (
   config: FetchCensusIntersectionConfig,
 ): Promise<CensusGeographyFeature[]> {
+  // Without stops the buffer is left out, so the query area applies alone:
+  // the server matches no geographies for an empty buffer.
+  const stopIds = config.stopIds ? Array.from(config.stopIds) : []
   const variables = {
     geoDatasetName: config.geoDatasetName,
     tableDatasetName: config.tableDatasetName,
     tableNames: config.tableNames,
     layer: config.geoDatasetLayer,
-    stopBufferRadius: config.stopBufferRadius,
-    stopIds: config.stopIds ? Array.from(config.stopIds) : [],
+    stopBuffer: stopIds.length > 0 ? { stop_ids: stopIds, radius: config.stopBufferRadius } : null,
     includeIntersectionGeometry: config.includeIntersectionGeometry || false,
   }
   const results = await queryEachPass(config, pass =>
@@ -360,7 +363,7 @@ export async function fetchCensusIntersection (
         type: 'Feature',
         properties: {
           geography_id: geography.id,
-          name: geography.name,
+          name: censusGeographyName(geography.layer_name, geography.geoid, geography.name),
           dataset_name: geoDataset.name,
           layer_name: geography.layer_name,
           geoid: geography.geoid,
@@ -369,6 +372,7 @@ export async function fetchCensusIntersection (
           adm1_iso: geography.adm1_iso,
           adm1_name: geography.adm1_name,
           geometry_area: totalArea,
+          land_area: geography.aland ?? null,
           intersection_area: intersectionArea,
           intersection_ratio: intersectionRatio,
           values,

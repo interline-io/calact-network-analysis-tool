@@ -53,11 +53,18 @@ export default defineNuxtConfig({
       audience: '',
     },
     // The Transitland API, set at runtime from NUXT_TLV2PROXY_BACKENDS_DEFAULT_BASE
-    // and NUXT_TLV2PROXY_BACKENDS_DEFAULT_APIKEY. The proxy sends the apikey along
-    // with a logged-in user's token, as the server API's GraphQL client does.
+    // and NUXT_TLV2PROXY_BACKENDS_DEFAULT_APIKEY. server/plugins/proxy-apikey.ts
+    // has the proxy send the apikey along with a logged-in user's token, as the
+    // server API's GraphQL client does.
+    //
+    // `hybrid` serves the same API from a separate implementation, for checking
+    // that the two agree. Only the browser sends requests to this backend, in the
+    // debug menu's hybrid mode. Its base and apikey are set at runtime from
+    // NUXT_TLV2PROXY_BACKENDS_HYBRID_BASE and NUXT_TLV2PROXY_BACKENDS_HYBRID_APIKEY.
     tlv2proxy: {
       backends: {
-        default: { base: '', apikey: '', apikeyWithToken: true },
+        default: { base: '', apikey: '' },
+        hybrid: { base: '', apikey: '' },
       },
     },
     public: {

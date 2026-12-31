@@ -65,6 +65,7 @@ export async function runFaresPhase (
   opts: FaresPhaseOpts = {},
 ): Promise<void> {
   const { queue, progressEvent, done } = phaseQueue<FareTask>('fares', emit, task => runTask(task), opts)
+  let summaryCount = 0
   // Without a date range every timeframe counts.
   const dates = config.startDate || config.endDate ? getSelectedDateRange(config) : []
 
@@ -106,7 +107,7 @@ export async function runFaresPhase (
         return
       }
       const summaries = await priceRoutes(sha1, routeIds)
-      console.log(`[Fares] ${summaries.length} route fare summaries from ${fv.feedOnestopId}`)
+      summaryCount += summaries.length
       await emit({ ...progressEvent(), partialData: { routeFares: summaries } })
     } finally {
       // The fixed task started first, so it already holds the tables it needs.
@@ -163,5 +164,6 @@ export async function runFaresPhase (
     }
   }
   await queue.run()
+  console.log(`[fares] ${summaryCount} route fare summaries from ${config.feedVersions.length} feed versions`)
   done()
 }

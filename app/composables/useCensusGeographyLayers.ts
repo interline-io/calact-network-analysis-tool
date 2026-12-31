@@ -1,13 +1,10 @@
-// Census dataset layers + the geographies selected by the current geographyIds,
-// derived from `geographyLayerQuery`. Owned by tne.vue (the container): tne.vue
-// calls this and passes `censusGeographyLayerOptions` / `censusGeographiesSelected`
-// down to child components as plain props, per the "State ownership & data flow"
-// convention in CLAUDE.md (Apollo access stays in the container, not in leaves).
+// Census dataset layers and the geographies that geographyIds select, from
+// `geographyLayerQuery`.
 
 import { computed, type ComputedRef, type Ref } from 'vue'
 import { useQuery } from '@vue/apollo-composable'
 import { geographyLayerQuery, type CensusDataset, type CensusGeography } from '~~/src/tl'
-import { useScenarioInputs } from '~/composables/useScenarioInputs'
+import { sortCensusLayerOptions } from '~~/src/core'
 
 export interface CensusGeographyLayerOption {
   label: string
@@ -19,27 +16,19 @@ export interface UseCensusGeographyLayersReturn {
   censusGeographiesSelected: ComputedRef<CensusGeography[]>
 }
 
+// The layers tlv2's TIGER loader builds. Urban and rural areas follow the Census
+// Bureau's definition: urban areas of any size, and everything outside them. Any
+// other layer gets a title-cased form of its name.
 const CENSUS_LAYER_DISPLAY_NAMES: Record<string, string> = {
+  bg: 'Block Group',
+  tract: 'Census Tract',
   place: 'City / Place',
   county: 'County',
-  state: 'State',
-  tract: 'Census Tract',
-  bg: 'Block Group',
-  blockgroup: 'Block Group',
-  tabblock20: 'Census Block (2020)',
-  county_subdivision: 'County Subdivision',
-  urban_area: 'Urban Area',
-  uac20: 'Urban Area (2020)',
+  uac20: 'Urban Area (2020 Census)',
   cbsa: 'Core-Based Statistical Area (CBSA)',
   csa: 'Combined Statistical Area (CSA)',
-  zip: 'ZIP Code (ZCTA)',
-  zcta: 'ZIP Code (ZCTA)',
-  zcta520: 'ZIP Code (ZCTA, 2020)',
-  cd: 'Congressional District',
-  cd119: 'Congressional District (119th)',
-  congressional_district: 'Congressional District',
-  sldu: 'State Legislative District (Upper)',
-  sldl: 'State Legislative District (Lower)',
+  rural: 'Rural Area (2020 Census)',
+  state: 'State',
 }
 
 function formatCensusLayerLabel (_dsName: string, layerName: string): string {
@@ -50,9 +39,7 @@ function formatCensusLayerLabel (_dsName: string, layerName: string): string {
 
 // geographyIds are the query's census geographies, whether picked one by one
 // or from saved boundary sets
-export function useCensusGeographyLayers (geographyIds: Ref<number[]>): UseCensusGeographyLayersReturn {
-  const { geoDatasetName } = useScenarioInputs()
-
+export function useCensusGeographyLayers (geographyIds: Ref<number[]>, geoDatasetName: Ref<string>): UseCensusGeographyLayersReturn {
   const { result } = useQuery<{ census_datasets: CensusDataset[] }>(
     geographyLayerQuery,
     () => ({
@@ -69,7 +56,7 @@ export function useCensusGeographyLayers (geographyIds: Ref<number[]>): UseCensu
         options.push({ value: layer.name, label: formatCensusLayerLabel(ds.name, layer.name) })
       }
     }
-    return options
+    return sortCensusLayerOptions(options)
   })
 
   const censusGeographiesSelected = computed<CensusGeography[]>(() => {

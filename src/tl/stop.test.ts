@@ -235,7 +235,7 @@ describe('stopGeoAggregateCsv', () => {
     const censusGeographies = new Map([
       ['41051000100', {
         id: 1, name: 'Tract 1', values: {}, intersectionRatio: 1,
-        geometryArea: 1000, intersectionArea: 1000,
+        geometryArea: 1000, landArea: 1000, intersectionArea: 1000,
       }],
     ])
     const bufferGeographies = [

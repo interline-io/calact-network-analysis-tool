@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return streamEnvelopeResponse(event, 'Scenario run', async (client, controller) => {
+  return streamEnvelopeResponse(event, 'scenario', async (client, controller) => {
     await streamScenario(controller, config, client)
     logMemory('stream-complete')
   })

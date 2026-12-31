@@ -125,15 +125,14 @@ export async function runFlexPhase (
 ): Promise<FlexPhaseResult> {
   const { queue, done } = phaseQueue<FeedVersionRef>('flex-areas', emit, fv => fetchFlexArea(fv), opts)
   const feedVersionRouteIds: Record<string, number[]> = {}
+  let areaCount = 0
 
   if (config.feedVersions.length === 0) {
-    console.log('[FlexAreas] No feed versions available, skipping flex area fetch')
     done()
     return { feedVersionRouteIds }
   }
 
   emit({ currentStage: 'flex-areas' })
-  console.log(`[FlexAreas] Fetching flex areas from ${config.feedVersions.length} feed versions`)
 
   // Fetch flex areas for a single feed version
   async function fetchFlexArea (fv: FeedVersionRef): Promise<void> {
@@ -178,8 +177,8 @@ export async function runFlexPhase (
       }
     }
     feedVersionRouteIds[fv.feedVersionSha1] = [...routeIds]
+    areaCount += flexAreas.length
 
-    console.log(`[FlexAreas] Found ${flexAreas.length} flex areas in ${fv.feedOnestopId}`)
     await emit({ currentStage: 'flex-areas', partialData: { flexAreas } })
 
     // Fetch slim multi-date stop_times to populate the flex departure cache.
@@ -216,8 +215,8 @@ export async function runFlexPhase (
     queue.enqueueOne(fv)
   }
   await queue.run()
+  console.log(`[flex-areas] ${areaCount} flex areas in ${Object.keys(feedVersionRouteIds).length} of ${config.feedVersions.length} feed versions`)
   done()
 
-  console.log(`[FlexAreas] Complete`)
   return { feedVersionRouteIds }
 }

@@ -5,7 +5,7 @@ export const useToastNotification = () => {
   if (import.meta.server) {
     return {
       showToast: (message: string, _variant?: ToastVariant) => {
-        console.warn('[useToastNotification] Attempted to show toast during SSR:', message)
+        console.warn('[toast] dropped during SSR:', message)
       }
     }
   }

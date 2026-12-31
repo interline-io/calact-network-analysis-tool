@@ -45,6 +45,20 @@
           </div>
         </div>
 
+        <!-- Access analysis: its place. The panel's travel time buttons key
+             its bands. -->
+        <div v-if="props.accessPlace" class="cal-map-legend-section">
+          <div class="legend-heading">
+            Access analysis:
+          </div>
+          <div>
+            <div class="legend-item cal-access-glyph cal-access-glyph-small" :class="props.accessPlace === 'destination' ? 'cal-access-glyph-destination' : 'cal-access-glyph-origin'">
+              <i v-if="props.accessPlace === 'destination'" class="mdi mdi-flag-checkered" />
+            </div>
+            <div>{{ props.accessPlace === 'destination' ? 'Destination point' : 'Origin point' }}</div>
+          </div>
+        </div>
+
         <!-- Geometry Style -->
         <div v-if="props.hasData" class="cal-map-legend-section">
           <div>
@@ -183,6 +197,8 @@ import {
   formatCensusBucketLabel,
   STOP_CLUSTER_COLOR,
   type ChoroplethClassification,
+  type DataDisplayMode,
+  type UnitSystem,
 } from '~~/src/core'
 
 interface StyleItem {
@@ -193,6 +209,12 @@ interface StyleItem {
 const props = defineProps<{
   styleData: StyleItem[]
   hasData: boolean
+  dataDisplayMode: DataDisplayMode
+  hideUnmarked: boolean
+  isAllDayMode: boolean
+  unitSystem: UnitSystem
+  // How the query area was chosen
+  geomSource: string
   displayEditBboxMode?: boolean
   showBbox?: boolean
   // A saved or uploaded boundary (or saved boundaries) is drawn
@@ -203,10 +225,15 @@ const props = defineProps<{
   flexStyleData?: StyleItem[]
   hasFlexData?: boolean
   // Choropleth aggregation
+  showAggAreas: boolean
   hasChoroplethData?: boolean
   choroplethClassification?: ChoroplethClassification
   // Stop clusters
   hasClusterData?: boolean
+  // The open access analysis's place: one to leave from or to arrive at,
+  // while one is open. Not a boolean: Vue casts an absent boolean prop to
+  // false.
+  accessPlace?: 'origin' | 'destination'
 }>()
 
 defineEmits<{
@@ -216,24 +243,21 @@ defineEmits<{
 // Expanded or collapsed; map.vue collapses it while a sidebar panel is open.
 const open = defineModel<boolean>('open', { default: true })
 
-const { showAggAreas, hideUnmarked, dataDisplayMode, unitSystem, isAllDayMode } = useScenarioDisplay()
-const { geomSource } = useScenarioInputs()
-
-const showChoropleth = computed(() => showAggAreas.value && props.hasChoroplethData)
+const showChoropleth = computed(() => props.showAggAreas && props.hasChoroplethData)
 
 // In the saved or uploaded boundary mode, the query area shows only once
 // there's a boundary
-const queryAreaShown = computed(() => geomSource.value === 'custom'
+const queryAreaShown = computed(() => props.geomSource === 'custom'
   ? !!(props.showBbox && props.hasBoundary)
-  : props.displayEditBboxMode || props.showBbox || geomSource.value === 'adminBoundary')
+  : props.displayEditBboxMode || props.showBbox || props.geomSource === 'adminBoundary')
 
-const shouldShowLegend = computed(() => props.hasData || props.hasFlexData || props.hasClusterData || queryAreaShown.value || showChoropleth.value)
+const shouldShowLegend = computed(() => !!props.accessPlace || props.hasData || props.hasFlexData || props.hasClusterData || queryAreaShown.value || showChoropleth.value)
 
 function bucketLabel (i: number): string {
   const c = props.choroplethClassification
   if (!c) { return '' }
-  const base = formatCensusBucketLabel(i, c.breaks, c.palette.length, c.format)
-  return c.isDensity ? `${base} ${densityUnitLabel(unitSystem.value)}` : base
+  // A density's unit is in the heading
+  return formatCensusBucketLabel(i, c.breaks, c.palette.length, c.format)
 }
 </script>
 

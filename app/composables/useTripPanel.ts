@@ -9,7 +9,6 @@ import { computed, ref, shallowRef, toValue, triggerRef, type ComputedRef, type 
 import { useApolloClient } from '@vue/apollo-composable'
 import { format } from 'date-fns'
 import {
-  clusterDisplayName,
   subjectTrips,
   resolveEffectiveWeekdays,
   tripTableRows,
@@ -128,7 +127,7 @@ export function createTripDetailsStore (): TripDetailsStore {
         throw new Error(response.errors?.[0]?.message || 'No trip details returned')
       }
       if (response.errors?.length) {
-        console.warn(`[TripDetails] ${response.errors.length} partial errors`, response.errors[0])
+        console.warn(`[trip-details] ${response.errors.length} partial errors, the first:`, response.errors[0])
       }
       for (const d of parseTripDetails(response.data)) {
         details.value.set(d.id, d)
@@ -253,7 +252,7 @@ export function useTripPanel (deps: UseTripPanelDeps, store: TripDetailsStore = 
     if (s.kind === 'cluster') {
       // resolvedSubject only holds a cluster the filters still have.
       const cluster = result.value?.stopClusters?.find(c => c.id === s.clusterId)
-      return cluster ? clusterDisplayName(cluster.name, cluster.nearName) : 'Stop cluster'
+      return cluster?.name ?? 'Stop cluster'
     }
     const r = routes.value.get(s.routeId)
     return r ? [r.route_short_name, r.route_long_name].filter(Boolean).join(' ') : 'Route'

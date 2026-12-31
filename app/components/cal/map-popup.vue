@@ -106,11 +106,23 @@
 
     <!-- Kept out of the scrolling content, so a long cluster member list
          never hides the actions or the pager. -->
-    <footer v-if="hasTripsAction || hasMultiple" class="cal-popup-footer">
-      <div v-if="hasTripsAction" class="cal-popup-actions">
-        <button class="button is-small" @click="$emit('showTrips', feature.featureType, feature.featureId)">
+    <footer v-if="hasActions || hasMultiple" class="cal-popup-footer">
+      <div v-if="hasActions" class="cal-popup-actions">
+        <button
+          v-if="hasTripsAction"
+          class="button is-small"
+          @click="$emit('showTrips', feature.featureType, feature.featureId)"
+        >
           <span class="icon is-small"><i class="mdi mdi-bus-clock" /></span>
           <span>Show trip information</span>
+        </button>
+        <button
+          v-if="hasAccessAction"
+          class="button is-small"
+          @click="$emit('accessAnalysis', feature.featureId)"
+        >
+          <span class="icon is-small"><i class="mdi mdi-map-marker-radius" /></span>
+          <span>Access analysis from here</span>
         </button>
         <button
           v-if="hasTransfersAction"
@@ -119,6 +131,15 @@
         >
           <span class="icon is-small"><i class="mdi mdi-transit-transfer" /></span>
           <span>Enter Transfer Analyst</span>
+        </button>
+        <!-- Its row in the Reports tab's table, where it is one. -->
+        <button
+          v-if="hasTableAction"
+          class="button is-small"
+          @click="$emit('seeInTable')"
+        >
+          <span class="icon is-small"><i class="mdi mdi-table-eye" /></span>
+          <span>See in data table</span>
         </button>
       </div>
 
@@ -157,6 +178,8 @@ export interface PopupFeatureData {
   featureType: 'stop' | 'route' | 'flex' | 'cluster'
   featureId: string | number
   sourceLayer: string
+  // A row of a Reports table, which "See in data table" opens.
+  inTable?: boolean
   data: {
     // Stop fields
     stop_id?: string
@@ -174,6 +197,7 @@ export interface PopupFeatureData {
     frequency_directions_differ?: boolean
     // Flex fields
     location_id?: string
+    feed_onestop_id?: string
     location_name?: string
     route_names?: string
     area_type?: string
@@ -193,6 +217,10 @@ const props = defineProps<{
   feature: PopupFeatureData
   currentIndex: number
   total: number
+  // The map offers an access analysis from a stop
+  offersAccess?: boolean
+  // Leave out the actions that lead away from the map
+  mapOnly?: boolean
 }>()
 
 defineEmits<{
@@ -200,14 +228,21 @@ defineEmits<{
   prev: []
   next: []
   showTrips: [featureType: PopupFeatureData['featureType'], featureId: string | number]
+  // An access analysis from this stop.
+  accessAnalysis: [featureId: string | number]
   // A stop's or cluster's transfers, in the Reports tab.
   openTransfers: [featureType: PopupFeatureData['featureType'], featureId: string | number]
+  // Its row, in the Reports tab.
+  seeInTable: []
 }>()
 
 const hasMultiple = computed(() => props.total > 1)
 
-const hasTripsAction = computed(() => ['stop', 'route', 'cluster'].includes(props.feature.featureType))
-const hasTransfersAction = computed(() => ['stop', 'cluster'].includes(props.feature.featureType))
+const hasTripsAction = computed(() => !props.mapOnly && ['stop', 'route', 'cluster'].includes(props.feature.featureType))
+const hasTransfersAction = computed(() => !props.mapOnly && ['stop', 'cluster'].includes(props.feature.featureType))
+const hasAccessAction = computed(() => props.feature.featureType === 'stop' && !!props.offersAccess)
+const hasTableAction = computed(() => !props.mapOnly && !!props.feature.inTable)
+const hasActions = computed(() => hasTripsAction.value || hasAccessAction.value || hasTableAction.value)
 </script>
 
 <style scoped lang="scss">
