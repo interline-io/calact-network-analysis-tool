@@ -1,5 +1,7 @@
 import { CHOROPLETH_INSUFFICIENT_COLOR, choroplethPalette } from './constants'
-import { CENSUS_COLUMNS, censusApportionRatio, deriveApportionedColumn, sqMetersPerLargeUnit, toFiniteNumber, type AggClipMode, type CensusFormat, type UnitSystem, type CensusGeographyData } from './census-columns'
+import { AGG_CLIP_MODE_OPTIONS, CENSUS_COLUMNS, censusApportionGeometry, censusApportionMode, censusApportionRatio, deriveApportionedColumn, sqMetersPerLargeUnit, toFiniteNumber, type AggClipMode, type CensusFormat, type UnitSystem, type CensusGeographyData } from './census-columns'
+import { censusEntryRow, censusGeographyMapToEntries } from './census-buffer'
+import type { Feature } from './geom'
 
 // Pure choropleth math. Convention: `null` means insufficient data (excluded
 // from breaks, painted with CHOROPLETH_INSUFFICIENT_COLOR); `0` is a real
@@ -157,4 +159,44 @@ export function getChoroplethColor (
     }
   }
   return palette[palette.length - 1]!
+}
+
+// The choropleth's features for a GeoJSON download, each with its geography's
+// demographics scaled to the clip.
+//
+// Leaves out a geography whose clipped outline hasn't loaded. The feature holds
+// its full outline until then, which would contradict the clipped area and
+// demographics beside it.
+export function choroplethExportFeatures (
+  features: Feature[],
+  geographies: Map<string, CensusGeographyData> | undefined,
+  mode: AggClipMode,
+): Feature[] {
+  const entries = new Map(censusGeographyMapToEntries(geographies, mode).map(e => [e.geoid, e]))
+  const out: Feature[] = []
+  for (const f of features) {
+    const p = f.properties
+    const geography = geographies?.get(p.geoid)
+    const entry = entries.get(p.geoid)
+    if (!geography || !entry) { continue }
+    // The clip the values use, which isn't `mode` in a run with no stop buffers.
+    const clip = censusApportionMode(geography, mode)
+    if (clip !== 'unclipped' && !censusApportionGeometry(geography, mode)) { continue }
+    out.push({
+      type: 'Feature',
+      id: f.id,
+      geometry: f.geometry,
+      properties: {
+        'fill': p.fill,
+        'fill-opacity': p['fill-opacity'],
+        'clipping_mode': AGG_CLIP_MODE_OPTIONS.find(o => o.value === clip)?.label,
+        ...censusEntryRow(entry, true),
+        'stops_count': p.stops_count,
+        'routes_count': p.routes_count,
+        'agencies_count': p.agencies_count,
+        'visit_count_total': p.visit_count_total,
+      },
+    })
+  }
+  return out
 }

@@ -4,10 +4,12 @@ import {
   CHOROPLETH_DEFAULT_ELEMENT,
   buildChoroplethClassification,
   choroplethDefaultElement,
+  choroplethExportFeatures,
   getChoroplethColor,
   pickChoroplethValue,
 } from './choropleth'
 import type { CensusGeographyData } from './census-columns'
+import type { Feature, Geometry } from './geom'
 
 function picked (entries: Array<[string, number | null]>): Map<string, number | null> {
   return new Map(entries)
@@ -182,5 +184,51 @@ describe('getChoroplethColor', () => {
     // legend label "100 or less" must include exactly 100
     expect(getChoroplethColor(100, palette, breaks)).toBe(palette[0])
     expect(getChoroplethColor(500, palette, breaks)).toBe(palette[1])
+  })
+})
+
+describe('choroplethExportFeatures', () => {
+  const square = (size: number): Geometry => ({ type: 'Polygon', coordinates: [[[0, 0], [size, 0], [size, size], [0, 0]]] })
+  const full = square(10)
+  const tract: CensusGeographyData = {
+    id: 1,
+    name: 'Tract 1',
+    values: { b01003_001: 1000 },
+    geometryArea: 1000,
+    landArea: 1000,
+    intersectionArea: 800,
+    intersectionRatio: 0.8,
+    intersectionGeometry: square(8),
+    bufferIntersectionArea: 300,
+    bufferIntersectionRatio: 0.3,
+    bufferIntersectionGeometry: square(3),
+  }
+  const drawn = (geometry: Geometry): Feature => ({ type: 'Feature', id: '1', geometry, properties: { geoid: 'g1', stops_count: 4 } })
+  const exported = (geometry: Geometry, geography: CensusGeographyData, mode: 'unclipped' | 'buffer') =>
+    choroplethExportFeatures([drawn(geometry)], new Map([['g1', geography]]), mode)
+
+  it('exports an area as drawn, with its values scaled to the clip', () => {
+    const [area] = exported(square(3), tract, 'buffer')
+    expect(area!.geometry).toEqual(square(3))
+    expect(area!.properties).toMatchObject({
+      clipping_mode: 'Query area + stop buffers',
+      intersection_area_m2: 300,
+      total_population: 300,
+      stops_count: 4,
+    })
+  })
+
+  it('labels an area with the query area when the run has no stop buffers', () => {
+    const noBuffers = { ...tract, bufferIntersectionArea: undefined, bufferIntersectionRatio: undefined, bufferIntersectionGeometry: undefined }
+    const [area] = exported(square(8), noBuffers, 'buffer')
+    expect(area!.properties).toMatchObject({ clipping_mode: 'Query area', intersection_area_m2: 800, total_population: 800 })
+  })
+
+  it('leaves out an area whose clipped outline has not loaded, unless unclipped', () => {
+    const noOutlines = { ...tract, intersectionGeometry: undefined, bufferIntersectionGeometry: undefined }
+    expect(exported(full, noOutlines, 'buffer')).toEqual([])
+    const [area] = exported(full, noOutlines, 'unclipped')
+    expect(area!.geometry).toEqual(full)
+    expect(area!.properties.total_population).toBe(1000)
   })
 })

@@ -152,6 +152,12 @@ function apportionClip (geo: CensusGeographyData, mode: AggClipMode): CensusClip
   return censusClip(geo, mode) ?? queryAreaClip(geo)
 }
 
+// Which clip the map shades and reports a geography by: `mode`, or the query
+// area when the scenario carries no stop-buffer clip.
+export function censusApportionMode (geo: CensusGeographyData, mode: AggClipMode): AggClipMode {
+  return censusClip(geo, mode) ? mode : 'queryArea'
+}
+
 // Fraction of a geography attributed to the analysis area under the selected
 // clip.
 export function censusApportionRatio (geo: CensusGeographyData, mode: AggClipMode): number {

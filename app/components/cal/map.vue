@@ -102,7 +102,7 @@ import { useToggle } from '@vueuse/core'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { type CensusGeography, type Stop, type StopGql, stopToStopCsv, type Route, type RouteGql, routeToRouteCsv, routesById } from '~~/src/tl'
 import type { Bbox, Feature, Geometry, MapCamera, Point, PopupFeature, ChoroplethClassification, ClusterMemberInfo, QueryPolygon } from '~~/src/core'
-import { AGG_CLIP_MODE_OPTIONS, bboxString, categoricalColors, censusEntryRow, censusGeographyMapToEntries, censusGeographyStateName, routeTypeNames, flexColors, createCategoryColorScale, isPolygonal, polygonBbox } from '~~/src/core'
+import { bboxString, categoricalColors, censusGeographyStateName, choroplethExportFeatures, routeTypeNames, flexColors, createCategoryColorScale, isPolygonal, polygonBbox } from '~~/src/core'
 import { buildStyleData, crossrefKey, flexTarget, popupFeatureTarget, visibleAgencyIds, type CrossrefRequest, type CrossrefTarget, type Matcher, type ScenarioFilterResult, type StopCluster, type TripSubject } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 import type { AccessMapState, AccessRequest } from '~/composables/useAccessAnalysis'
@@ -873,33 +873,13 @@ const serviceExportFeatures = computed((): Feature[] => {
   return forExport
 })
 
-// The aggregation areas as drawn, each with its geography's demographics
-// scaled to the clip. Kept apart from the layers above, so reshading the areas
-// doesn't rebuild every stop and route row.
-const aggregationExportFeatures = computed((): Feature[] => {
-  const mode = aggClipMode.value
-  const clippingMode = AGG_CLIP_MODE_OPTIONS.find(o => o.value === mode)?.label
-  const entries = new Map(censusGeographyMapToEntries(props.scenarioFilterResult?.censusGeographies, mode).map(e => [e.geoid, e]))
-  return (props.choroplethFeatures || []).map((f) => {
-    const p = f.properties
-    const entry = entries.get(p.geoid)
-    return {
-      type: 'Feature',
-      id: f.id,
-      geometry: f.geometry,
-      properties: {
-        'fill': p.fill,
-        'fill-opacity': p['fill-opacity'],
-        'clipping_mode': clippingMode,
-        ...(entry ? censusEntryRow(entry, true) : { geoid: p.geoid, name: p.name }),
-        'stops_count': p.stops_count,
-        'routes_count': p.routes_count,
-        'agencies_count': p.agencies_count,
-        'visit_count_total': p.visit_count_total,
-      },
-    }
-  })
-})
+// Kept apart from the layers above, so reshading the areas doesn't rebuild
+// every stop and route row.
+const aggregationExportFeatures = computed((): Feature[] => choroplethExportFeatures(
+  props.choroplethFeatures || [],
+  props.scenarioFilterResult?.censusGeographies,
+  aggClipMode.value,
+))
 
 // The GeoJSON downloads: the service layers, then the aggregation areas.
 const exportFeatures = computed((): Feature[] => [...serviceExportFeatures.value, ...aggregationExportFeatures.value])

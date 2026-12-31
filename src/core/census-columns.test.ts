@@ -3,6 +3,7 @@ import {
   CENSUS_COLUMNS,
   censusApportionArea,
   censusApportionGeometry,
+  censusApportionMode,
   censusApportionRatio,
   censusClip,
   deriveApportionedColumn,
@@ -145,6 +146,7 @@ describe('censusApportionRatio / censusApportionArea', () => {
     for (const mode of ['buffer', 'outside'] as const) {
       expect(censusApportionRatio(noBuffer, mode)).toBe(0.6)
       expect(censusApportionArea(noBuffer, mode)).toBe(600)
+      expect(censusApportionMode(noBuffer, mode)).toBe('queryArea')
     }
   })
 
@@ -152,10 +154,12 @@ describe('censusApportionRatio / censusApportionArea', () => {
     const outsideBuffers = geo({ bufferIntersectionArea: 0, bufferIntersectionRatio: 0 })
     expect(censusApportionRatio(outsideBuffers, 'buffer')).toBe(0)
     expect(censusApportionArea(outsideBuffers, 'buffer')).toBe(0)
+    expect(censusApportionMode(outsideBuffers, 'buffer')).toBe('buffer')
 
     const insideBuffers = geo({ outsideIntersectionArea: 0, outsideIntersectionRatio: 0 })
     expect(censusApportionRatio(insideBuffers, 'outside')).toBe(0)
     expect(censusApportionArea(insideBuffers, 'outside')).toBe(0)
+    expect(censusApportionMode(insideBuffers, 'outside')).toBe('outside')
   })
 
   // The census panel reports each clip separately, so a missing one has to
