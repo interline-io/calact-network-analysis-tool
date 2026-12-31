@@ -24,10 +24,9 @@
     <!-- Error Display -->
     <!-- A limit reached during the run says why everything after it is missing,
          so it stands in for the error that ended the run. -->
-    <cat-msg v-if="usageLimit" variant="danger" :title="usageLimitTitle(usageLimit)">
+    <cal-usage-limit v-if="usageLimit" :limit="usageLimit">
       These results are incomplete.
-      <cal-usage-limit-message :limit="usageLimit" />
-    </cat-msg>
+    </cal-usage-limit>
     <cat-msg v-else-if="error" variant="danger">
       {{ typeof error === 'string' ? error : error?.message }}
     </cat-msg>
@@ -113,7 +112,7 @@
 
 <script lang="ts" setup>
 import { phaseProgressPercent, planRunsPhase, type ScenarioPhaseName, type ScenarioProgress, type ScenarioData } from '~~/src/scenario'
-import { usageLimitTitle, type RequestFailure } from '~~/src/core'
+import type { RequestFailure } from '~~/src/core'
 import { FARE_CATEGORIES, fareCategory, fareCategoryLabels, type FareCategory } from '~~/src/tl'
 
 // Phase plan/fractions are accumulated by the parent inside the receiver

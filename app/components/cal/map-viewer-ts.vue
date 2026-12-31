@@ -1601,7 +1601,7 @@ function mapMouseMove (e: maplibre.MapMouseEvent) {
   .tall {
     /* cal-build-banner and the comparison drawer publish their heights; 0px
        when not shown. */
-    height: calc(100vh - var(--cal-build-banner-height, 0px) - var(--cal-usage-limit-banner-height, 0px) - var(--cal-compare-drawer-height, 0px));
+    height: calc(100vh - var(--cal-build-banner-height, 0px) - var(--cal-compare-drawer-height, 0px));
   }
 
   /* MapLibre popup container styles (component styles are in map-popup.vue) */

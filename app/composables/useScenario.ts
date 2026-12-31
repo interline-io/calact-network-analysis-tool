@@ -35,9 +35,9 @@ import {
   censusApportionGeometry,
   apolloUsageLimit,
   censusApportionRatio,
-  UsageLimitError,
   type FilterTag,
   type GraphQLClient,
+  type UsageLimit,
 } from '~~/src/core'
 import {
   checkInputs,
@@ -479,14 +479,7 @@ export function useScenario (deps: UseScenarioDeps) {
     return tags
   })
 
-  // Checks go through Apollo, to the fetch mode's backend
   const { resolveClient } = useApolloClient()
-  const checkClient: GraphQLClient = {
-    query: (query, variables) => resolveClient().query({ query, variables, fetchPolicy: 'no-cache' }).catch((e: unknown) => {
-      const usageLimit = apolloUsageLimit(e)
-      throw usageLimit ? new UsageLimitError(usageLimit) : e
-    }),
-  }
 
   // The query's preflight: why it can't run as it is. Inputs that change
   // during the check are checked again, so the result holds for the inputs as
@@ -509,7 +502,16 @@ export function useScenario (deps: UseScenarioDeps) {
       const areaProblems = [...new Set(queryGeographyMessages.value.filter(m => m.variant === 'danger').map(m => m.text))]
       return { problems: areaProblems.length > 0 ? areaProblems : ['The query\'s area is an uploaded file that wasn\'t saved.'] }
     }
-    return checkInputs(scenarioConfig.value, checkClient)
+    // Checks go through Apollo, to the fetch mode's backend
+    let usageLimit: UsageLimit | undefined
+    const client: GraphQLClient = {
+      query: (query, variables) => resolveClient().query({ query, variables, fetchPolicy: 'no-cache' }).catch((e: unknown) => {
+        usageLimit = apolloUsageLimit(e)
+        throw e
+      }),
+    }
+    const check = await checkInputs(scenarioConfig.value, client)
+    return 'error' in check ? { ...check, usageLimit } : check
   }
 
   // Counts clears, so a run still being checked knows it was cleared
