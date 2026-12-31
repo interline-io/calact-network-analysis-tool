@@ -7,6 +7,7 @@
 import { computed, nextTick, onScopeDispose, ref, toValue, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useToastNotification } from './useToastNotification'
 import { useOpenStream } from './useOpenStream'
+import { useUsageLimit } from './useUsageLimit'
 import type { FetchMode } from './scenarioInputs'
 import { afterPaint } from '~/utils/paint'
 import {
@@ -59,6 +60,7 @@ export interface UseScenarioStreamReturn {
 
 export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseScenarioStreamReturn {
   const openStream = useOpenStream(fetchMode)
+  const { reportUsageLimit } = useUsageLimit()
   const loadingProgress = ref<ScenarioProgress>()
   const error = ref<Error>()
   const requestErrors = ref<RequestFailure[]>([])
@@ -83,6 +85,10 @@ export function useScenarioStream (fetchMode: MaybeRefOrGetter<FetchMode>): UseS
 
     if (progress.requestErrors && progress.requestErrors.length > 0) {
       requestErrors.value = [...requestErrors.value, ...progress.requestErrors]
+      const refused = progress.requestErrors.find(failure => failure.usageLimit)
+      if (refused?.usageLimit) {
+        reportUsageLimit(refused.usageLimit)
+      }
     }
 
     if (progress.warnings && progress.warnings.length > 0) {

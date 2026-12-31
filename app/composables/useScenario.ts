@@ -33,7 +33,9 @@ import {
   fmtTime,
   censusLayerLabels,
   censusApportionGeometry,
+  apolloUsageLimit,
   censusApportionRatio,
+  UsageLimitError,
   type FilterTag,
   type GraphQLClient,
 } from '~~/src/core'
@@ -480,7 +482,10 @@ export function useScenario (deps: UseScenarioDeps) {
   // Checks go through Apollo, to the fetch mode's backend
   const { resolveClient } = useApolloClient()
   const checkClient: GraphQLClient = {
-    query: (query, variables) => resolveClient().query({ query, variables, fetchPolicy: 'no-cache' }),
+    query: (query, variables) => resolveClient().query({ query, variables, fetchPolicy: 'no-cache' }).catch((e: unknown) => {
+      const usageLimit = apolloUsageLimit(e)
+      throw usageLimit ? new UsageLimitError(usageLimit) : e
+    }),
   }
 
   // The query's preflight: why it can't run as it is. Inputs that change

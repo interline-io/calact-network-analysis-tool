@@ -1755,7 +1755,7 @@ function itemHelper (p: string): string {
   top: 0;
   left: 0;
   // cal-build-banner publishes its height; 0px when it is not shown.
-  height: calc(100vh - var(--cal-build-banner-height, 0px));
+  height: calc(100vh - var(--cal-build-banner-height, 0px) - var(--cal-usage-limit-banner-height, 0px));
   z-index: 1000;
   background: white;
 }

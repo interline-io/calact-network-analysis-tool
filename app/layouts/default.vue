@@ -12,6 +12,7 @@
       <!-- Outside the `main` slot so pages that replace it (tne.vue) still
            show which build they are running. -->
       <cal-build-banner />
+      <cal-usage-limit-banner />
       <slot name="main">
         <div class="container is-fluid">
           <cal-login-gate role="tl_calact_nat">

@@ -1,8 +1,11 @@
 import { ApolloClient, InMemoryCache, HttpLink } from '@apollo/client/core/index.js'
+import { onError } from '@apollo/client/link/error/index.js'
 import { provideApolloClients } from '@vue/apollo-composable'
 import { computed, watch } from 'vue'
 import { defineNuxtPlugin, useApiEndpoint, useRouter } from '#imports'
 import { fetchModeBackend, parseFetchMode } from '~/composables/scenarioInputs'
+import { useUsageLimit } from '~/composables/useUsageLimit'
+import { apolloUsageLimit } from '~~/src/core'
 
 export default defineNuxtPlugin((nuxtApp) => {
   const graphqlUrls = {
@@ -14,8 +17,18 @@ export default defineNuxtPlugin((nuxtApp) => {
   const router = useRouter()
   const backend = computed(() => fetchModeBackend(parseFetchMode(router.currentRoute.value.query.fetchMode?.toString())))
 
+  // Callers show their own errors, or none. A usage limit is shown for all of
+  // them, in the page's banner.
+  const { reportUsageLimit } = useUsageLimit()
+  const usageLimitLink = onError(({ networkError }) => {
+    const usageLimit = apolloUsageLimit(networkError)
+    if (usageLimit) {
+      reportUsageLimit(usageLimit)
+    }
+  })
+
   const client = new ApolloClient({
-    link: new HttpLink({ uri: () => graphqlUrls[backend.value] }),
+    link: usageLimitLink.concat(new HttpLink({ uri: () => graphqlUrls[backend.value] })),
     cache: new InMemoryCache(),
   })
 
