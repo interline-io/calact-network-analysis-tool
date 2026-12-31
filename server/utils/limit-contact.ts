@@ -12,7 +12,7 @@ const NAT_PLAN = 'transitland_for_calact_nat'
 
 // Who runs each team that gives its members access to this tool
 const TEAM_CONTACTS: Record<number, string> = {
-  4: 'GTFS@wsdot.wa.gov',
+  4: 'GTFS@wsdot.wa.gov', // CALACT NAT project
 }
 
 // For access that didn't come through one of those teams
