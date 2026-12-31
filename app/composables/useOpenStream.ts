@@ -6,10 +6,11 @@
 
 import { toValue, type MaybeRefOrGetter } from 'vue'
 import { useApiEndpoint } from '#imports'
-import { withCalendarDates, workerStream } from '~~/src/core'
+import { SIMULATE_USAGE_LIMIT_HEADER, withCalendarDates, workerStream } from '~~/src/core'
 import type { StreamEndpoint } from '~~/src/stream-runs'
 import type { StreamRunRequest } from '../workers/stream-run.worker'
 import { fetchModeBackend, type FetchMode } from './scenarioInputs'
+import { useSimulatedUsageLimit } from './useSimulatedUsageLimit'
 
 // Opens one run's stream. Aborting `signal` cancels the run.
 export type OpenStream = (endpoint: StreamEndpoint, body: unknown, signal?: AbortSignal) => Promise<ReadableStream<Uint8Array>>
@@ -23,7 +24,10 @@ export function useOpenStream (fetchMode: MaybeRefOrGetter<FetchMode>): OpenStre
     hybrid: useApiEndpoint('/query', 'hybrid'),
   }
 
+  const simulatedLimit = useSimulatedUsageLimit()
+
   return async (endpoint, body, signal) => {
+    const simulateUsageLimit = simulatedLimit.value === 'during'
     // The body in the form the BFF reads, so every mode runs on the same input.
     const json = JSON.stringify(withCalendarDates(body))
 
@@ -31,14 +35,14 @@ export function useOpenStream (fetchMode: MaybeRefOrGetter<FetchMode>): OpenStre
     if (mode === 'direct' || mode === 'hybrid') {
       // One worker per run; Vite bundles the worker from this exact form.
       const worker = new Worker(new URL('../workers/stream-run.worker.ts', import.meta.url), { type: 'module' })
-      const request: StreamRunRequest = { endpoint, body: json, graphqlUrl: graphqlUrls[fetchModeBackend(mode)] }
+      const request: StreamRunRequest = { endpoint, body: json, graphqlUrl: graphqlUrls[fetchModeBackend(mode)], simulateUsageLimit }
       return workerStream(worker, request, signal)
     }
 
     const url = `/api/${endpoint}`
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(simulateUsageLimit && { [SIMULATE_USAGE_LIMIT_HEADER]: '1' }) },
       body: json,
       signal,
     })

@@ -5,7 +5,7 @@
 // area sizes) to PostGIS. Here they run in the browser, which the project's
 // geometry rule forbids.
 
-import { BasicGraphQLClient, postStream, producerStream } from '~~/src/core'
+import { BasicGraphQLClient, postStream, producerStream, simulateUsageLimit } from '~~/src/core'
 import { streamRuns, type StreamEndpoint } from '~~/src/stream-runs'
 
 // What the page posts to start a run.
@@ -14,17 +14,20 @@ export interface StreamRunRequest {
   // The JSON request body, in the form the BFF reads.
   body: string
   graphqlUrl: string
+  // The debug menu's simulated usage limit
+  simulateUsageLimit?: boolean
 }
 
 self.onmessage = (event: MessageEvent<StreamRunRequest>) => {
-  const { endpoint, body, graphqlUrl } = event.data
+  const { endpoint, body, graphqlUrl, simulateUsageLimit: simulate } = event.data
   // The proxy adds the API credentials from the session.
   // TODO: before direct mode ships, use apiFetch here. This copy drops any
   // headers the client passes, where apiFetch merges them.
-  const client = new BasicGraphQLClient(graphqlUrl, (url, options) => fetch(url, {
+  const fetcher = (url: string, options?: RequestInit) => fetch(url, {
     ...options,
     headers: { 'content-type': 'application/json' },
-  }))
+  })
+  const client = new BasicGraphQLClient(graphqlUrl, simulate ? simulateUsageLimit(fetcher) : fetcher)
   const run = streamRuns[endpoint]
   postStream(
     producerStream(controller => run(JSON.parse(body), client, controller)),

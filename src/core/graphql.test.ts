@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { BasicGraphQLClient, type RequestFailure } from './graphql'
-import { UsageLimitError } from './usage-limit'
+import { simulateUsageLimit, UsageLimitError } from './usage-limit'
 
 const limitBody = { error: 'Monthly usage limit reached.', meter: 'tlserver-graphql-query', limit: 25000, time_period: 'monthly' }
 
@@ -41,6 +41,16 @@ describe('BasicGraphQLClient at a usage limit', () => {
     expect(results.map(r => r.status)).toEqual(['rejected', 'rejected'])
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(failures).toHaveLength(1)
+  })
+
+  it('reaches a simulated limit after its first few requests', async () => {
+    const fetch = vi.fn(async (_url: string) => respond(200, { data: {} }))
+    const client = new BasicGraphQLClient('http://api/query', simulateUsageLimit(fetch, 2), { retryDelay: 0 })
+
+    await client.query('{ a }')
+    await client.query('{ b }')
+    await expect(client.query('{ c }')).rejects.toMatchObject({ usageLimit: { limit: 25000, timePeriod: 'monthly' } })
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('still retries a 429 that is not a usage limit', async () => {

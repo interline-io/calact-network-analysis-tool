@@ -59,3 +59,26 @@ export class UsageLimitError extends Error {
     this.usageLimit = usageLimit
   }
 }
+
+// What the API answers at a usage limit, for the debug menu's simulated one
+export const SIMULATED_USAGE_LIMIT = {
+  status: 429,
+  body: { error: 'Monthly usage limit reached.', meter: 'simulated', limit: 25000, current_usage: 25000, time_period: 'monthly' },
+}
+
+// Tells the server to simulate a usage limit for a run. It refuses only that
+// run's own requests, so any caller may send it.
+export const SIMULATE_USAGE_LIMIT_HEADER = 'x-cal-simulate-usage-limit'
+
+// Wraps a fetcher to refuse every request after the first few, as if a run had
+// reached the limit partway
+export function simulateUsageLimit<A extends unknown[]> (fetcher: (...args: A) => Promise<Response>, allowed = 3): (...args: A) => Promise<Response> {
+  let sent = 0
+  return async (...args) => {
+    if (sent++ < allowed) {
+      return fetcher(...args)
+    }
+    const { status, body } = SIMULATED_USAGE_LIMIT
+    return new Response(JSON.stringify(body), { status })
+  }
+}

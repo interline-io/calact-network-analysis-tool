@@ -7,6 +7,7 @@ import { until } from '@vueuse/core'
 import { useApolloClient, useQuery } from '@vue/apollo-composable'
 import type { ScenarioParams } from './scenarioParams'
 import { sameInputValues, type FetchMode, type ScenarioInputValues } from './scenarioInputs'
+import { useSimulatedUsageLimit } from './useSimulatedUsageLimit'
 import type { UploadedGeography } from './useUploadedGeography'
 import { useQueryGeography } from './useQueryGeography'
 import { useCensusGeographyLayers } from './useCensusGeographyLayers'
@@ -34,6 +35,7 @@ import {
   censusLayerLabels,
   censusApportionGeometry,
   apolloUsageLimit,
+  SIMULATED_USAGE_LIMIT,
   censusApportionRatio,
   type FilterTag,
   type GraphQLClient,
@@ -480,6 +482,7 @@ export function useScenario (deps: UseScenarioDeps) {
   })
 
   const { resolveClient } = useApolloClient()
+  const simulatedLimit = useSimulatedUsageLimit()
 
   // The query's preflight: why it can't run as it is. Inputs that change
   // during the check are checked again, so the result holds for the inputs as
@@ -505,10 +508,18 @@ export function useScenario (deps: UseScenarioDeps) {
     // Checks go through Apollo, to the fetch mode's backend
     let usageLimit: UsageLimit | undefined
     const client: GraphQLClient = {
-      query: (query, variables) => resolveClient().query({ query, variables, fetchPolicy: 'no-cache' }).catch((e: unknown) => {
-        usageLimit = apolloUsageLimit(e)
-        throw e
-      }),
+      query: async (query, variables) => {
+        try {
+          if (simulatedLimit.value === 'before') {
+            const { status, body } = SIMULATED_USAGE_LIMIT
+            throw Object.assign(new Error('Simulated usage limit'), { statusCode: status, result: body })
+          }
+          return await resolveClient().query({ query, variables, fetchPolicy: 'no-cache' })
+        } catch (e) {
+          usageLimit = apolloUsageLimit(e)
+          throw e
+        }
+      },
     }
     const check = await checkInputs(scenarioConfig.value, client)
     return 'error' in check ? { ...check, usageLimit } : check

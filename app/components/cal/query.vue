@@ -368,6 +368,19 @@
             </option>
           </cat-select>
         </cat-field>
+        <cat-field label="Simulate usage limit">
+          <cat-select v-model="simulatedLimit">
+            <option value="off">
+              Off
+            </option>
+            <option value="before">
+              Reached before a run
+            </option>
+            <option value="during">
+              Reached during a run
+            </option>
+          </cat-select>
+        </cat-field>
       </cat-msg>
 
       <div class="field has-addons cal-query-actions">
@@ -547,6 +560,7 @@ function unfreeze () {
 const { includeFixedRoute, includeFlexAreas, includeCensus, detectDuplicateRoutes, aggregateLayer } = props.scenarioParams.fetchSettings
 const { geomLayer } = props.scenarioParams.display
 const debugMenu = useDebugMenu()
+const simulatedLimit = useSimulatedUsageLimit()
 const geomSearch = ref('')
 // Single-day mode is an explicit opt-in: derived from the committed dates on
 // load (a shared single-day link shows single-day mode), defaulting to the
