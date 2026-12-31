@@ -486,7 +486,6 @@
         <cal-census-details
           v-if="scenarioFilterResult"
           :entries="censusDetailsEntries"
-          :layer-label="aggregateLayerLabel"
           :highlighted-geoid="highlightedCensusGeoid ?? undefined"
           geoid-links
           @select-geography="onSelectGeographyFromDetails"

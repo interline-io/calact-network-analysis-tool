@@ -39,9 +39,7 @@
           Census Details
         </h2>
         <p class="subtitle is-6">
-          {{ entries.length }}
-          {{ entries.length === 1 ? layerLabel || 'geography' : (layerLabel ? pluralize(layerLabel) : 'geographies') }}
-          fetched for the current scenario
+          {{ entries.length }} {{ layerLabel }} fetched for the current scenario
         </p>
       </template>
     </header>
@@ -75,7 +73,8 @@
         <p class="mb-3">
           Demographic columns show the <strong>full ACS value for the whole
             geography</strong>. Toggle the checkbox below to scale counts by
-          Intersection %. Ratios and medians are unchanged either way.
+          Intersection %. Ratios and medians don't scale, but show — for a
+          geography entirely outside that area.
         </p>
         <cat-checkbox v-model="geographiesApportioned">
           Scale counts by intersection %
@@ -345,6 +344,7 @@ import {
   type TableReport,
   censusEntryRatio,
   censusEntryRow,
+  censusLayerLabels,
   detectCensusColumnSourceKeys,
   formatCensusValue,
   toFiniteNumber,
@@ -354,7 +354,6 @@ type TabId = 'geographies' | 'raw' | 'coverage' | 'apportionment' | 'inspector' 
 
 const props = defineProps<{
   entries: CensusGeographyEntry[]
-  layerLabel?: string
   highlightedGeoid?: string
   // Whether each GEOID is a button that emits selectGeography.
   geoidLinks?: boolean
@@ -415,12 +414,11 @@ function nameFor (geoid: string): string {
   return props.entries.find(e => e.geoid === geoid)?.name || ''
 }
 
-function pluralize (label: string): string {
-  if (label.endsWith('y')) {
-    return `${label.slice(0, -1)}ies`
-  }
-  return `${label}s`
-}
+// The entries' census layer by name, singular or plural to match their count
+const layerLabel = computed((): string => {
+  const labels = censusLayerLabels[props.entries[0]?.layer ?? ''] ?? { singular: 'geography', plural: 'geographies' }
+  return props.entries.length === 1 ? labels.singular : labels.plural
+})
 
 const visibleEntries = computed<CensusGeographyEntry[]>(() => {
   const filter = props.highlightedGeoid

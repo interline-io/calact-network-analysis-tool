@@ -156,7 +156,7 @@ interface PanelTab {
   note: string | null
 }
 
-const UNCHANGED = 'Ratios (% rows) and medians are unchanged.'
+const UNCHANGED = 'Ratios (% rows) and medians are unchanged, or show — when that part is empty.'
 
 // Why the Inside and Outside columns are empty: no radius, or a radius with no
 // stops to buffer or failed clip requests.
