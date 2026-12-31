@@ -181,7 +181,7 @@
               }]"
               @click="onRowClick(row, $event)"
             >
-              <td v-for="column in tableReport.columns" :key="column.key" :class="[column.class, columnClass(column)]">
+              <td v-for="column in tableReport.columns" :key="column.key" :class="[column.class, columnClass(column)]" :title="column.clip ? renderCell(column, row[column.key]) : undefined">
                 <!-- An open group's heading leaves its sums to its rows. -->
                 <template v-if="hidesValue(row, column)" />
                 <!-- The first cell leads with a control: a group's heading
@@ -667,6 +667,7 @@ function columnClass (column: TableColumn) {
   return {
     'cal-datagrid-col-center': column.align === 'center',
     'cal-datagrid-col-shrink': column.shrink,
+    'cal-datagrid-col-clip': column.clip,
     'cal-datagrid-first': column === tableReport.value?.columns[0],
   }
 }
@@ -1351,6 +1352,13 @@ watch(() => props.revealKey, async (key) => {
 // A column only as wide as its content, and one centered, its sort button
 // too.
 .cal-report-table {
+  td.cal-datagrid-col-clip {
+    max-width: 20rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .cal-datagrid-col-shrink {
     width: 1%;
     white-space: nowrap;

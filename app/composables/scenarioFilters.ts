@@ -2,6 +2,7 @@ import { computed, type Ref, type WritableComputedRef } from 'vue'
 import {
   asTimeString,
   parseTime,
+  STOP_CLUSTER_MIN_AGENCIES,
   type RouteType,
   type Weekday,
   type WeekdayMode,
@@ -35,8 +36,10 @@ export interface ScenarioFilters {
   flexAreaTypesSelected: WritableComputedRef<string[] | undefined>
   flexRiderEligibility: WritableComputedRef<string[] | undefined>
   flexColorBy: WritableComputedRef<string | undefined>
-  // max transfer time (minutes) for the client-side temporal cluster
-  // prune. Effective default 15; 0 means proximity-only (no temporal filter).
+  // Fewest agencies a stop cluster needs to show; every cluster has the default
+  clusterMinAgencies: WritableComputedRef<number>
+  // Most minutes between departures of two agencies in a stop cluster for it to
+  // show; 0 = filter off
   clusterMaxTransferMinutes: WritableComputedRef<number>
   // hide duplicates of a route published in more than one feed; on by default
   hideDuplicateRoutes: WritableComputedRef<boolean>
@@ -166,8 +169,15 @@ export function createScenarioFilters (
     set: (v) => { setQuery({ flexColorBy: v === 'Agency' ? undefined : v }) }
   })
 
-  // minutes; 0 (the default) disables the prune. The filter panel seeds
-  // STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES when the user turns the filter on.
+  const clusterMinAgencies = computed<number>({
+    get: () => {
+      const n = Number.parseInt(query.value.clusterMinAgencies?.toString() ?? '')
+      return n > STOP_CLUSTER_MIN_AGENCIES ? n : STOP_CLUSTER_MIN_AGENCIES
+    },
+    set: (v) => { setQuery({ clusterMinAgencies: v > STOP_CLUSTER_MIN_AGENCIES ? String(v) : undefined }) }
+  })
+
+  // minutes; 0 (the default) is no limit.
   const clusterMaxTransferMinutes = computed<number>({
     get: () => {
       const raw = query.value.clusterMaxTransferMinutes?.toString()
@@ -212,6 +222,7 @@ export function createScenarioFilters (
     flexAreaTypesSelected,
     flexRiderEligibility,
     flexColorBy,
+    clusterMinAgencies,
     clusterMaxTransferMinutes,
     hideDuplicateRoutes,
     setTimeRange,

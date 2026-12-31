@@ -146,90 +146,6 @@
     </cat-field>
 
     <p class="menu-label">
-      <cat-tooltip text="Finds clusters of nearby stops served by different agencies — potential transfer hubs. Max distance is the largest gap (meters) between stops in a cluster. The optional transfer-time filter further requires each stop to have a departure within that many minutes of another stop in the cluster. Changing the distance triggers a cluster-only refetch — the scenario stays loaded; changing the transfer time re-filters instantly.">
-        Stop Clustering
-        <cat-icon icon="information" />
-      </cat-tooltip>
-    </p>
-    <cat-field>
-      <cat-checkbox
-        v-model="clusterEnabled"
-        label="Cluster nearby stops across agencies"
-      />
-    </cat-field>
-    <p class="cal-cluster-sublabel">
-      Max distance
-    </p>
-    <cat-field>
-      <div class="level">
-        <div class="level-item">
-          <cat-slider
-            v-model="clusterDistance"
-            :min="0"
-            :max="300"
-            :disabled="!clusterEnabled"
-          />
-        </div>
-        <div class="level-right">
-          <div class="ml-4 level-item">
-            <div class="cal-input-width-unit">
-              <cat-input
-                :model-value="clusterDistance"
-                optional
-                :model-modifiers="{ lazy: true }"
-                type="number"
-                min="0"
-                :disabled="!clusterEnabled"
-                suffix="m"
-                v-bind="{ ariaLabel: 'Max distance between clustered stops in meters' }"
-                @update:model-value="setClusterDistance"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    </cat-field>
-    <cat-field>
-      <cat-checkbox
-        v-model="clusterTransferEnabled"
-        label="Filter by transfer time"
-        :disabled="!clusterEnabled || !departuresLoaded"
-      />
-    </cat-field>
-    <p class="cal-cluster-sublabel">
-      Max transfer time
-    </p>
-    <cat-field>
-      <div class="level">
-        <div class="level-item">
-          <cat-slider
-            v-model="clusterMaxTransferMinutes"
-            :min="0"
-            :max="120"
-            :disabled="!clusterEnabled || !clusterTransferEnabled || !departuresLoaded"
-          />
-        </div>
-        <div class="level-right">
-          <div class="ml-4 level-item">
-            <div class="cal-input-width-unit">
-              <cat-input
-                :model-value="clusterMaxTransferMinutes"
-                optional
-                :model-modifiers="{ lazy: true }"
-                type="number"
-                min="0"
-                suffix="minutes"
-                v-bind="{ ariaLabel: 'Max transfer time in minutes' }"
-                :disabled="!clusterEnabled || !clusterTransferEnabled || !departuresLoaded"
-                @update:model-value="setClusterMaxTransferMinutes"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    </cat-field>
-
-    <p class="menu-label">
       <cat-tooltip text="Multiple feeds may provide duplicate records for agencies, stops, or routes. Use matching logic to identify and hide duplicate records. Note this automatic deduplication process may be incomplete or produce errors.">
         Duplicates
         <cat-icon icon="information" />
@@ -252,23 +168,18 @@
 import {
   HIERARCHICAL_TIGER_LAYERS,
   ROUTE_FREQUENCY_DEFAULT_MINUTES,
-  STOP_CLUSTER_DEFAULT_DISTANCE,
-  STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES,
   STOP_VISITS_DEFAULT_TOTAL,
 } from '~~/src/core'
-import type { ScenarioFilterResult } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
 const props = defineProps<{
   scenarioParams: ScenarioParams
-  scenarioFilterResult?: ScenarioFilterResult
   censusGeographyLayerOptions?: { label: string, value: string }[]
 }>()
 
 const {
   stopBufferRadius,
   stopBufferLayer,
-  clusterDistance,
   detectDuplicateRoutes,
 } = props.scenarioParams.fetchSettings
 const {
@@ -276,7 +187,6 @@ const {
   frequencyOver,
   stopVisitsUnder,
   stopVisitsOver,
-  clusterMaxTransferMinutes,
   hideDuplicateRoutes,
 } = props.scenarioParams.filters
 
@@ -286,8 +196,6 @@ const setFrequencyOver = keepValueWhenEmptied(frequencyOver)
 const setStopVisitsUnder = keepValueWhenEmptied(stopVisitsUnder)
 const setStopVisitsOver = keepValueWhenEmptied(stopVisitsOver)
 const setStopBufferRadius = keepValueWhenEmptied(stopBufferRadius)
-const setClusterDistance = keepValueWhenEmptied(clusterDistance)
-const setClusterMaxTransferMinutes = keepValueWhenEmptied(clusterMaxTransferMinutes)
 
 // Derived checkbox state: checked when value is defined, unchecked sets to undefined
 const frequencyUnderEnabled = computed({
@@ -306,22 +214,6 @@ const stopVisitsOverEnabled = computed({
   get: () => stopVisitsOver.value != null,
   set: (checked: boolean) => { stopVisitsOver.value = checked ? STOP_VISITS_DEFAULT_TOTAL : undefined }
 })
-// clustering enable derives from distance (0 = off); checking seeds the default.
-const clusterEnabled = computed({
-  get: () => clusterDistance.value > 0,
-  set: (checked: boolean) => { clusterDistance.value = checked ? STOP_CLUSTER_DEFAULT_DISTANCE : 0 }
-})
-// optional prune enable derives from the transfer minutes (0 = off); checking seeds the default.
-const clusterTransferEnabled = computed({
-  get: () => clusterMaxTransferMinutes.value > 0,
-  set: (checked: boolean) => { clusterMaxTransferMinutes.value = checked ? STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES : 0 }
-})
-// The prune needs loaded departures; without them the transfer option has nothing
-// to apply, so it's disabled until a query with departures runs.
-const departuresLoaded = computed(() => {
-  const cache = props.scenarioFilterResult?.stopDepartureCache
-  return cache != null && !cache.isEmpty()
-})
 </script>
 
 <style scoped lang="scss">
@@ -331,11 +223,5 @@ const departuresLoaded = computed(() => {
   .cal-input-width-unit {
     max-width: 150px;
   }
-}
-
-// sub-label for the Max distance / transfer controls under Stop Clustering.
-.cal-cluster-sublabel {
-  font-weight: 600;
-  margin-bottom: 0.25rem;
 }
 </style>

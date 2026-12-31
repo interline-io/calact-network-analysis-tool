@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveStopClusters, type ClusterInputStop } from './cluster-groups'
+import { deriveStopClusters, type ClusterInputStop, type ClusterMembership } from './cluster-groups'
 
 /**
  * Build a ClusterInputStop. Neighbors are listed one-directionally in the tests;
@@ -164,5 +164,36 @@ describe('deriveStopClusters', () => {
     expect(clusters).toHaveLength(1)
     expect(clusters[0]?.memberStopIds).toEqual([1, 2])
     expect(clusters[0]?.agencyIds).toEqual([10, 20, 30])
+  })
+})
+
+describe('cluster membership', () => {
+  // Stops in a line, each near the next. Agency 10 but for stop 2; stop 5 has
+  // no routes.
+  const line = [stop(1, [10], [2, 3]), stop(2, [20], [3]), stop(3, [10], [4]), stop(4, [10], []), stop(5, [], [1])]
+  const membersOf = (membership?: ClusterMembership, stops = line) => deriveStopClusters(stops, DIST, membership).map(c => c.memberStopIds)
+
+  it('takes one stop per agency unless told otherwise', () => {
+    expect(membersOf()).toEqual([[1, 2]])
+  })
+
+  it('takes every stop near the anchor, but none without routes', () => {
+    expect(membersOf('distance')).toEqual([[1, 2, 3]])
+  })
+
+  it('chains stops past the distance, but none without routes', () => {
+    expect(membersOf('chained')).toEqual([[1, 2, 3, 4]])
+  })
+
+  it('needs two agencies, however many stops', () => {
+    const one = [stop(1, [10], [2]), stop(2, [10], [3]), stop(3, [10], [])]
+    expect(membersOf('distance', one)).toEqual([])
+    expect(membersOf('chained', one)).toEqual([])
+  })
+
+  it('puts a stop near two anchors in one cluster only', () => {
+    const members = membersOf('distance', [stop(1, [10], [2, 5]), stop(2, [20], []), stop(3, [10], [4, 5]), stop(4, [20], []), stop(5, [10], [])]).flat()
+    expect(members).toHaveLength(5)
+    expect(new Set(members).size).toBe(5)
   })
 })

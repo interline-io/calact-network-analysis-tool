@@ -34,6 +34,7 @@ import {
   censusLayerLabels,
   censusApportionGeometry,
   censusApportionRatio,
+  STOP_CLUSTER_MIN_AGENCIES,
   type FilterTag,
   type GraphQLClient,
 } from '~~/src/core'
@@ -86,6 +87,7 @@ export function useScenario (deps: UseScenarioDeps) {
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
+    clusterMembership,
     aggregateLayer,
     showAggAreas,
     aggClipMode,
@@ -104,6 +106,7 @@ export function useScenario (deps: UseScenarioDeps) {
     selectedFareCategories,
     fareMax,
     fareMin,
+    clusterMinAgencies,
     clusterMaxTransferMinutes,
     hideDuplicateRoutes,
     flexServicesEnabled,
@@ -192,6 +195,7 @@ export function useScenario (deps: UseScenarioDeps) {
     stopBufferRadius: stopBufferRadius.value,
     stopBufferLayer: stopBufferLayer.value,
     stopClusterDistance: clusterDistance.value,
+    stopClusterMembership: clusterMembership.value,
   }))
 
   const scenarioFilter = computed((): ScenarioFilter => ({
@@ -208,6 +212,7 @@ export function useScenario (deps: UseScenarioDeps) {
     selectedFareCategories: selectedFareCategories.value,
     fareMax: fareMax.value,
     fareMin: fareMin.value,
+    clusterMinAgencies: clusterMinAgencies.value,
     clusterMaxTransferMinutes: clusterMaxTransferMinutes.value,
     hideDuplicateRoutes: hideDuplicateRoutes.value,
   }))
@@ -374,7 +379,8 @@ export function useScenario (deps: UseScenarioDeps) {
   // re-running the whole scenario.
   useBufferRefetch(refetchDeps)
 
-  // recompute clusters when the distance changes, reusing the same receiver.
+  // Recompute clusters, or the demographics around them, when their settings
+  // change, reusing the same receiver.
   useClusterRefetch(refetchDeps)
 
   // reload each stop's census geography when the Aggregate-by layer changes —
@@ -453,6 +459,16 @@ export function useScenario (deps: UseScenarioDeps) {
       tags.push({ label: 'Fares', value, active: true })
     }
     tags.push(fareAmountTag(scenarioFilter.value.fareMin, scenarioFilter.value.fareMax))
+
+    // Stop clusters, only while a filter hides some.
+    if (clusterDistance.value > 0) {
+      if (clusterMinAgencies.value > STOP_CLUSTER_MIN_AGENCIES) {
+        tags.push({ label: 'Cluster agencies', value: `≥${clusterMinAgencies.value}`, active: true })
+      }
+      if (clusterMaxTransferMinutes.value) {
+        tags.push({ label: 'Cluster transfer time', value: `≤${clusterMaxTransferMinutes.value} min`, active: true })
+      }
+    }
 
     // duplicate routes (hidden by default, so "Shown" is the active state;
     // "Not compared" when the query skips detecting them)

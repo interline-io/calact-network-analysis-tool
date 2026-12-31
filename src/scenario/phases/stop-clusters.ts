@@ -1,17 +1,37 @@
 // The `stop-clusters` scenario phase: fetches the scenario's stops with their
-// neighbors and groups them (cluster-groups.ts). The client then filters the
-// result (cluster-filters.ts).
+// neighbors, groups them (cluster-groups.ts), and adds places and
+// demographics. The client then filters the result (cluster-filters.ts).
 
-import { stopLocationFilter, type GraphQLClient, type QueryArea } from '~~/src/core'
-import { stopClusterQuery, type StopClusterStopResponse } from '~~/src/tl'
-import { deriveStopClusters, stopRouteAgencyIds, type ClusterInputStop, type StopCluster } from './cluster-groups'
 import {
+  chunkArray,
+  stopLocationFilter,
+  TaskQueue,
+  type GraphQLClient,
+  type QueryArea,
+} from '~~/src/core'
+import {
+  stopClusterQuery,
+  type StopClusterStopResponse,
+} from '~~/src/tl'
+import { fetchStopUnionGeographies } from './buffer-passes'
+import {
+  CLUSTER_PLACE_LAYERS,
+  deriveStopClusters,
+  stopRouteAgencyIds,
+  type ClusterInputStop,
+  type ClusterMembership,
+  type ClusterPlaceLayer,
+  type StopCluster,
+} from './cluster-groups'
+import {
+  PHASE_MAX_CONCURRENT_REQUESTS,
   phaseDone,
   phaseQueue,
   type FeedVersionRef,
   type PhaseEmit,
   type PhaseOpts,
 } from './common'
+import { fetchStopCensusGeographies, STOP_ID_BATCH_SIZE } from './stop-census'
 
 // Cap on neighbors returned per stop by nearby_stops. The radius is the real
 // constraint on cluster membership; this is just a high safety bound so a
@@ -27,6 +47,19 @@ export interface StopClusterFetchConfig extends QueryArea {
   maxDistanceMeters: number
   // GraphQL page size; pagination continues until a short page.
   stopLimit?: number
+  // Which stops a cluster takes; one per agency when unset.
+  membership?: ClusterMembership
+  // Clusters already derived, to load only their demographics.
+  clusters?: Pick<StopCluster, 'id' | 'memberStopIds'>[]
+  // The demographics to load around each cluster, if any.
+  demographics?: ClusterDemographicsConfig
+}
+
+// The stop radius, and the census layer and tables read within it.
+export interface ClusterDemographicsConfig {
+  radius: number
+  layer: string
+  tableDatasetName: string
 }
 
 interface StopClusterFetchTask {
@@ -101,22 +134,89 @@ async function fetchStopClusterInputs (
 
 /**
  * The `stop-clusters` scenario phase: fetch proximity edges from PostGIS, derive
- * clusters, and emit them. Pure over its inputs; callers wrap `emit` with either
- * a stream sender (main scenario / standalone endpoint) or an accumulator.
+ * clusters, and emit them, then the demographics around each. Pure over its
+ * inputs; callers wrap `emit` with either a stream sender (main scenario /
+ * standalone endpoint) or an accumulator.
  */
 export async function runStopClustersPhase (
   config: StopClusterFetchConfig,
   client: GraphQLClient,
   emit: PhaseEmit,
   opts: PhaseOpts = {},
+): Promise<void> {
+  const clusters = config.clusters ?? await deriveAndEmitClusters(config, client, emit, opts)
+  if (config.demographics) {
+    await emitClusterDemographics(clusters, config.demographics, client, config, emit, opts)
+  }
+  await emit({ currentStage: 'stop-clusters', phaseProgress: phaseDone('stop-clusters') })
+}
+
+async function deriveAndEmitClusters (
+  config: StopClusterFetchConfig,
+  client: GraphQLClient,
+  emit: PhaseEmit,
+  opts: PhaseOpts,
 ): Promise<StopCluster[]> {
   const inputs = await fetchStopClusterInputs(config, client, emit, opts)
-  const clusters = deriveStopClusters(inputs, config.maxDistanceMeters)
+  const derived = deriveStopClusters(inputs, config.maxDistanceMeters, config.membership)
+  const clusters = await addPlaces(derived, client, config, opts)
   console.log(`[stop-clusters] ${clusters.length} clusters of stops within ${config.maxDistanceMeters}m`)
   await emit({
     currentStage: 'stop-clusters',
     partialData: { stopClusters: clusters },
-    phaseProgress: phaseDone('stop-clusters'),
   })
   return clusters
+}
+
+// Emits the census geographies around each cluster: one request per cluster, as
+// the buffers of all its stops are read as one area. A failed request is
+// reported and leaves that cluster without demographics.
+async function emitClusterDemographics (
+  clusters: Pick<StopCluster, 'id' | 'memberStopIds'>[],
+  demographics: ClusterDemographicsConfig,
+  client: GraphQLClient,
+  config: StopClusterFetchConfig,
+  emit: PhaseEmit,
+  opts: PhaseOpts,
+): Promise<void> {
+  const queue = new TaskQueue<typeof clusters[number]>(PHASE_MAX_CONCURRENT_REQUESTS, async (cluster) => {
+    const geographies = await fetchStopUnionGeographies({
+      ...demographics,
+      geoDatasetName: config.geoDatasetName,
+      stopIds: cluster.memberStopIds,
+    }, client)
+    await emit({
+      currentStage: 'stop-clusters',
+      currentStageMessage: 'Loading cluster demographics...',
+      partialData: { clusterBufferGeographies: [[cluster.id, geographies]] },
+    })
+  }, { onError: error => opts.onError?.(error) })
+  queue.enqueue(clusters)
+  await queue.run()
+}
+
+// Name the places each cluster's stops are in. A failed lookup is reported and
+// leaves the names out.
+async function addPlaces (
+  clusters: StopCluster[],
+  client: GraphQLClient,
+  config: StopClusterFetchConfig,
+  opts: PhaseOpts,
+): Promise<StopCluster[]> {
+  const stopIds = [...new Set(clusters.flatMap(c => c.memberStopIds))]
+  const namesByLayer = new Map(CLUSTER_PLACE_LAYERS.map(layer => [layer, new Map<number, string[]>()]))
+  const queue = new TaskQueue<{ layer: ClusterPlaceLayer, ids: number[] }>(PHASE_MAX_CONCURRENT_REQUESTS, async ({ layer, ids }) => {
+    for (const [id, geographies] of await fetchStopCensusGeographies({ stopIds: ids, geoDatasetName: config.geoDatasetName, censusLayer: layer }, client)) {
+      namesByLayer.get(layer)!.set(id, geographies.map(g => g.name))
+    }
+  }, { onError: error => opts.onError?.(error) })
+  queue.enqueue(CLUSTER_PLACE_LAYERS.flatMap(layer => chunkArray(stopIds, STOP_ID_BATCH_SIZE).map(ids => ({ layer, ids }))))
+  await queue.run()
+  return clusters.map((cluster) => {
+    const places: StopCluster['places'] = {}
+    for (const [layer, names] of namesByLayer) {
+      places[layer] = [...new Set(cluster.memberStopIds.flatMap(id => names.get(id) ?? []))].sort((a, b) => a.localeCompare(b))
+    }
+    return { ...cluster, places }
+  })
 }

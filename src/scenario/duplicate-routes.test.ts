@@ -356,6 +356,7 @@ describe('hiding duplicate routes', () => {
     const cluster: StopCluster = {
       id: 'cluster-1',
       anchorStopId: 10,
+      membership: 'agency',
       memberStopIds: [10, 20],
       agencyIds: [1, 2],
       routeIds: [1, 2],

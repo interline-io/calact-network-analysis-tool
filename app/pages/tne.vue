@@ -110,10 +110,11 @@
                 :custom-from="transfers.customFrom"
                 :share-url="transferShareUrl"
                 :stops="transfers.stopIds"
+                :stops-left-out="transfers.stopsLeftOut"
                 :map-stops="transferSection === 'stops' ? transfers.mapStops : []"
                 :map-routes="transferSection === 'stops' ? transfers.mapRoutes : []"
                 :extent="transferExtent"
-                :clustering-off="clusterDistance === 0"
+                :clustering-off="!clusterEnabled"
                 :breakpoints="transfers.breakpoints"
                 :midnight-cut="transfers.midnightCut"
                 :route-choices="transfers.routeChoices"
@@ -134,7 +135,7 @@
                 @open-trips="openReportTrips({ kind: 'route', routeId: $event })"
                 @update:stops="transfers.setStopIds($event)"
                 @reset-stops="transferStopEdits = { added: [], removed: [] }"
-                @enable-clusters="enableClustersForTransfers"
+                @enable-clusters="clusterEnabled = true"
               />
             </template>
           </cal-report>
@@ -442,6 +443,12 @@
         </template>
       </cat-modal>
 
+      <cal-stop-cluster-chaining
+        :scenario-params="scenarioParams"
+        :clusters="scenarioData?.stopClusters"
+        :loading="showLoadingModal || runInFlight > 0 || refetchInFlight > 0"
+      />
+
       <cal-user-asset-save-modal
         v-model:open="showSaveQueryModal"
         route="queries"
@@ -555,7 +562,6 @@ import {
   QUERY_PANEL_WIDTH,
   FILTER_COLLAPSED_WIDTH,
   FILTER_EXPANDED_WIDTH,
-  STOP_CLUSTER_DEFAULT_DISTANCE,
   fmtDate,
   fmtDateRange,
   queryAreaLabel,
@@ -600,7 +606,7 @@ const {
   showAggAreas,
   aggClipMode,
   stopBufferRadius,
-  clusterDistance,
+  clusterEnabled,
 } = scenarioParams.fetchSettings
 const {
   startTime,
@@ -1323,11 +1329,6 @@ if (query.value.transferView || query.value.transferSettings) {
 if (query.value.transferAt) {
   reportTab.value = 'transfers'
 }
-// Turns stop clustering on at its default distance, which refetches only the
-// clusters and keeps the rest of the scenario.
-function enableClustersForTransfers () {
-  clusterDistance.value = STOP_CLUSTER_DEFAULT_DISTANCE
-}
 // Opens the Transfer Analyst at a subject, with the settings closed so the
 // results show first; the Stops & platforms button counts a cluster's stops.
 function openTransfers (subject: TripSubject) {
@@ -1702,6 +1703,10 @@ async function resetFilters () {
     flexColorBy: undefined,
     stopBufferRadius: undefined,
     stopBufferLayer: undefined,
+    clusterDistance: undefined,
+    clusterStops: undefined,
+    clusterMinAgencies: undefined,
+    clusterMaxTransferMinutes: undefined,
     // The Map Display panel, so a cleared scenario doesn't inherit an overlay
     // configured for the last one.
     showAggAreas: undefined,

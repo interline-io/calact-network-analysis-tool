@@ -109,7 +109,7 @@
           </div>
           <div>
             <div class="legend-item legend-cluster-marker" />
-            <div>Transfer hub (click to inspect)</div>
+            <div>Stop cluster (click to inspect)</div>
           </div>
           <div>
             <div class="legend-item legend-cluster-ring" />

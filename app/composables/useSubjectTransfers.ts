@@ -30,7 +30,7 @@ import {
   type TripSubject,
 } from '~~/src/scenario'
 import { scopeDatesToWeekdays } from '~~/src/scenario/route-headway'
-import { TRANSFER_STOP_REACH_METERS, fmtDate, groupBy, timeWindowSeconds, type Weekday, type WeekdayMode } from '~~/src/core'
+import { TRANSFER_MAX_CLUSTER_STOPS, TRANSFER_STOP_REACH_METERS, fmtDate, groupBy, haversineMeters, timeWindowSeconds, type Weekday, type WeekdayMode } from '~~/src/core'
 import {
   parseStopDistance,
   routesById,
@@ -99,7 +99,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
   // The subject's own stops and the other stops of their parent stations, as
   // riders transfer at a station's other platforms too, which a cluster of one
   // stop per agency omits. A cluster's members follow the filters.
-  const subjectStopIds = computed((): number[] => {
+  const allSubjectStopIds = computed((): number[] => {
     const s = toValue(deps.subject)
     const own = s?.kind === 'stop'
       ? (stops.value.has(s.stopId) ? [s.stopId] : [])
@@ -112,6 +112,23 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
       }
     }
     return [...ids]
+  })
+  // Those to start with: all of them, or where a cluster has too many, those
+  // nearest its center.
+  const subjectStopIds = computed((): number[] => {
+    const ids = allSubjectStopIds.value
+    const center = stops.value.get(cluster.value?.anchorStopId ?? -1)?.geometry.coordinates
+    if (ids.length <= TRANSFER_MAX_CLUSTER_STOPS || !center) {
+      return ids
+    }
+    const meters = (id: number) => {
+      const point = stops.value.get(id)?.geometry.coordinates
+      return point ? haversineMeters(center, point) : Number.POSITIVE_INFINITY
+    }
+    return ids.map(id => ({ id, meters: meters(id) }))
+      .sort((a, b) => a.meters - b.meters || a.id - b.id)
+      .slice(0, TRANSFER_MAX_CLUSTER_STOPS)
+      .map(s => s.id)
   })
   // Keeps the same array while the stops are unchanged, so a URL write that
   // changes nothing here doesn't recompute what depends on the stops.
@@ -569,6 +586,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
     customFrom: computed(() => (custom.value ? subjectName.value : undefined)),
     subjectOptions,
     stopIds,
+    stopsLeftOut: computed(() => allSubjectStopIds.value.length - subjectStopIds.value.length),
     setStopIds,
     mapStops,
     mapRoutes,

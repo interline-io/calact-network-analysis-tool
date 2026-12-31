@@ -29,7 +29,7 @@
         <cat-tab-item v-if="fixedRouteEnabled" value="routes" label="Routes" />
         <cat-tab-item v-if="fixedRouteEnabled" value="stops" label="Stops (Individual)" />
         <cat-tab-item v-if="fixedRouteEnabled && hasAggregateLayer" value="stops-aggregated" label="Stops (Aggregated)" />
-        <cat-tab-item v-if="fixedRouteEnabled && hasClusterData" value="stop-clusters" label="Stop Clusters" />
+        <cat-tab-item v-if="fixedRouteEnabled" value="stop-clusters" label="Stop Clusters" />
         <cat-tab-item v-if="fixedRouteEnabled" value="agencies" label="Agencies" />
         <cat-tab-item v-if="hasFlexData" value="flex" label="Flex Areas" />
         <cat-tab-item v-if="fixedRouteEnabled && $slots.transfers" value="transfers" label="Transfer Analyst" />
@@ -95,12 +95,28 @@
       </p>
     </cat-msg>
 
+    <!-- Without clusters: how to get them. -->
+    <cat-msg v-if="activeReportTab === 'stop-clusters' && !hasClusterData" variant="info" :title="clusterEnabled ? 'No stop clusters found' : 'Stop clusters are off'">
+      <template v-if="!clusterEnabled">
+        <p class="mb-3">
+          Stop clusters are places where stops of different agencies are close
+          together, and riders may transfer.
+        </p>
+        <cat-button @click="clusterEnabled = true">
+          Turn on stop clusters
+        </cat-button>
+      </template>
+      <p v-else>
+        No places match the settings under Stop Clusters in the Filter tab.
+      </p>
+    </cat-msg>
+
     <!-- Transfers at one stop or cluster, given by the page. -->
     <slot v-if="isTransfers" name="transfers" />
 
     <!-- One per tab, so each keeps its own filter, sort and page. -->
     <cal-datagrid
-      v-else
+      v-else-if="activeReportTab !== 'stop-clusters' || hasClusterData"
       :key="activeReportTab"
       v-model:view="activeTableView"
       :table-report="activeTableReport"
@@ -177,42 +193,31 @@
           <cat-icon icon="alert" size="small" />
         </cat-tooltip>
       </template>
-      <!-- A stop's visits, and a cluster by name, open their trips. The
-           aggregated stops table has the same visits column but no one stop. -->
+      <!-- A stop's or a cluster's visits open their trips. The aggregated stops
+           table has the same visits column but no one stop. -->
       <template #column-visit_count_total="{ value, row }">
         <button
-          v-if="activeReportTab === 'stops' && value != null && row.id != null"
+          v-if="value != null && visitsSubject(row)"
           type="button"
           class="cal-report-cell-button"
-          title="View this stop's trips"
-          @click="emit('openTrips', { kind: 'stop', stopId: row.id })"
+          title="View trips"
+          @click="emit('openTrips', visitsSubject(row)!)"
         >
           {{ value }}
           <cat-icon icon="arrow-expand" size="small" class="cal-report-drill-icon" />
         </button>
         <span v-else>{{ value }}</span>
       </template>
-      <template #column-cluster="{ value, row }">
-        <button
-          v-if="value && row.id != null"
-          type="button"
-          class="cal-report-cell-button"
-          title="View this cluster's trips"
-          @click="emit('openTrips', { kind: 'cluster', clusterId: row.id })"
-        >
-          {{ value }}
-          <cat-icon icon="arrow-expand" size="small" class="cal-report-drill-icon" />
-        </button>
-        <span v-else>{{ value }}</span>
-        <button
-          v-if="value && row.id != null"
-          type="button"
-          class="cal-report-cell-button ml-3"
-          title="Open this cluster in Transfer Analyst"
+      <!-- The cluster's transfers. The grid's hidden sizing row shows the button
+           too, for its width. -->
+      <template #column-transfers="{ row }">
+        <cat-button
+          size="small"
+          icon-left="transit-transfer"
           @click="emit('openTransfers', { kind: 'cluster', clusterId: row.id })"
         >
-          Transfer Analyst
-        </button>
+          Analyze transfers
+        </cat-button>
       </template>
       <template
         v-for="key of fareAmountColumns"
@@ -251,7 +256,7 @@
 import type { TripDetailsTab } from './trip-details.vue'
 import type { DatagridRowAction, DatagridView } from './datagrid.vue'
 import { getFeedOnestopId, stopToStopCsv, stopGeoAggregateCsv, routeToRouteCsv, agencyToAgencyCsv, routesById, formatFareAmount, type Route, type Stop, type Agency } from '~~/src/tl'
-import { duplicateTripsLabel, stopClusterCsv, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, stopClusterColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
+import { duplicateTripsLabel, stopClusterCsv, buildStopClusterColumns, type ScenarioFilterResult, type TripSubject, type BufferDetailsKind, type BufferDetailsPayload, buildRouteColumns, buildStopColumns, buildStopGeoAggregateColumns, buildAgencyColumns, flexAreaColumns, flexFeatureToCsv, crossrefKey, crossrefReportTab, reportRowKey, reportRowLabel, reportRowTarget, REPORT_TAB_DISPLAY_MODES, type CrossrefTarget, type ReportTab } from '~~/src/scenario'
 import { fmtDate, formatGtfsTime, formatDuration, formatCensusValue, toFiniteNumber, CENSUS_COLUMNS, HIERARCHICAL_TIGER_LAYERS, layerNeedsNoRadius, type Feature, type FilterTag, type TableReport } from '~~/src/core'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 
@@ -270,7 +275,7 @@ const props = defineProps<{
 
 const { onlyWithStops, dataDisplayMode, isAllDayMode } = props.scenarioParams.display
 const { startDate, endDate, geoDatasetName, tableDatasetName } = props.scenarioParams.inputs
-const { aggregateLayer, stopBufferRadius, stopBufferLayer } = props.scenarioParams.fetchSettings
+const { aggregateLayer, stopBufferRadius, stopBufferLayer, clusterEnabled } = props.scenarioParams.fetchSettings
 const { fixedRouteEnabled } = props.scenarioParams.filters
 
 const emit = defineEmits<{
@@ -412,6 +417,19 @@ function handleRouteDrill (routeId: number, tab: TripDetailsTab) {
   }
 }
 
+// Whose trips a row's visits open: a stop's or a cluster's. The grid's hidden
+// sizing row has no id.
+function visitsSubject (row: Record<string, any>): TripSubject | undefined {
+  if (row.id == null) {
+    return undefined
+  }
+  switch (activeReportTab.value) {
+    case 'stops': return { kind: 'stop', stopId: row.id }
+    case 'stop-clusters': return { kind: 'cluster', clusterId: row.id }
+    default: return undefined
+  }
+}
+
 // Fare amounts (#454), numeric in the data so they sort by value.
 const fareAmountColumns = ['fare_min', 'fare_max']
 
@@ -536,7 +554,7 @@ const hasAggregateLayer = computed(() => {
   return aggregateLayer.value !== '' && aggregateLayer.value !== 'none'
 })
 
-// the Stop Clusters tab only appears when the scenario produced clusters.
+// The Stop Clusters tab says how to find clusters when the scenario has none.
 const hasClusterData = computed(() => (props.scenarioFilterResult?.stopClusters?.length ?? 0) > 0)
 // Keyed on all flex areas, not the filtered rows, so a filter that matches no
 // areas shows an empty table instead of hiding the tab.
@@ -560,12 +578,6 @@ watch(activeReportTab, (tab) => {
 // its tab gone, the report switches tabs.
 watch(hasAggregateLayer, (has) => {
   if (!has && activeReportTab.value === 'stops-aggregated') {
-    activeReportTab.value = 'stops'
-  }
-}, { immediate: true })
-
-watch(hasClusterData, (has) => {
-  if (!has && activeReportTab.value === 'stop-clusters') {
     activeReportTab.value = 'stops'
   }
 }, { immediate: true })
@@ -604,6 +616,9 @@ const bufferAggregationActive = computed(() => {
 })
 
 const stopGeoAggregateColumns = computed(() => buildStopGeoAggregateColumns(isAllDayMode.value, bufferAggregationActive.value))
+
+// Apart from the rows, as the grid drops its sort and filter with new columns.
+const stopClusterReportColumns = computed(() => buildStopClusterColumns(isAllDayMode.value, stopBufferRadius.value > 0))
 
 const agencyColumns = computed(() => buildAgencyColumns(stopBufferRadius.value > 0))
 
@@ -674,17 +689,16 @@ const flexReportData = computed((): TableReport => {
   }
 })
 
-const stopClusterReportData = computed((): TableReport => {
-  const stopById = new Map<number, Stop>()
-  for (const s of props.scenarioFilterResult?.stops || []) {
-    stopById.set(s.id, s)
-  }
-  return {
-    data: stopClusterCsv(props.scenarioFilterResult?.stopClusters || [], stopById, routeLookup.value),
-    columns: stopClusterColumns,
-  }
-})
-
+const clusterRows = computed(() => stopClusterCsv(
+  props.scenarioFilterResult?.stopClusters || [],
+  new Map<number, Stop>((props.scenarioFilterResult?.stops || []).map(s => [s.id, s])),
+  routeLookup.value,
+  props.scenarioFilterResult?.clusterBufferGeographies,
+))
+const stopClusterReportData = computed((): TableReport => ({
+  data: clusterRows.value,
+  columns: stopClusterReportColumns.value,
+}))
 const activeTableReport = computed((): TableReport => {
   switch (activeReportTab.value) {
     case 'routes':

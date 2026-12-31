@@ -30,6 +30,8 @@ import {
   runFeedVersionsPhase,
   runBufferPasses,
   runStopClustersPhase,
+  type ClusterDemographicsConfig,
+  type ClusterMembership,
   type StopCluster,
   runStopsPhase,
   runStopCensusPhase,
@@ -100,6 +102,8 @@ export interface ScenarioConfig extends QueryArea {
   // Stop clustering. > 0 (meters) enables the stop-clusters phase; 0/unset disables.
   // The max-transfer-time filter is client-side, so it's not part of the fetch config.
   stopClusterDistance?: number
+  // Which stops a cluster takes; one per agency when unset.
+  stopClusterMembership?: ClusterMembership
 }
 
 // Which phases a browse config enables — the derived plan for runs that don't
@@ -140,6 +144,14 @@ export function phaseEnabled (phase: ScenarioPhaseName, config: ScenarioConfig):
   return PHASE_ENABLED[phase](config)
 }
 
+// The demographics to load around each stop cluster: on the buffers' terms, as
+// they share the stop radius.
+export function clusterDemographics (config: ScenarioConfig): ClusterDemographicsConfig | undefined {
+  return phaseEnabled('buffers', config)
+    ? { radius: config.stopBufferRadius!, layer: config.stopBufferLayer || STOP_BUFFER_DEFAULT_LAYER, tableDatasetName: config.tableDatasetName! }
+    : undefined
+}
+
 // The enabled phases for a browse config, in pipeline order. Runs with a
 // fixed phase set declare a plan instead (ScenarioFetcher's `plan`).
 export function scenarioPhasePlan (config: ScenarioConfig): ScenarioPhaseName[] {
@@ -166,8 +178,10 @@ export interface ScenarioFilter {
   // selectedFareCategories.
   fareMax?: number
   fareMin?: number
-  // max transfer time (minutes) for the client-side temporal cluster
-  // prune. 0/undefined leaves the proximity clusters unfiltered.
+  // Hide stop clusters of fewer agencies than this. Every cluster has 2.
+  clusterMinAgencies?: number
+  // Hide stop clusters where no two agencies depart within this many minutes of
+  // each other; 0/undefined = off.
   clusterMaxTransferMinutes?: number
   // Hide duplicates of a route published in more than one feed
   // (duplicate-routes.ts). On unless false.
@@ -203,6 +217,9 @@ export interface ScenarioData {
   // cross-agency transfer-hub clusters (proximity + assignment). The
   // max-transfer-time filter is applied later, client-side, in scenario-filter.
   stopClusters?: StopCluster[]
+  // The census geographies within the stop radius of each cluster, by
+  // cluster id: the server unions the buffers of all its stops.
+  clusterBufferGeographies?: Map<string, BufferGeographyIntersection[]>
   // Standard-fare summary per route id, from the fares phase. A route with no
   // entry has not loaded yet, or its feed version's fare query failed.
   routeFares?: Map<number, RouteFareSummary>
@@ -260,6 +277,8 @@ export interface ScenarioProgress {
     aggregationBufferGeographies?: BufferGeographyIntersection[]
     // the full set of derived clusters (recomputed each time, not merged).
     stopClusters?: StopCluster[]
+    // Sent after the clusters they belong to.
+    clusterBufferGeographies?: [string, BufferGeographyIntersection[]][]
     // Route id -> standard-fare summary, one batch per feed version.
     routeFares?: [number, RouteFareSummary][]
     // Route id -> its comparisons with similar routes, in one event, which
@@ -485,7 +504,7 @@ export class ScenarioFetcher {
     // Clusters re-query the same stop set (with nearby_stops neighbors) rather
     // than reusing stopIds, so they only need the feed-version refs + bbox.
     if (enabled.has('stop-clusters')) {
-      await this.fetchStopClusters(fvRefs)
+      await this.fetchStopClusters(fvRefs, onError)
     }
     logMemory('after-stop-clusters')
     return stopIds
@@ -556,7 +575,7 @@ export class ScenarioFetcher {
 
   // Config projection around the stop-clusters phase. Gating is the plan's
   // job; the guard is type narrowing that only fires on a plan/config bug.
-  private async fetchStopClusters (fvRefs: FeedVersionRef[]): Promise<void> {
+  private async fetchStopClusters (fvRefs: FeedVersionRef[], onError: (error: any) => void): Promise<void> {
     const distance = this.config.stopClusterDistance ?? 0
     if (distance <= 0) {
       console.warn('[stop-clusters] planned without a stopClusterDistance — skipping')
@@ -569,9 +588,12 @@ export class ScenarioFetcher {
         geoDatasetName: this.config.geoDatasetName,
         maxDistanceMeters: distance,
         stopLimit: this.config.stopLimit,
+        membership: this.config.stopClusterMembership,
+        demographics: clusterDemographics(this.config),
       },
       this.client,
       this.emit,
+      { onError },
     )
   }
 }
@@ -634,6 +656,7 @@ export class ScenarioDataReceiver {
       agencyBufferGeographies: new Map<number, BufferGeographyIntersection[]>(),
       aggregationBufferGeographies: [],
       stopClusters: [],
+      clusterBufferGeographies: new Map<string, BufferGeographyIntersection[]>(),
       routeFares: new Map<number, RouteFareSummary>(),
     }
   }
@@ -705,10 +728,12 @@ export class ScenarioDataReceiver {
         this.accumulatedData.aggregationBufferGeographies.push(...p.aggregationBufferGeographies)
       }
       // Clusters are emitted as one complete set per run, so replace rather
-      // than append — a distance refetch supersedes the previous clusters.
+      // than append — a cluster refetch supersedes the previous clusters.
       if (p.stopClusters) {
+        this.clearStopClusters()
         this.accumulatedData.stopClusters = p.stopClusters
       }
+      mergeIntoMap(p.clusterBufferGeographies, this.accumulatedData.clusterBufferGeographies)
     }
 
     return this.callbacks.onProgress?.(progress)
@@ -732,10 +757,16 @@ export class ScenarioDataReceiver {
     }
   }
 
-  // Reset before a cluster-distance refetch so stale clusters don't linger if
+  // Reset before a radius/layer refetch of the clusters loaded.
+  clearClusterDemographics (): void {
+    this.accumulatedData.clusterBufferGeographies = new Map()
+  }
+
+  // Reset before a cluster refetch so stale clusters don't linger if
   // the new run errors before emitting.
   clearStopClusters (): void {
     this.accumulatedData.stopClusters = []
+    this.clearClusterDemographics()
   }
 
   // Reset before an aggregate-layer refetch so the previous layer's geographies

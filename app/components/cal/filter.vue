@@ -129,8 +129,21 @@
       >
         <cal-filter-fixed-route
           :scenario-params="props.scenarioParams"
-          :scenario-filter-result="props.scenarioFilterResult"
           :census-geography-layer-options="props.censusGeographyLayerOptions"
+        />
+      </div>
+
+      <!-- STOP CLUSTERS -->
+      <div
+        v-if="activeTab === 'stop-clusters'"
+        id="cal-filter-panel-stop-clusters"
+        role="tabpanel"
+        aria-labelledby="cal-filter-tab-stop-clusters"
+        tabindex="0"
+      >
+        <cal-filter-stop-clusters
+          :scenario-params="props.scenarioParams"
+          :scenario-filter-result="props.scenarioFilterResult"
         />
       </div>
 
@@ -215,6 +228,7 @@ const menuItems = [
   { icon: 'calendar-blank', label: 'Timeframes', tab: 'timeframes' },
   { icon: 'domain', label: 'Modes & Agencies', tab: 'agencies' },
   { icon: 'bus', label: 'Fixed-Route Services', tab: 'transit-layers', requiresFixedRoute: true },
+  { icon: 'google-circles-communities', label: 'Stop Clusters', tab: 'stop-clusters', requiresFixedRoute: true },
   { icon: 'bus-marker', label: 'Flex Services', tab: 'flex-services', requiresFlex: true },
   { icon: 'cash', label: 'Fares', tab: 'fares' },
   { icon: 'layers-outline', label: 'Map Display', tab: 'data-display' },

@@ -197,6 +197,9 @@ export const TRANSFER_WALK_SECONDS_PER_METER = 1
 // How far a stop may lie from the middle of the subject's own stops, in
 // meters, and still be picked for the Transfer Analyst.
 export const TRANSFER_STOP_REACH_METERS = 800
+// The most of a cluster's stops the Transfer Analyst starts with: it asks for
+// the distance between every pair, and a chained cluster can hold hundreds.
+export const TRANSFER_MAX_CLUSTER_STOPS = 40
 
 export const DEFAULT_TIME_WINDOW = {
   start: '06:00:00',
@@ -333,11 +336,16 @@ export const STOP_BUFFER_DEFAULT_RADIUS = 402
 // available wherever it's loaded; tract is kept as the default for stability.
 export const STOP_BUFFER_DEFAULT_LAYER = 'tract'
 
-// Seeded when the user enables a stop-clustering control: distance (meters, the
-// PostGIS nearby_stops radius) on enabling clustering, transfer time (minutes) on
-// enabling the optional prune. The prune is off (0) by default — proximity alone.
+// The distance (meters, the PostGIS nearby_stops radius) that turning stop
+// clustering on starts at.
 export const STOP_CLUSTER_DEFAULT_DISTANCE = 100
-export const STOP_CLUSTER_DEFAULT_MAX_TRANSFER_MINUTES = 60
+// A chained cluster of more stops than this makes the page ask whether to keep
+// chaining. Chaining suits rural areas: across Oregon outside Portland, Salem
+// and Eugene, the largest cluster has 12 stops at 100 m and 31 at 200 m, while
+// at 200 m downtown Portland is one cluster of 141.
+export const STOP_CLUSTER_CHAINED_MAX_STOPS = 100
+// The fewest agencies a cluster can have, and so the agency filter's default.
+export const STOP_CLUSTER_MIN_AGENCIES = 2
 
 // Comparing a route with its duplicates in other feeds (src/scenario/route-match.ts),
 // which decides the duplicate routes the result filter hides. Two trip runs match when they start

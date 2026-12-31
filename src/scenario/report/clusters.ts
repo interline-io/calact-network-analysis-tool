@@ -1,35 +1,12 @@
-// The Stop Clusters report: its columns, and one row per cluster.
+// The Stop Clusters report: one row per cluster, counting the stops it holds,
+// as many as the cluster membership setting takes. No stop is in two clusters.
 
-import { routeTypeNames, type TableColumn } from '../../core'
-import type { RouteGql, Stop } from '../../tl'
+import { apportionBuffer, routeTypeNames, type TableColumn } from '../../core'
+import type { BufferGeographyIntersection, RouteGql, Stop } from '../../tl'
 import type { StopCluster } from '../phases/cluster-groups'
 import { CLUSTER_NAMING_RULE } from '../phases/cluster-names'
-
-// one row per cross-agency transfer-hub cluster.
-export const stopClusterColumns: TableColumn[] = [
-  {
-    key: 'cluster',
-    label: 'Cluster',
-    sortable: true,
-    tooltip: `${CLUSTER_NAMING_RULE} A row's menu shows how its name was chosen.`,
-  },
-  {
-    key: 'agencies_count',
-    label: 'Agencies',
-    sortable: true,
-    tooltip: 'Number of distinct agencies meeting at this cluster.',
-  },
-  { key: 'agencies', label: 'Agency Names', sortable: true },
-  {
-    key: 'stops_count',
-    label: 'Stops',
-    sortable: true,
-    tooltip: 'Number of member stops in the cluster.',
-  },
-  { key: 'routes_count', label: 'Routes', sortable: true },
-  { key: 'routes_modes', label: 'Modes', sortable: true },
-  { key: 'member_stops', label: 'Member Stops', sortable: false },
-]
+import { buildCensusColumns } from './tables'
+import { routeLabel } from './transfers'
 
 export interface StopClusterCsv {
   id: string
@@ -39,54 +16,80 @@ export interface StopClusterCsv {
   stops_count: number
   routes_count: number
   routes_modes: string
-  member_stops: string
-  [key: string]: string | number
+  visit_count_total: number
+  places: string
+  counties: string
+  urban_areas: string
+  route_names: string
+  stop_names: string
+  // The cluster's center, for the CSV.
+  center_lon?: number
+  center_lat?: number
+  [key: string]: string | number | null | undefined
 }
 
-/**
- * Flatten clusters into report rows, resolving member stop ids to names and
- * deriving agency/route/mode sets from the already-loaded stop data.
- */
+export function buildStopClusterColumns (allDay: boolean, includeCensus: boolean): TableColumn[] {
+  const acrossDays = allDay ? 'across all calendar days' : 'across all calendar days and hours'
+  const cols: TableColumn[] = [
+    { key: 'cluster', label: 'Cluster', sortable: true, tooltip: `${CLUSTER_NAMING_RULE} A row's menu shows how its name was chosen.` },
+    { key: 'transfers', label: 'Transfers', sortable: false },
+    { key: 'agencies_count', label: 'Agencies', sortable: true, numeric: true, tooltip: 'Number of distinct agencies meeting at this cluster.' },
+    { key: 'stops_count', label: 'Stops', sortable: true, numeric: true, tooltip: 'Number of stops in the cluster, as set under Stop Clusters in the Filter tab.' },
+    { key: 'routes_count', label: 'Routes', sortable: true, numeric: true, tooltip: 'Routes serving any of the cluster\'s stops. Not currently filtered by the route, agency, or timeframe filters.' },
+    { key: 'visit_count_total', label: 'Total Visits During Time Period', sortable: true, numeric: true, tooltip: `The sum of all visits at the cluster's stops by any route ${acrossDays} included within the current filters. Not currently filtered by the route or agency filters.` },
+    { key: 'agencies', label: 'Agency Names', sortable: true, clip: true },
+    { key: 'routes_modes', label: 'Modes', sortable: true },
+    { key: 'places', label: 'Places', sortable: true, tooltip: 'Census places, such as cities and towns, that the cluster\'s stops are in.' },
+    { key: 'counties', label: 'Counties', sortable: true },
+    { key: 'urban_areas', label: 'Urban Areas', sortable: true, tooltip: 'Census urban areas that the cluster\'s stops are in. Blank outside them, or where the census dataset has none.' },
+  ]
+  if (includeCensus) {
+    cols.push(...buildCensusColumns(true))
+  }
+  cols.push(
+    { key: 'route_names', label: 'Route Names', sortable: false, clip: true },
+    { key: 'stop_names', label: 'Stop Names', sortable: false, clip: true },
+  )
+  return cols
+}
+
+// One comparer for every name, as making one per comparison is slow.
+const byName = new Intl.Collator(undefined, { numeric: true }).compare
+
+// The clusters as report rows, those with the most agencies and then the most
+// visits first. Demographics cover the ground within the stop radius of any of
+// a cluster's stops, as they were loaded.
 export function stopClusterCsv (
   clusters: StopCluster[],
   stopById: Map<number, Stop>,
   routeLookup: Map<number, RouteGql>,
+  bufferGeographies?: Map<string, BufferGeographyIntersection[]>,
 ): StopClusterCsv[] {
+  const names = (values: Iterable<string>) => [...new Set(values)].sort(byName).join(', ')
   return clusters.map((cluster): StopClusterCsv => {
-    const agencies = new Set<string>()
-    const agencyIds = new Set<number>()
-    const modes = new Set<number>()
-    const routeIds = new Set<number>()
-    const memberStops: string[] = []
-    for (const sid of cluster.memberStopIds) {
-      const stop = stopById.get(sid)
-      if (!stop) {
-        continue
-      }
-      memberStops.push(stop.stop_name ? `${stop.stop_name} (${stop.stop_id})` : stop.stop_id)
-      for (const rs of stop.route_stops || []) {
-        routeIds.add(rs.route_id)
-        // Counted by id: two feeds can name different agencies the same thing.
-        agencyIds.add(rs.agency_id)
-        const route = routeLookup.get(rs.route_id)
-        if (!route) {
-          continue
-        }
-        if (route.agency.agency_name) {
-          agencies.add(route.agency.agency_name)
-        }
-        modes.add(route.route_type)
-      }
-    }
+    const stops = cluster.memberStopIds.map(id => stopById.get(id)).filter(s => !!s)
+    const routes = cluster.routeIds.map(id => routeLookup.get(id)).filter(r => !!r)
+    const [lon, lat] = stopById.get(cluster.anchorStopId)?.geometry?.coordinates ?? []
+    const buffer = bufferGeographies?.get(cluster.id)
     return {
       id: cluster.id,
       cluster: cluster.name,
-      agencies_count: agencyIds.size,
-      agencies: [...agencies].join(', '),
-      stops_count: cluster.memberStopIds.length,
-      routes_count: routeIds.size,
-      routes_modes: [...modes].map(m => routeTypeNames.get(m) || 'Unknown').join(', '),
-      member_stops: memberStops.join('; '),
+      // Counted by id: two feeds can name different agencies the same thing.
+      agencies_count: cluster.agencyIds.length,
+      agencies: names(routes.map(r => r.agency.agency_name).filter(Boolean)),
+      stops_count: stops.length,
+      routes_count: cluster.routeIds.length,
+      routes_modes: names(routes.map(r => routeTypeNames.get(r.route_type) || 'Unknown')),
+      visit_count_total: stops.reduce((sum, s) => sum + (s.visits?.total?.visit_count || 0), 0),
+      places: (cluster.places?.place ?? []).join('; '),
+      counties: (cluster.places?.county ?? []).join('; '),
+      urban_areas: (cluster.places?.uac20 ?? []).join('; '),
+      route_names: names(routes.map(r => routeLabel(r))),
+      stop_names: stops.map(s => s.stop_name ? `${s.stop_name} (${s.stop_id})` : s.stop_id).join('; '),
+      center_lon: lon,
+      center_lat: lat,
+      // Null where none loaded, as a CSV's columns come from its first row.
+      ...(bufferGeographies?.size ? apportionBuffer(buffer ?? []).values : {}),
     }
-  })
+  }).sort((a, b) => b.agencies_count - a.agencies_count || b.visit_count_total - a.visit_count_total || a.cluster.localeCompare(b.cluster))
 }

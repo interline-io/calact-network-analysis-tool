@@ -1,8 +1,10 @@
+import { CLUSTER_MEMBERSHIPS, type ClusterMembership } from '~~/src/scenario'
 import { computed, type WritableComputedRef } from 'vue'
 import {
   AGG_CLIP_MODE_OPTIONS,
   STOP_BUFFER_DEFAULT_LAYER,
   STOP_BUFFER_DEFAULT_RADIUS,
+  STOP_CLUSTER_DEFAULT_DISTANCE,
   type AggClipMode,
 } from '~~/src/core'
 import type { QuerySource } from './pendingQuery'
@@ -24,8 +26,12 @@ export interface ScenarioFetchSettings {
   stopBufferRadius: WritableComputedRef<number>
   stopBufferLayer: WritableComputedRef<string>
   // Stop clustering — distance in meters; 0 disables the feature (drives
-  // the stop-clusters fetch phase). The enable checkbox derives from this.
+  // the stop-clusters fetch phase).
   clusterDistance: WritableComputedRef<number>
+  // Whether it is on; turning it on starts at the default distance.
+  clusterEnabled: WritableComputedRef<boolean>
+  // Which stops near one another a cluster takes.
+  clusterMembership: WritableComputedRef<ClusterMembership>
   aggregateLayer: WritableComputedRef<string>
   // The census overlay and how it measures each geography: a run fetches
   // the clipped outlines that the overlay draws.
@@ -105,6 +111,20 @@ export function createScenarioFetchSettings (source: QuerySource): ScenarioFetch
     }
   })
 
+  const clusterEnabled = computed<boolean>({
+    get: () => clusterDistance.value > 0,
+    set: (on) => {
+      if (on !== clusterEnabled.value) {
+        clusterDistance.value = on ? STOP_CLUSTER_DEFAULT_DISTANCE : 0
+      }
+    }
+  })
+
+  const clusterMembership = computed<ClusterMembership>({
+    get: () => CLUSTER_MEMBERSHIPS.find(m => m === query.value.clusterStops?.toString()) ?? 'agency',
+    set: (v) => { setQuery({ clusterStops: v === 'agency' ? undefined : v }) }
+  })
+
   const aggregateLayer = computed<string>({
     get: () => query.value.aggregateLayer?.toString() || 'tract',
     set: (v) => { setQuery({ aggregateLayer: v }) }
@@ -134,6 +154,8 @@ export function createScenarioFetchSettings (source: QuerySource): ScenarioFetch
     stopBufferRadius,
     stopBufferLayer,
     clusterDistance,
+    clusterEnabled,
+    clusterMembership,
     aggregateLayer,
     showAggAreas,
     aggClipMode,

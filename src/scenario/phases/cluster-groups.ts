@@ -3,7 +3,7 @@
 // Stop.nearby_stops) already say which stops are within the max distance. Runs
 // server-side, in the stop-clusters phase.
 
-import { haversineMeters } from '~~/src/core'
+import { haversineMeters, STOP_CLUSTER_MIN_AGENCIES } from '~~/src/core'
 import { rankClusterNames, type ClusterNameCandidate, type NamedStop } from './cluster-names'
 
 /** Minimal per-stop input for clustering, decoupled from GraphQL types. */
@@ -23,11 +23,16 @@ export interface ClusterInputStop {
   point?: number[]
 }
 
-/** Per-stop agency/route metadata, used when re-deriving a pruned cluster. */
-export interface StopClusterMeta {
-  agencyIds: number[]
-  routeIds: number[]
-}
+// The census layers that say where a cluster is.
+export const CLUSTER_PLACE_LAYERS = ['place', 'county', 'uac20'] as const
+export type ClusterPlaceLayer = typeof CLUSTER_PLACE_LAYERS[number]
+
+// Which stops a cluster takes:
+//  - 'agency': as few as bring its agencies together, about one per agency
+//  - 'distance': every stop within the distance of its anchor
+//  - 'chained': every stop within the distance of any other in it (TNExT's hubs)
+export const CLUSTER_MEMBERSHIPS = ['agency', 'distance', 'chained'] as const
+export type ClusterMembership = typeof CLUSTER_MEMBERSHIPS[number]
 
 /** A computed cross-agency transfer-hub cluster. Lean + JSON-serializable. */
 export interface StopCluster {
@@ -35,14 +40,16 @@ export interface StopCluster {
   id: string
   /**
    * The stop the cluster ball is centered on (the map circle centers here); a
-   * member when the cluster is built. The max-transfer-time prune keeps it, and
-   * the name, as members drop: the hub keeps its circle and its name. It moves
-   * only when removing routes takes its stop out of the results
-   * (restrictClustersToStops).
+   * member when the cluster is built. It moves only when removing routes takes
+   * its stop out of the results (restrictClustersToStops).
    */
   anchorStopId: number
-  /** Member stop ids (one representative stop per agency; >= 2). */
+  /** Which stops it takes; see ClusterMembership. */
+  membership: ClusterMembership
+  /** Member stop ids (>= 2). */
   memberStopIds: number[]
+  /** The names of the census places, counties and urban areas its stops are in. */
+  places?: Partial<Record<ClusterPlaceLayer, string[]>>
   /** Distinct agency ids present across member stops (>= 2). */
   agencyIds: number[]
   /** Distinct route ids present across member stops. */
@@ -123,6 +130,7 @@ function buildCluster (
   memberStopIds: number[],
   byId: Map<number, ClusterInputStop>,
   maxDistanceMeters: number,
+  membership: ClusterMembership,
 ): StopCluster {
   const agencyIds = new Set<number>()
   const routeIds = new Set<number>()
@@ -142,6 +150,7 @@ function buildCluster (
   return {
     id: `cluster:${anchor}`,
     anchorStopId: anchor,
+    membership,
     memberStopIds: [...memberStopIds].sort((a, b) => a - b),
     agencyIds: [...agencyIds].sort((a, b) => a - b),
     routeIds: [...routeIds].sort((a, b) => a - b),
@@ -168,20 +177,23 @@ function namedStops (ids: number[], anchor: number, byId: Map<number, ClusterInp
 /**
  * Group nearby stops into cross-agency transfer-hub clusters.
  *
- * Each candidate cluster is an "anchor ball": a stop plus its in-distance
- * neighbors (so a circle of radius = maxDistanceMeters centered on the anchor
- * contains every member). Within a ball, one representative stop is chosen per
- * agency. Clusters are assigned greedily — repeatedly take the largest valid
+ * Chained clusters are worked out apart (chainedClusters). Otherwise, each
+ * candidate cluster is an "anchor ball": a stop plus its in-distance neighbors
+ * (so a circle of radius = maxDistanceMeters centered on the anchor contains
+ * every member). Within a ball, one representative stop is chosen per agency to
+ * rank it, and the membership says whether its other stops join. Clusters are assigned greedily — repeatedly take the largest valid
  * candidate, emit it, remove its stops from the pool, and recompute — so the
  * result is disjoint (no stop in two clusters) and prefers larger hubs.
  *
  * @param stops - per-stop agency/route/neighbor data (neighbors from PostGIS)
  * @param maxDistanceMeters - the distance used, stamped on each cluster
+ * @param membership - which of the stops near an anchor its cluster takes
  * @returns disjoint clusters, each with >= 2 member stops and >= 2 agencies
  */
 export function deriveStopClusters (
   stops: ClusterInputStop[],
   maxDistanceMeters: number,
+  membership: ClusterMembership = 'agency',
 ): StopCluster[] {
   const byId = new Map<number, ClusterInputStop>()
   for (const s of stops) {
@@ -207,6 +219,10 @@ export function deriveStopClusters (
       link(s.id, n)
       link(n, s.id)
     }
+  }
+
+  if (membership === 'chained') {
+    return chainedClusters(byId, adj, maxDistanceMeters)
   }
 
   const pool = new Set<number>(byId.keys())
@@ -246,18 +262,65 @@ export function deriveStopClusters (
   // is the difference between seconds and milliseconds.
   while (candidates.size > 0) {
     const best = [...candidates.values()].reduce((a, b) => compareCandidates(b, a) < 0 ? b : a)
-    clusters.push(buildCluster(best.anchor, best.members, byId, maxDistanceMeters))
-    for (const id of best.members) {
+    // Every stop left near the anchor, or only those chosen to bring the
+    // agencies together. A stop no route serves adds nothing.
+    const members = membership === 'distance'
+      ? [best.anchor, ...(adj.get(best.anchor) ?? [])].filter(id => pool.has(id) && byId.get(id)!.routeIds.length > 0)
+      : best.members
+    clusters.push(buildCluster(best.anchor, members, byId, maxDistanceMeters, membership))
+    for (const id of members) {
       pool.delete(id)
       candidates.delete(id)
     }
-    new Set(best.members.flatMap(id => [...(adj.get(id) ?? [])].filter(n => pool.has(n)))).forEach(consider)
+    new Set(members.flatMap(id => [...(adj.get(id) ?? [])].filter(n => pool.has(n)))).forEach(consider)
   }
   return clusters
 }
 
+// Clusters as TNExT's hub reports group stops: any stop within the distance of
+// one already in the cluster joins it, whatever its agency, so a cluster can
+// reach well past the distance. The anchor is the stop with the most neighbors.
+function chainedClusters (
+  byId: Map<number, ClusterInputStop>,
+  adj: Map<number, Set<number>>,
+  maxDistanceMeters: number,
+): StopCluster[] {
+  const served = (id: number) => byId.get(id)!.routeIds.length > 0
+  const seen = new Set<number>()
+  const clusters: StopCluster[] = []
+  for (const start of byId.keys()) {
+    if (seen.has(start) || !served(start)) {
+      continue
+    }
+    seen.add(start)
+    const members = [start]
+    // Grows as it is read, until no member has a new neighbor.
+    for (const id of members) {
+      for (const n of adj.get(id) ?? []) {
+        if (!seen.has(n) && served(n)) {
+          seen.add(n)
+          members.push(n)
+        }
+      }
+    }
+    if (new Set(members.flatMap(id => byId.get(id)!.agencyIds)).size < STOP_CLUSTER_MIN_AGENCIES || members.length < MIN_CLUSTER_MEMBERS) {
+      continue
+    }
+    const degree = (id: number) => adj.get(id)?.size ?? 0
+    const anchor = members.reduce((best, id) => (degree(id) - degree(best) || best - id) > 0 ? id : best)
+    clusters.push(buildCluster(anchor, members, byId, maxDistanceMeters, 'chained'))
+  }
+  return clusters.sort((a, b) => b.agencyIds.length - a.agencyIds.length || a.anchorStopId - b.anchorStopId)
+}
+
+/** The agencies and routes at a stop, or at several. */
+export interface StopClusterMeta {
+  agencyIds: number[]
+  routeIds: number[]
+}
+
 // Distinct route and agency ids serving a stop, both carried on the association
-// row. Shared by the client-side prune and the server-side cluster phase.
+// row. Shared by the client-side filter and the server-side cluster phase.
 export function stopRouteAgencyIds (routeStops?: { route_id: number, agency_id: number }[]): StopClusterMeta {
   const agencyIds = new Set<number>()
   const routeIds = new Set<number>()

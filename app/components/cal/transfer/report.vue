@@ -149,9 +149,9 @@
           <p>Choose a station or stop cluster above, or:</p>
           <ul>
             <li>On the map, click a stop{{ hasClusters ? ' or cluster' : '' }} and choose Enter Transfer Analyst.</li>
-            <!-- The Stop Clusters tab shows only when there are clusters. -->
+            <!-- The Stop Clusters tab has rows only when there are clusters. -->
             <li v-if="hasClusters">
-              In Stop Clusters, use a row's Transfer Analyst link.
+              In Stop Clusters, choose Analyze transfers in a cluster's row.
             </li>
           </ul>
         </cat-msg>
@@ -183,6 +183,10 @@
         Details for {{ missingDetails.toLocaleString() }} {{ missingDetails === 1 ? 'trip' : 'trips' }} could not be found, so {{ missingDetails === 1 ? 'its' : 'their' }} transfers are left out.
       </p>
 
+      <!-- A cluster too large to pick whole. -->
+      <p v-if="stopsLeftOut > 0" class="has-text-grey mb-4">
+        This cluster has {{ (TRANSFER_MAX_CLUSTER_STOPS + stopsLeftOut).toLocaleString() }} stops, too many to analyze at once. The {{ TRANSFER_MAX_CLUSTER_STOPS }} nearest its center are picked. To change them, use Stops & platforms.
+      </p>
       <p v-if="stops.length === 0" class="has-text-grey mb-4">
         No stops are picked; pick some under Stops & platforms.
       </p>
@@ -340,7 +344,7 @@ import {
   type TransferSettings,
   type TransferSummaryGridRow,
 } from '~~/src/scenario'
-import { formatGtfsTime, formatServiceDate, type TableColumn, type TableReport } from '~~/src/core'
+import { TRANSFER_MAX_CLUSTER_STOPS, formatGtfsTime, formatServiceDate, type TableColumn, type TableReport } from '~~/src/core'
 import { transferSubjectFromKey } from '~/composables/useSubjectTransfers'
 import { csvString } from '~/utils/download'
 import { useDownload } from '@interline-io/catenary'
@@ -364,6 +368,8 @@ const props = defineProps<{
   // The picked stops (the subject's own, as edited), then every stop that can
   // be added, and the routes at them.
   stops: number[]
+  // How many of the cluster's stops are left out, as it has too many.
+  stopsLeftOut: number
   mapStops: TransferMapStop[]
   mapRoutes: TransferMapRoute[]
   // The query's area, which bounds the loaded stops.
