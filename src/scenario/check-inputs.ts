@@ -1,11 +1,11 @@
-import { queryAreaVariables, type GraphQLClient } from '~~/src/core'
+import { queryAreaVariables, type GraphQLClient, type UsageLimit } from '~~/src/core'
 import { censusDatasetByNameQuery, geographyIdsQuery, missingGeographiesProblem } from '~~/src/tl/census'
 import { fetchExactFeedVersions } from './phases/feed-versions'
 import type { ScenarioConfig } from './scenario'
 
 // What keeps a config from running as it reads, each as a sentence, or why
-// the check couldn't finish
-export type InputCheck = { problems: string[] } | { error: string }
+// the check couldn't finish, with the usage limit when that's what refused it
+export type InputCheck = { problems: string[] } | { error: string, usageLimit?: UsageLimit }
 
 // Checks a config's census datasets, its census geographies against its
 // geography dataset, and the feed versions it lists

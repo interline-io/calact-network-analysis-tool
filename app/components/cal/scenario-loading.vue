@@ -22,19 +22,24 @@
     </div>
 
     <!-- Error Display -->
-    <cat-msg v-if="error" variant="danger">
+    <!-- A limit reached during the run says why everything after it is missing,
+         so it stands in for the error that ended the run. -->
+    <cal-usage-limit v-if="usageLimit" :limit="usageLimit">
+      These results are incomplete.
+    </cal-usage-limit>
+    <cat-msg v-else-if="error" variant="danger">
       {{ typeof error === 'string' ? error : error?.message }}
     </cat-msg>
 
     <!-- Requests that failed after every retry: the results are missing whatever
          they would have returned. -->
     <cat-msg
-      v-if="requestErrors && requestErrors.length > 0"
+      v-if="otherErrors.length > 0"
       variant="warning"
-      :title="`${requestErrors.length} request${requestErrors.length === 1 ? '' : 's'} failed — results are incomplete`"
+      :title="`${otherErrors.length} request${otherErrors.length === 1 ? '' : 's'} failed — results are incomplete`"
     >
       <ul class="cal-request-error-list">
-        <li v-for="(failure, idx) in requestErrors" :key="idx">
+        <li v-for="(failure, idx) in otherErrors" :key="idx">
           <strong>{{ failure.operation }}</strong> ({{ failure.attempts }} attempts): {{ failure.message }}
         </li>
       </ul>
@@ -122,6 +127,9 @@ const props = withDefaults(defineProps<{
   phasePlan?: ScenarioPhaseName[]
   phaseFractions?: Partial<Record<ScenarioPhaseName, number>>
 }>(), {})
+
+const usageLimit = computed(() => props.requestErrors?.find(failure => failure.usageLimit)?.usageLimit)
+const otherErrors = computed(() => props.requestErrors?.filter(failure => !failure.usageLimit) ?? [])
 
 // Which result cards this run can fill.
 const runsPhase = (phase: ScenarioPhaseName) => planRunsPhase(props.phasePlan, phase)

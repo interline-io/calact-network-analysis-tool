@@ -51,6 +51,10 @@
           Your Interline account shows your plan and any other Interline products you can use:
           <a :href="accountUrl" target="_blank" rel="noopener">view your Interline account<cat-icon icon="open-in-new" size="small" /><span class="is-sr-only"> (opens in a new tab)</span></a>
         </p>
+        <p class="mt-2">
+          It also shows your Transitland API usage, which counts toward your monthly limit:
+          <a :href="usageUrl" target="_blank" rel="noopener">view your Transitland API usage<cat-icon icon="open-in-new" size="small" /><span class="is-sr-only"> (opens in a new tab)</span></a>
+        </p>
       </section>
 
       <!-- The anchor renders right away, so a link here can scroll to it
@@ -132,6 +136,7 @@ import { iwaErrorMessage, useUserAssetAccess } from '~/composables/useUserAssets
 const user = useUser()
 const debugMenu = useDebugMenu()
 const accountUrl = useInterlineAccountUrl()
+const usageUrl = useInterlineAccountUrl('usage')
 
 // Saved boundaries and saved queries take the same roles
 const { access: savedGeographyAccess, accessError: savedGeographyAccessError, loadAccess } = useUserAssetAccess()

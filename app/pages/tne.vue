@@ -373,11 +373,12 @@
       <!-- Loading Progress Modal - positioned at the end for highest z-index.
            While comparing, an Aggregate by change reloads both scenarios. -->
       <cat-modal
-        :model-value="showLoadingModal || comparison.showLoadingModal"
-        title="Loading"
+        :model-value="showLoadingModal || comparison.showLoadingModal || !!limitReached"
+        :title="limitReached ? 'Query not run' : 'Loading'"
         :closable="loadingModalClosable"
         @update:model-value="!$event && closeLoadingModal()"
       >
+        <cal-usage-limit v-if="limitReached" :limit="limitReached" />
         <template v-if="showLoadingModal">
           <p v-if="comparing">
             <strong>Current query</strong>
@@ -564,6 +565,7 @@ import {
   type SavedQuery,
   type SavedQueryDocument,
   type SavedQueryMetadata,
+  type UsageLimit,
 } from '~~/src/core'
 import { useApiEndpoint, useRouter } from '#imports'
 import { type TransferRose, type TripSubject, decodeTransferSettings, encodeTransferSettings, crossrefReportTab, displayModeForReportTab, type CrossrefRequest, type CrossrefTarget, type InputCheck, type ReportTab, type ScenarioFilterResult } from '~~/src/scenario'
@@ -745,7 +747,11 @@ async function preflightReport (): Promise<boolean> {
 // Shows a failed check's error or problems. Returns whether the check passed.
 function reportCheck (check: InputCheck): boolean {
   if ('error' in check) {
-    showToast(check.error, 'danger')
+    if (check.usageLimit) {
+      limitReached.value = check.usageLimit
+    } else {
+      showToast(check.error, 'danger')
+    }
     return false
   }
   if (check.problems.length > 0) {
@@ -1552,7 +1558,11 @@ async function compareQuery (name: string, query: LocationQuery) {
   activeTab.value = { tab: 'map', sub: '' }
   const check = await comparison.runQuery(`Loaded "${name}" to compare`)
   if ('error' in check) {
-    showToast(`Couldn't compare "${name}". ${check.error}`, 'danger')
+    if (check.usageLimit) {
+      limitReached.value = check.usageLimit
+    } else {
+      showToast(`Couldn't compare "${name}". ${check.error}`, 'danger')
+    }
     exitComparison()
   } else if (check.problems.length > 0) {
     exitComparison()
@@ -1579,14 +1589,19 @@ function exitComparison () {
   comparisonName.value = undefined
 }
 
+// The usage limit that kept a query from running, shown in the loading modal
+const limitReached = ref<UsageLimit>()
+
 // Closable once a scenario reports a failure, which stays on screen
 const loadingModalClosable = computed(() =>
-  (showLoadingModal.value && scenarioFailed.value)
+  !!limitReached.value
+  || (showLoadingModal.value && scenarioFailed.value)
   || (comparison.showLoadingModal && comparison.failed))
 
 // Closes the failure reports. A scenario still loading stays on screen, so a
 // failure it reports later is seen.
 function closeLoadingModal () {
+  limitReached.value = undefined
   if (scenarioFailed.value) {
     showLoadingModal.value = false
   }

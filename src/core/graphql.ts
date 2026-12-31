@@ -1,4 +1,5 @@
 import { print } from 'graphql'
+import { parseUsageLimit, UsageLimitError, type UsageLimit } from './usage-limit'
 
 /**
  * GraphQL client implementations
@@ -59,6 +60,8 @@ export interface RequestFailure {
   // Attempts consumed, including the one that failed last.
   attempts: number
   message: string
+  // Set when the caller's usage limit refused the request
+  usageLimit?: UsageLimit
 }
 
 /**
@@ -84,6 +87,9 @@ export class BasicGraphQLClient implements GraphQLClient {
   private fetch: fetcher
   private maxRetries: number
   private retryDelay: number
+  // Set once a usage limit refuses a request. A client lasts one run, and every
+  // later request would be refused too.
+  private usageLimitError?: UsageLimitError
 
   // See GraphQLClient.onRequestError.
   onRequestError?: (failure: RequestFailure, error: unknown) => void
@@ -96,6 +102,10 @@ export class BasicGraphQLClient implements GraphQLClient {
   }
 
   async query<T = any>(query: any, variables?: any): Promise<{ data?: T }> {
+    if (this.usageLimitError) {
+      throw this.usageLimitError
+    }
+
     // Extract query string from DocumentNode or use as-is if string
     let queryString: string
     if (typeof query === 'string') {
@@ -124,6 +134,10 @@ export class BasicGraphQLClient implements GraphQLClient {
         })
 
         if (!response.ok) {
+          const usageLimit = parseUsageLimit(response.status, await response.json().catch(() => undefined))
+          if (usageLimit) {
+            throw new UsageLimitError(usageLimit)
+          }
           throw new Error(`HTTP ${response.status}: ${response.statusText}`)
         }
 
@@ -145,8 +159,15 @@ export class BasicGraphQLClient implements GraphQLClient {
       } catch (error) {
         lastError = error as Error
 
-        // Don't retry on the last attempt
-        if (attempt < this.maxRetries) {
+        const refused = error instanceof UsageLimitError ? error : undefined
+        if (refused && this.usageLimitError) {
+          // Sent alongside the request that was refused first, and reported it
+          throw this.usageLimitError
+        }
+        this.usageLimitError = refused
+
+        // Don't retry on the last attempt, or a request that would be refused again
+        if (attempt < this.maxRetries && !refused) {
           console.warn(`[gql] ${operationLabel(query)} failed (attempt ${attempt + 1} of ${this.maxRetries + 1}), retrying in ${this.retryDelay}ms:`, error)
           await this.delay(this.retryDelay)
         } else {
@@ -166,7 +187,9 @@ export class BasicGraphQLClient implements GraphQLClient {
             variables,
             attempts: attempt + 1,
             message: (error as Error)?.message || String(error),
+            usageLimit: refused?.usageLimit,
           }, error)
+          break
         }
       }
     }
