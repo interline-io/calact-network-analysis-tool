@@ -102,7 +102,7 @@ import { useToggle } from '@vueuse/core'
 import { useToastNotification } from '~/composables/useToastNotification'
 import { type CensusGeography, type Stop, type StopGql, stopToStopCsv, type Route, type RouteGql, routeToRouteCsv, routesById } from '~~/src/tl'
 import type { Bbox, Feature, Geometry, MapCamera, Point, PopupFeature, ChoroplethClassification, ClusterMemberInfo, QueryPolygon } from '~~/src/core'
-import { bboxString, categoricalColors, censusGeographyStateName, routeTypeNames, flexColors, createCategoryColorScale, isPolygonal, polygonBbox } from '~~/src/core'
+import { bboxString, categoricalColors, censusGeographyStateName, choroplethExportFeatures, routeTypeNames, flexColors, createCategoryColorScale, isPolygonal, polygonBbox } from '~~/src/core'
 import { buildStyleData, crossrefKey, flexTarget, popupFeatureTarget, visibleAgencyIds, type CrossrefRequest, type CrossrefTarget, type Matcher, type ScenarioFilterResult, type StopCluster, type TripSubject } from '~~/src/scenario'
 import type { ScenarioParams } from '~/composables/scenarioParams'
 import type { AccessMapState, AccessRequest } from '~/composables/useAccessAnalysis'
@@ -178,7 +178,7 @@ const props = defineProps<{
 
 const { dataDisplayMode, hideUnmarked, unitSystem, geomLayer, isAllDayMode } = props.scenarioParams.display
 const { bbox, geographyIds, geomSource } = props.scenarioParams.inputs
-const { showAggAreas } = props.scenarioParams.fetchSettings
+const { showAggAreas, aggClipMode } = props.scenarioParams.fetchSettings
 const { fixedRouteEnabled, flexServicesEnabled, flexColorBy } = props.scenarioParams.filters
 
 const showShareMenu = ref(false)
@@ -801,7 +801,7 @@ const displayFeatures = computed((): Feature[] => {
 // Features for export: the marked features from the layers currently
 // displayed on the map (fixedRouteEnabled / flexServicesEnabled), with the
 // csv column data merged in.
-const exportFeatures = computed((): Feature[] => {
+const serviceExportFeatures = computed((): Feature[] => {
   const bgColor = '#aaa'
   const bgOpacity = 0.4
   const styleRules = exportStyleData.value || []
@@ -872,6 +872,17 @@ const exportFeatures = computed((): Feature[] => {
 
   return forExport
 })
+
+// Kept apart from the layers above, so reshading the areas doesn't rebuild
+// every stop and route row.
+const aggregationExportFeatures = computed((): Feature[] => choroplethExportFeatures(
+  props.choroplethFeatures || [],
+  props.scenarioFilterResult?.censusGeographies,
+  aggClipMode.value,
+))
+
+// The GeoJSON downloads: the service layers, then the aggregation areas.
+const exportFeatures = computed((): Feature[] => [...serviceExportFeatures.value, ...aggregationExportFeatures.value])
 
 watch(displayFeatures, () => {
   emit('setDisplayFeatures', displayFeatures.value)

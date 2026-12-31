@@ -39,9 +39,7 @@
           Census Details
         </h2>
         <p class="subtitle is-6">
-          {{ entries.length }}
-          {{ entries.length === 1 ? layerLabel || 'geography' : (layerLabel ? pluralize(layerLabel) : 'geographies') }}
-          fetched for the current scenario
+          {{ entries.length }} {{ layerLabel }} fetched for the current scenario
         </p>
       </template>
     </header>
@@ -75,7 +73,7 @@
         <p class="mb-3">
           Demographic columns show the <strong>full ACS value for the whole
             geography</strong>. Toggle the checkbox below to scale counts by
-          Intersection %. Ratios and medians are unchanged either way.
+          Intersection %. Ratios and medians don't scale.
         </p>
         <cat-checkbox v-model="geographiesApportioned">
           Scale counts by intersection %
@@ -343,8 +341,9 @@ import {
   type CensusGeographyEntry,
   type TableColumn,
   type TableReport,
-  deriveApportionedRow,
-  deriveCensusRow,
+  censusEntryRatio,
+  censusEntryRow,
+  censusLayerLabels,
   detectCensusColumnSourceKeys,
   formatCensusValue,
   toFiniteNumber,
@@ -354,7 +353,6 @@ type TabId = 'geographies' | 'raw' | 'coverage' | 'apportionment' | 'inspector' 
 
 const props = defineProps<{
   entries: CensusGeographyEntry[]
-  layerLabel?: string
   highlightedGeoid?: string
   // Whether each GEOID is a button that emits selectGeography.
   geoidLinks?: boolean
@@ -415,24 +413,16 @@ function nameFor (geoid: string): string {
   return props.entries.find(e => e.geoid === geoid)?.name || ''
 }
 
-function pluralize (label: string): string {
-  if (label.endsWith('y')) {
-    return `${label.slice(0, -1)}ies`
-  }
-  return `${label}s`
-}
+// The entries' census layer by name, singular or plural to match their count
+const layerLabel = computed((): string => {
+  const labels = censusLayerLabels[props.entries[0]?.layer ?? ''] ?? { singular: 'geography', plural: 'geographies' }
+  return props.entries.length === 1 ? labels.singular : labels.plural
+})
 
 const visibleEntries = computed<CensusGeographyEntry[]>(() => {
   const filter = props.highlightedGeoid
   return filter ? props.entries.filter(e => e.geoid === filter) : props.entries
 })
-
-function entryRatio (entry: CensusGeographyEntry): number {
-  if (entry.intersectionRatio != null) {
-    return entry.intersectionRatio
-  }
-  return entry.geometryArea > 0 ? entry.intersectionArea / entry.geometryArea : 0
-}
 
 const geographiesColumns = computed((): TableColumn[] => [
   { key: 'geoid', label: 'GEOID', sortable: true },
@@ -451,19 +441,7 @@ const geographiesColumns = computed((): TableColumn[] => [
 
 const geographiesTableReport = computed((): TableReport => ({
   columns: geographiesColumns.value,
-  data: visibleEntries.value.map((entry) => {
-    const ratio = entryRatio(entry)
-    return {
-      geoid: entry.geoid,
-      name: entry.name || '',
-      geometry_area_m2: entry.geometryArea,
-      intersection_area_m2: entry.intersectionArea,
-      intersection_pct: ratio,
-      ...(geographiesApportioned.value
-        ? deriveApportionedRow(entry.values, ratio)
-        : deriveCensusRow(entry.values)),
-    }
-  }),
+  data: visibleEntries.value.map(entry => censusEntryRow(entry, geographiesApportioned.value)),
 }))
 
 // Union across all entries so the column list stays stable when individual
@@ -609,7 +587,7 @@ const inspectorApportioned = computed(() => {
       ]),
     ],
     data: props.entries.map((g) => {
-      const fraction = entryRatio(g)
+      const fraction = censusEntryRatio(g)
       const row: Record<string, string | number | null> = { geoid: g.geoid, fraction }
       for (const k of sourceKeys) {
         const raw = g.values[k]

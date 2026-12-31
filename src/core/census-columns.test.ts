@@ -3,8 +3,10 @@ import {
   CENSUS_COLUMNS,
   censusApportionArea,
   censusApportionGeometry,
+  censusApportionMode,
   censusApportionRatio,
   censusClip,
+  deriveApportionedColumn,
   deriveApportionedRow,
   formatAcsDatasetLabel,
   formatArea,
@@ -144,6 +146,7 @@ describe('censusApportionRatio / censusApportionArea', () => {
     for (const mode of ['buffer', 'outside'] as const) {
       expect(censusApportionRatio(noBuffer, mode)).toBe(0.6)
       expect(censusApportionArea(noBuffer, mode)).toBe(600)
+      expect(censusApportionMode(noBuffer, mode)).toBe('queryArea')
     }
   })
 
@@ -151,10 +154,12 @@ describe('censusApportionRatio / censusApportionArea', () => {
     const outsideBuffers = geo({ bufferIntersectionArea: 0, bufferIntersectionRatio: 0 })
     expect(censusApportionRatio(outsideBuffers, 'buffer')).toBe(0)
     expect(censusApportionArea(outsideBuffers, 'buffer')).toBe(0)
+    expect(censusApportionMode(outsideBuffers, 'buffer')).toBe('buffer')
 
     const insideBuffers = geo({ outsideIntersectionArea: 0, outsideIntersectionRatio: 0 })
     expect(censusApportionRatio(insideBuffers, 'outside')).toBe(0)
     expect(censusApportionArea(insideBuffers, 'outside')).toBe(0)
+    expect(censusApportionMode(insideBuffers, 'outside')).toBe('outside')
   })
 
   // The census panel reports each clip separately, so a missing one has to
@@ -255,6 +260,16 @@ describe('deriveApportionedRow', () => {
     const values: CensusValues = { b19013_001: 65000 }
     const out = deriveApportionedRow(values, 0.5)
     expect(out.median_household_income).toBe(65000)
+  })
+
+  it('has no median when the clip holds none of the geography', () => {
+    const values: CensusValues = { b01003_001: 1000, b02001_002: 600, b19013_001: 65000 }
+    const out = deriveApportionedRow(values, 0)
+    expect(out.total_population).toBe(0)
+    // Ratio columns come out 0/0, and the median goes with them.
+    expect(out.pct_people_of_color).toBeNull()
+    expect(out.median_household_income).toBeNull()
+    expect(deriveApportionedColumn(values, 0, 'median_household_income')).toBeNull()
   })
 })
 
