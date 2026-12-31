@@ -130,12 +130,10 @@ describe('censusApportionRatio / censusApportionArea', () => {
   })
 
   it('picks the clip named by the mode', () => {
-    expect(censusApportionRatio(clipped, 'unclipped')).toBe(1)
     expect(censusApportionRatio(clipped, 'queryArea')).toBe(0.6)
     expect(censusApportionRatio(clipped, 'buffer')).toBe(0.25)
     expect(censusApportionRatio(clipped, 'outside')).toBe(0.35)
 
-    expect(censusApportionArea(clipped, 'unclipped')).toBe(1000)
     expect(censusApportionArea(clipped, 'queryArea')).toBe(600)
     expect(censusApportionArea(clipped, 'buffer')).toBe(250)
     expect(censusApportionArea(clipped, 'outside')).toBe(350)
@@ -193,11 +191,6 @@ describe('censusApportionGeometry', () => {
     expect(censusApportionGeometry(g, 'outside')).toBe(outsideGeom)
   })
 
-  it('has no outline for unclipped — the caller draws the full geography', () => {
-    const g = geo({ intersectionGeometry: queryAreaGeom })
-    expect(censusApportionGeometry(g, 'unclipped')).toBeUndefined()
-  })
-
   it('falls back with the ratio when the scenario fetched no stop-buffer clip', () => {
     const g = geo({ intersectionGeometry: queryAreaGeom })
     expect(censusApportionGeometry(g, 'buffer')).toBe(queryAreaGeom)
@@ -234,7 +227,6 @@ describe('summarizeApportioned', () => {
         outsideIntersectionRatio: 0.3,
       })],
     ])
-    expect(summarizeApportioned(['1'], geos, 'unclipped').derived.total_population).toBe(1000)
     expect(summarizeApportioned(['1'], geos, 'queryArea').derived.total_population).toBe(500)
     expect(summarizeApportioned(['1'], geos, 'buffer').derived.total_population).toBe(200)
     expect(summarizeApportioned(['1'], geos, 'outside').derived.total_population).toBe(300)

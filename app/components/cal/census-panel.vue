@@ -1,7 +1,7 @@
 <template>
   <div v-if="row" class="cal-sidebar-panel cal-map-census-panel">
     <cat-msg
-      :title="row.name || 'Aggregation area'"
+      :title="row.name || 'Census geography'"
       expandable
       closable
       :open="true"

@@ -27,33 +27,15 @@
       </ul>
     </cat-fieldset>
     <p class="menu-label">
-      Aggregation
+      Census Data
     </p>
     <ul>
       <li>
         <cat-checkbox v-model="showAggAreas">
-          Show Agg. Areas
+          Show census data
         </cat-checkbox>
       </li>
     </ul>
-    <cat-field class="mt-2">
-      <template #label>
-        Clipping mode <cat-tooltip text="How much of each census geography the map measures and draws. Clipped modes scale demographics to the part of the geography inside the area, draw it as that clipped footprint rather than its whole outline, and hide geographies the area doesn't reach.">
-          <i class="mdi mdi-information-outline" />
-        </cat-tooltip>
-      </template>
-      <cat-select
-        v-model="aggClipMode"
-      >
-        <option
-          v-for="option of AGG_CLIP_MODE_OPTIONS"
-          :key="option.value"
-          :value="option.value"
-        >
-          {{ option.label }}{{ option.needsStopBuffers && stopBufferRadius <= 0 ? ' (no stop radius set)' : '' }}
-        </option>
-      </cat-select>
-    </cat-field>
     <cal-aggregate-layer-field
       class="mt-2"
       :scenario-params="props.scenarioParams"
@@ -83,8 +65,32 @@
         Shade as density ({{ densityUnitLabel(unitSystem) }})
       </cat-checkbox>
     </div>
+    <cat-fieldset class="mt-2">
+      <template #label>
+        Stop buffer display mode <cat-tooltip text="How much of each census geography to draw on the map. The demographic data shown when hovering over a geography reflects the selected mode. The Stop statistical radius in the Fixed-Route Services tab sets the size of the buffers. Inside and Outside need a radius above 0 and fixed-route services turned on.">
+          <i class="mdi mdi-information-outline" />
+        </cat-tooltip>
+      </template>
+      <ul>
+        <li
+          v-for="option of AGG_CLIP_MODE_OPTIONS"
+          :key="option.value"
+        >
+          <cat-radio
+            v-model="aggClipMode"
+            :native-value="option.value"
+            :disabled="option.needsStopBuffers && !hasStopBuffers"
+          >
+            {{ option.label }}
+          </cat-radio>
+        </li>
+      </ul>
+    </cat-fieldset>
     <div class="mt-2">
-      <cat-checkbox v-model="onlyWithStops">
+      <cat-checkbox
+        v-model="onlyWithStops"
+        :disabled="aggClipMode === 'outside'"
+      >
         Only show geographies with stops
       </cat-checkbox>
     </div>
@@ -128,6 +134,8 @@ const props = defineProps<{
 }>()
 
 const {
+  hasStopBuffers,
+  aggClipMode,
   choroplethElement,
   shadeByDensity,
   onlyWithStops,
@@ -136,7 +144,7 @@ const {
   unitSystem,
   showBbox,
 } = props.scenarioParams.display
-const { showAggAreas, aggClipMode, stopBufferRadius } = props.scenarioParams.fetchSettings
+const { showAggAreas } = props.scenarioParams.fetchSettings
 
 const shadeByDensityEligible = computed(() => isElementDensityEligible(choroplethElement.value))
 

@@ -1,16 +1,6 @@
 import { computed, type WritableComputedRef } from 'vue'
-import {
-  AGG_CLIP_MODE_OPTIONS,
-  STOP_BUFFER_DEFAULT_LAYER,
-  STOP_BUFFER_DEFAULT_RADIUS,
-  type AggClipMode,
-} from '~~/src/core'
+import { STOP_BUFFER_DEFAULT_LAYER, STOP_BUFFER_DEFAULT_RADIUS } from '~~/src/core'
 import type { QuerySource } from './pendingQuery'
-
-// The overlay is off by default, so when someone turns on the overlay, answer
-// the question people actually have: what the transit service reaches. The
-// less clipped modes stay available for context.
-const AGG_CLIP_MODE_DEFAULT: AggClipMode = 'buffer'
 
 // A scenario's fetch settings, as refs over its query
 export interface ScenarioFetchSettings {
@@ -27,10 +17,9 @@ export interface ScenarioFetchSettings {
   // the stop-clusters fetch phase). The enable checkbox derives from this.
   clusterDistance: WritableComputedRef<number>
   aggregateLayer: WritableComputedRef<string>
-  // The census overlay and how it measures each geography: a run fetches
-  // the clipped outlines that the overlay draws.
+  // The census overlay: a run fetches the clipped outlines that the overlay
+  // draws.
   showAggAreas: WritableComputedRef<boolean>
-  aggClipMode: WritableComputedRef<AggClipMode>
 }
 
 // What a run fetches from a scenario's inputs, kept in a query. A change can
@@ -115,17 +104,6 @@ export function createScenarioFetchSettings (source: QuerySource): ScenarioFetch
     set: (v) => { setQuery({ showAggAreas: v ? 'true' : undefined }) }
   })
 
-  // How the overlay measures each geography. Separate from the checkbox above:
-  // whether to draw and what to measure are different questions, and only the
-  // off state of each is worth a URL parameter.
-  const aggClipMode = computed<AggClipMode>({
-    get: () => {
-      const v = query.value.aggClip?.toString()
-      return AGG_CLIP_MODE_OPTIONS.find(o => o.value === v)?.value || AGG_CLIP_MODE_DEFAULT
-    },
-    set: (v) => { setQuery({ aggClip: v === AGG_CLIP_MODE_DEFAULT ? undefined : v }) }
-  })
-
   return {
     includeFixedRoute,
     includeFlexAreas,
@@ -136,6 +114,5 @@ export function createScenarioFetchSettings (source: QuerySource): ScenarioFetch
     clusterDistance,
     aggregateLayer,
     showAggAreas,
-    aggClipMode,
   }
 }

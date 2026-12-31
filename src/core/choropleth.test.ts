@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHOROPLETH_INSUFFICIENT_COLOR, choroplethPalette } from './constants'
 import {
-  CHOROPLETH_DEFAULT_ELEMENT,
   buildChoroplethClassification,
-  choroplethDefaultElement,
   choroplethExportFeatures,
   getChoroplethColor,
   pickChoroplethValue,
@@ -73,39 +71,29 @@ describe('pickChoroplethValue', () => {
     const row = { geoid: '1', total_population: 1000, pct_people_of_color: 0.4, visit_count_total: 42 }
 
     it('scales census counts by the selected clip', () => {
-      expect(pickChoroplethValue(row, 'total_population', false, geos, 'eu', 'unclipped')).toBe(1000)
       expect(pickChoroplethValue(row, 'total_population', false, geos, 'eu', 'queryArea')).toBeCloseTo(500)
       expect(pickChoroplethValue(row, 'total_population', false, geos, 'eu', 'buffer')).toBeCloseTo(200)
       expect(pickChoroplethValue(row, 'total_population', false, geos, 'eu', 'outside')).toBeCloseTo(300)
     })
 
     it('leaves ratio columns unchanged — apportionment is scale-invariant', () => {
-      for (const mode of ['unclipped', 'queryArea', 'buffer', 'outside'] as const) {
+      for (const mode of ['queryArea', 'buffer', 'outside'] as const) {
         expect(pickChoroplethValue(row, 'pct_people_of_color', false, geos, 'eu', mode)).toBeCloseTo(0.4)
       }
     })
 
-    it('leaves stop-aggregation elements unclipped — they already count what the query returned', () => {
-      for (const mode of ['unclipped', 'queryArea', 'buffer', 'outside'] as const) {
+    it('leaves stop-aggregation elements unscaled — they already count what the query returned', () => {
+      for (const mode of ['queryArea', 'buffer', 'outside'] as const) {
         expect(pickChoroplethValue(row, 'visit_count_total', false, geos, 'eu', mode)).toBe(42)
       }
     })
 
     it('density is clip-invariant — value and area scale together', () => {
       // 1000 people over the full 4 km² of land, in every mode.
-      for (const mode of ['unclipped', 'queryArea', 'buffer', 'outside'] as const) {
+      for (const mode of ['queryArea', 'buffer', 'outside'] as const) {
         expect(pickChoroplethValue(row, 'total_population', true, geos, 'eu', mode)).toBe(250)
       }
     })
-  })
-})
-
-describe('choroplethDefaultElement', () => {
-  it('shades by stop visits, except outside the stop buffers', () => {
-    for (const mode of ['unclipped', 'queryArea', 'buffer'] as const) {
-      expect(choroplethDefaultElement(mode)).toBe(CHOROPLETH_DEFAULT_ELEMENT)
-    }
-    expect(choroplethDefaultElement('outside')).toBe('total_population')
   })
 })
 
@@ -204,14 +192,14 @@ describe('choroplethExportFeatures', () => {
     bufferIntersectionGeometry: square(3),
   }
   const drawn = (geometry: Geometry): Feature => ({ type: 'Feature', id: '1', geometry, properties: { geoid: 'g1', stops_count: 4 } })
-  const exported = (geometry: Geometry, geography: CensusGeographyData, mode: 'unclipped' | 'buffer') =>
-    choroplethExportFeatures([drawn(geometry)], new Map([['g1', geography]]), mode)
+  const exported = (geometry: Geometry, geography: CensusGeographyData) =>
+    choroplethExportFeatures([drawn(geometry)], new Map([['g1', geography]]), 'buffer')
 
   it('exports an area as drawn, with its values scaled to the clip', () => {
-    const [area] = exported(square(3), tract, 'buffer')
+    const [area] = exported(square(3), tract)
     expect(area!.geometry).toEqual(square(3))
     expect(area!.properties).toMatchObject({
-      clipping_mode: 'Query area + stop buffers',
+      stop_buffer_display_mode: 'Inside buffers only',
       intersection_area_m2: 300,
       total_population: 300,
       stops_count: 4,
@@ -220,15 +208,12 @@ describe('choroplethExportFeatures', () => {
 
   it('labels an area with the query area when the run has no stop buffers', () => {
     const noBuffers = { ...tract, bufferIntersectionArea: undefined, bufferIntersectionRatio: undefined, bufferIntersectionGeometry: undefined }
-    const [area] = exported(square(8), noBuffers, 'buffer')
-    expect(area!.properties).toMatchObject({ clipping_mode: 'Query area', intersection_area_m2: 800, total_population: 800 })
+    const [area] = exported(square(8), noBuffers)
+    expect(area!.properties).toMatchObject({ stop_buffer_display_mode: 'Entire query area', intersection_area_m2: 800, total_population: 800 })
   })
 
-  it('leaves out an area whose clipped outline has not loaded, unless unclipped', () => {
+  it('leaves out an area whose clipped outline has not loaded', () => {
     const noOutlines = { ...tract, intersectionGeometry: undefined, bufferIntersectionGeometry: undefined }
-    expect(exported(full, noOutlines, 'buffer')).toEqual([])
-    const [area] = exported(full, noOutlines, 'unclipped')
-    expect(area!.geometry).toEqual(full)
-    expect(area!.properties.total_population).toBe(1000)
+    expect(exported(full, noOutlines)).toEqual([])
   })
 })

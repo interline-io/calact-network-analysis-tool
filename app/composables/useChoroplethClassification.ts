@@ -1,9 +1,11 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
 import {
+  AGG_CLIP_MODE_OPTIONS,
   CENSUS_COLUMNS,
   CHOROPLETH_ELEMENT_OPTIONS,
   buildChoroplethClassification,
   censusApportionGeometry,
+  censusApportionMode,
   censusApportionRatio,
   densityPerArea,
   deriveApportionedColumn,
@@ -100,8 +102,7 @@ export function useChoroplethClassification (input: UseChoroplethClassificationI
 
       // The clipped outline when the scenario fetched one, so the polygon
       // covers the footprint its value was computed over. Falls back to the
-      // full geography — which is all `unclipped` ever wants, and what a
-      // geography outside every stop buffer is drawn as.
+      // full geography until then.
       const geometry = (censusGeo && censusApportionGeometry(censusGeo, mode)) || geo?.geometry
       const featureId = censusGeo?.id ?? geo?.id
       if (!geometry || featureId == null) { continue }
@@ -109,20 +110,16 @@ export function useChoroplethClassification (input: UseChoroplethClassificationI
       const pickedValue = picked.get(aggRow.geoid as string) ?? null
       const fullValue = (aggRow[element] ?? null) as number | null
 
-      // Per-feature scaled (apportioned) + density values for the hover
-      // tooltip. Both come from the per-geography ACS payload, so they're
-      // null for non-census shading elements.
-      let scaledValue: number | null = null
+      // The hover tooltip's value and density. A count covers only the part of
+      // the geography drawn; ratios and medians describe all of it.
+      let shadedValue = fullValue
+      let shadedValueLabel = 'Whole geography'
       let densityValue: number | null = null
-      if (elementCol && censusGeo) {
-        scaledValue = deriveApportionedColumn(
-          censusGeo.values,
-          censusApportionRatio(censusGeo, mode),
-          element,
-        )
-        if (elementIsDensityEligible) {
-          densityValue = densityPerArea(fullValue, censusGeo.landArea, unitSystem.value)
-        }
+      if (censusGeo && elementIsDensityEligible) {
+        const clip = censusApportionMode(censusGeo, mode)
+        shadedValue = deriveApportionedColumn(censusGeo.values, censusApportionRatio(censusGeo, mode), element)
+        shadedValueLabel = AGG_CLIP_MODE_OPTIONS.find(o => o.value === clip)!.countLabel
+        densityValue = densityPerArea(fullValue, censusGeo.landArea, unitSystem.value)
       }
 
       features.push({
@@ -137,12 +134,12 @@ export function useChoroplethClassification (input: UseChoroplethClassificationI
           'routes_count': aggRow.routes_count ?? 0,
           'agencies_count': aggRow.agencies_count ?? 0,
           'visit_count_total': aggRow.visit_count_total ?? 0,
-          // Currently-shaded element: total / scaled / density values.
+          // Currently-shaded element: its value, what that covers, and density.
           'shaded_element': element,
           'shaded_label': label,
           'shaded_format': format,
-          'shaded_full_value': fullValue,
-          'shaded_scaled_value': scaledValue,
+          'shaded_value': shadedValue,
+          'shaded_value_label': shadedValueLabel,
           'shaded_density_value': densityValue,
           'fill': getChoroplethColor(pickedValue, palette, breaks),
           'fill-opacity': 0.45,

@@ -31,10 +31,10 @@ interface ClipRequest {
 }
 
 export function useAggregateRefetch (deps: UseAggregateRefetchDeps): { reset: () => void } {
-  // The scenario run fetches clipped outlines when the census overlay already
-  // wants them, so this only has to cover turning a clipped mode on afterwards.
-  // Latched, so switching back to unclipped doesn't throw the outlines away
-  // and make returning cost another round trip.
+  // The scenario run fetches clipped outlines when the census overlay is on, so
+  // this only has to cover turning the overlay on afterwards. Latched, so
+  // turning the overlay off doesn't throw the outlines away and make returning
+  // cost another round trip.
   const geometryLatch = ref(false)
   watchEffect(() => {
     if (deps.scenarioConfig.value.includeIntersectionGeometry) {

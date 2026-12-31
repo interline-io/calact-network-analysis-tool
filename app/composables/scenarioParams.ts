@@ -34,10 +34,11 @@ export const COMPARISON_SHARED_KEYS = [
 // A scenario's parameters, read from and written to one query.
 export function createScenarioParams (source: QuerySource): ScenarioParams {
   const fetchSettings = createScenarioFetchSettings(source)
+  const filters = createScenarioFilters(source, fetchSettings)
   return {
     inputs: createScenarioInputs(source),
     fetchSettings,
-    filters: createScenarioFilters(source, fetchSettings),
-    display: createScenarioDisplay(source, fetchSettings.aggClipMode),
+    filters,
+    display: createScenarioDisplay(source, fetchSettings, filters),
   }
 }

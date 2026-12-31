@@ -64,30 +64,53 @@ describe('createScenarioParams', () => {
   })
 
   it('derives values across groups from one query', () => {
-    const a = setup({ startTime: '07:00:00', aggClip: 'outside' })
+    const a = setup({ startTime: '07:00:00' })
     const b = setup()
-    // isAllDayMode is display state read from the time filters, and the
-    // choropleth's default element follows the fetch settings' clip mode.
+    // isAllDayMode is display state read from the time filters.
     expect(a.params.display.isAllDayMode.value).toBe(false)
-    expect(a.params.display.choroplethElement.value).toBe('total_population')
     expect(b.params.display.isAllDayMode.value).toBe(true)
-    expect(b.params.display.choroplethElement.value).toBe('visit_count_total')
   })
 
-  it('leaves the census overlay off, clipped to the stop buffers, until the query says otherwise', async () => {
+  it('leaves the census overlay off, over the entire query area, until the query says otherwise', async () => {
     const { store, params } = setup()
-    const { showAggAreas, aggClipMode } = params.fetchSettings
+    const { showAggAreas } = params.fetchSettings
+    const { aggClipMode } = params.display
     expect(showAggAreas.value).toBe(false)
-    expect(aggClipMode.value).toBe('buffer')
+    expect(aggClipMode.value).toBe('queryArea')
     showAggAreas.value = true
-    aggClipMode.value = 'queryArea'
-    await settle()
-    expect(store.value).toEqual({ showAggAreas: 'true', aggClip: 'queryArea' })
-    // Defaults leave the URL
-    showAggAreas.value = false
     aggClipMode.value = 'buffer'
     await settle()
+    expect(store.value).toEqual({ showAggAreas: 'true', aggClip: 'buffer' })
+    // Defaults leave the URL
+    showAggAreas.value = false
+    aggClipMode.value = 'queryArea'
+    await settle()
     expect(store.value).toEqual({})
+  })
+
+  it('clips the census overlay by stop buffers only while the scenario has them', async () => {
+    const mode = (query: LocationQuery) => setup({ aggClip: 'outside', ...query }).params.display.aggClipMode.value
+    expect(mode({})).toBe('outside')
+    expect(mode({ stopBufferRadius: '0' })).toBe('queryArea')
+    // Only flex services are shown
+    expect(mode({ fixedRouteEnabled: 'false' })).toBe('queryArea')
+    expect(mode({ includeFixedRoute: 'false' })).toBe('queryArea')
+    expect(mode({ selectedRouteTypes: '' })).toBe('queryArea')
+
+    // The choice returns with the buffers
+    const { store, params } = setup({ aggClip: 'outside', stopBufferRadius: '0' })
+    params.fetchSettings.stopBufferRadius.value = 400
+    await settle()
+    expect(params.display.aggClipMode.value).toBe('outside')
+    expect(store.value).toEqual({ aggClip: 'outside', stopBufferRadius: '400' })
+  })
+
+  it('shows geographies without stops outside the stop buffers, whatever the query says', async () => {
+    const { params } = setup({ onlyWithStops: 'true', aggClip: 'outside' })
+    expect(params.display.onlyWithStops.value).toBe(false)
+    params.display.aggClipMode.value = 'buffer'
+    await settle()
+    expect(params.display.onlyWithStops.value).toBe(true)
   })
 
   it('shows the service types a query fetches, unless the query says otherwise', () => {
@@ -140,15 +163,29 @@ describe('createScenarioParams', () => {
     expect(own.store.value).toEqual({ startTime: '07:00:00', stopBufferRadius: '400' })
   })
 
+  it('shares the census overlay\'s clip with another query, which applies it to its own stop buffers', async () => {
+    const url = memorySource()
+    const own = memorySource({ stopBufferRadius: '0' })
+    const params = createScenarioParams(sharedKeysSource(own.source, url.source, COMPARISON_SHARED_KEYS))
+    createScenarioParams(url.source).display.aggClipMode.value = 'buffer'
+    await settle()
+    expect(params.display.aggClipMode.value).toBe('queryArea')
+    params.fetchSettings.stopBufferRadius.value = 400
+    await settle()
+    expect(params.display.aggClipMode.value).toBe('buffer')
+  })
+
   // A comparison shares only COMPARISON_SHARED_KEYS with the URL, so a shared
   // setting read from any other key would differ between the two maps.
   it('reads display settings only from keys a comparison shares', () => {
     const { params, read } = recordingSetup()
     // Each setting falls back to a default, and reading it records its keys.
     // The read-only isAllDayMode derives from the time filters, which each
-    // query keeps for itself.
+    // query keeps for itself. The census overlay's clip and its stops filter
+    // also read whether the query has stop buffers.
+    const ownStopBuffers: unknown[] = [params.display.aggClipMode, params.display.onlyWithStops]
     for (const setting of Object.values(params.display)) {
-      if (!isReadonly(setting)) {
+      if (!isReadonly(setting) && !ownStopBuffers.includes(setting)) {
         expect(setting.value).toBeDefined()
       }
     }
@@ -186,8 +223,8 @@ describe('createScenarioParams', () => {
 
   it('reads the census overlay settings only from keys a comparison shares', () => {
     const { params, read } = recordingSetup()
-    const { showAggAreas, aggClipMode, aggregateLayer } = params.fetchSettings
-    for (const setting of [showAggAreas, aggClipMode, aggregateLayer]) {
+    const { showAggAreas, aggregateLayer } = params.fetchSettings
+    for (const setting of [showAggAreas, aggregateLayer]) {
       expect(setting.value).toBeDefined()
     }
     expect(read.size).toBeGreaterThan(0)

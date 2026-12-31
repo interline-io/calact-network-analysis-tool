@@ -1,9 +1,9 @@
 <template>
   <div ref="rootEl" class="cal-compare-drawer">
     <cal-color-by-field :scenario-params="props.scenarioParams" />
-    <cat-fieldset label="Aggregation">
+    <cat-fieldset label="Census Data">
       <cat-checkbox v-model="showAggAreas">
-        Show Agg. Areas
+        Show census data
       </cat-checkbox>
     </cat-fieldset>
     <cal-aggregate-layer-field
@@ -23,7 +23,7 @@ import type { ScenarioParams } from '~/composables/scenarioParams'
 import { usePublishedHeight } from '~/composables/usePublishedHeight'
 
 // The settings both maps of a comparison share, and the button that ends the
-// comparison. Show Agg. Areas and Aggregate by are fetch settings, so a change
+// comparison. Show census data and Aggregate by are fetch settings, so a change
 // to either can refetch census data for both scenarios.
 const props = defineProps<{
   // The URL's parameters, the source of every setting a comparison shares
