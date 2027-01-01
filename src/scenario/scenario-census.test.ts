@@ -16,7 +16,7 @@ import {
   type ScenarioConfig,
   type ScenarioData,
 } from '~~/src/scenario'
-import { geographySearchQuery, routesById, stopGeoAggregateCsv } from '~~/src/tl'
+import { geographyIntersectionQuery, geographySearchQuery, routesById, stopGeoAggregateCsv } from '~~/src/tl'
 
 // End-to-end tests of the census branch of the scenario pipeline. Both suites drive
 // runScenarioFetcher and assert the same census numbers (tract and block group) — the
@@ -215,15 +215,15 @@ describe('admin-boundary query area (integration)', () => {
     { name: 'Washington', geoid: '0500000US41067' },
   ]
 
-  // Ids depend on load order, so each county is looked up by geoid.
-  async function countyId (name: string, geoid: string): Promise<number> {
+  // Ids depend on load order, so each boundary is looked up by geoid.
+  async function geographyId (layer: string, name: string, geoid: string): Promise<number> {
     const resp = await client.query<{ census_datasets: { geographies: { id: number, geoid: string }[] }[] }>(
       geographySearchQuery,
-      { search: name, layer: 'county', dataset_name: GEO_DATASET, limit: 100 },
+      { search: name, layer, dataset_name: GEO_DATASET, limit: 100 },
     )
     const geo = resp.data?.census_datasets[0]?.geographies.find(g => g.geoid === geoid)
     if (!geo) {
-      throw new Error(`could not find county ${geoid}`)
+      throw new Error(`could not find ${layer} ${geoid}`)
     }
     return geo.id
   }
@@ -231,7 +231,7 @@ describe('admin-boundary query area (integration)', () => {
   it('clips census to every selected county', async () => {
     const geographyIds = []
     for (const county of COUNTIES) {
-      geographyIds.push(await countyId(county.name, county.geoid))
+      geographyIds.push(await geographyId('county', county.name, county.geoid))
     }
     const config: ScenarioConfig = { ...censusConfig('tract'), bbox: undefined, geographyIds }
     const data = await runScenarioFetcher(noopController(), config, client)
@@ -247,10 +247,29 @@ describe('admin-boundary query area (integration)', () => {
       }
     }
     // Tracts in neighboring counties only touch the boundary.
+    expect(tracts.map(([geoid]) => geoid).filter(geoid => !prefixes.some(p => geoid.startsWith(p)))).toEqual([])
+  }, 120000)
+
+  // Tract edges often follow the city limits. The server returns a tract that
+  // only shares an edge, and returns the edge along with the overlap of a tract
+  // that also shares one.
+  it('keeps the tracts that overlap a city, each with a polygon outline', async () => {
+    const geographyIds = [await geographyId('place', 'Beaverton', '1600000US4105350')]
+    const config: ScenarioConfig = { ...censusConfig('tract'), bbox: undefined, geographyIds, includeIntersectionGeometry: true }
+    const resp = await client.query<{ census_datasets: { geographies: { geoid: string, intersection_area: number, intersection_geometry: { type: string } }[] }[] }>(
+      geographyIntersectionQuery,
+      { geoDatasetName: GEO_DATASET, tableDatasetName: TABLE_DATASET, tableNames: [], layer: 'tract', geographyIds, includeIntersectionGeometry: true },
+    )
+    const matched = resp.data!.census_datasets.flatMap(d => d.geographies)
+    const overlapping = matched.filter(g => g.intersection_area > 1000)
+    expect(matched.length).toBeGreaterThan(overlapping.length)
+    expect(overlapping.some(g => g.intersection_geometry.type === 'GeometryCollection')).toBe(true)
+
+    const data = await runScenarioFetcher(noopController(), config, client)
+    const tracts = data.censusGeographies!
+    expect([...tracts.keys()].sort()).toEqual(overlapping.map(g => g.geoid).sort())
     for (const [geoid, geo] of tracts) {
-      if (!prefixes.some(p => geoid.startsWith(p))) {
-        expect(geo.intersectionRatio, `expected no area for neighbor ${geoid}`).toBeLessThan(0.001)
-      }
+      expect(['Polygon', 'MultiPolygon'], `${geoid} outline`).toContain(geo.intersectionGeometry?.type)
     }
   }, 120000)
 })
