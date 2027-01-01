@@ -77,4 +77,4 @@ NAT currently uses the Census geographic boundaries from 2021.
 
 ### Aggregate by Census geographic hierarchy level
 
-This aggregation level is used in tables and reports, and is separate from map view aggregation.
+This aggregation level is as the default in maps and reports, and can also be changed after loading the query.
