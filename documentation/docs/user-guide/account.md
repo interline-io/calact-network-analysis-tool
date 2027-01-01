@@ -16,6 +16,6 @@ NAT users must first create an account with [Transitland](https://www.transit.la
 
 ## Usage and pricing
 
-For 2027, NAT is available at no cost to users at Section 5311 agencies in Oregon and Washington, and to users at agencies making fewer than 25,000 API calls per month.
+In 2027, NAT is available at no cost to users at transportation organizations in Oregon and Washington, up to a limit of 10,000 API calls per month on average. This level of usage will generally not be met easily, except by larger transit agencies, large regional governments, or very frequent users.
 
 Agencies exceeding the monthly API-call limit for more than two months will be contacted and asked to contribute to the project based on their usage. Contact [GTFS@wsdot.wa.gov](mailto:GTFS@wsdot.wa.gov) with questions or concerns about usage and pricing.
