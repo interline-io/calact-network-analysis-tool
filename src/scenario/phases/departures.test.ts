@@ -126,7 +126,7 @@ describe('runDeparturesPhase (trips mode)', () => {
 })
 
 describe('runDeparturesPhase service dates', () => {
-  // A single day, so only departures landing on it are kept.
+  // One day by default; the phase also fetches the day after.
   function config (startDate: string, endDate = startDate): DeparturesPhaseConfig {
     return {
       stopIds: [1],
@@ -179,12 +179,9 @@ describe('runDeparturesPhase service dates', () => {
   })
 
   it('claims a boundary departure exactly once across windows', async () => {
-    // The trip runs the day before the range and its first day.
-    const out = await collect(
-      config('2024-07-04', '2024-07-05'),
-      tripResponse('25:00:00', ['2024-07-03', '2024-07-04']),
-    )
-    expect(out.map(t => StopDepartureTuple.serviceDate(t))).toEqual(['2024-07-03', '2024-07-04'])
+    // Both windows' responses hold the trip, which leaves on the second's first day.
+    const out = await collect(config('2024-07-01', '2024-07-14'), tripResponse('25:00:00', ['2024-07-07']))
+    expect(out.map(t => StopDepartureTuple.serviceDate(t))).toEqual(['2024-07-07'])
   })
 })
 

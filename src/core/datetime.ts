@@ -362,11 +362,22 @@ export function parseTimeWindow (start: string | undefined, end: string | undefi
   return timeWindow(parseHMS(start || '00:00:00'), parseHMS(end || '24:00:00'))
 }
 
-// Whether a GTFS time's hour of the clock falls in a window, whichever side of
-// midnight it is on: 24:30:00 is in a window from 00:00 to 01:00.
-export function inTimeWindow (seconds: number, { startTime, endTime }: TimeWindow): boolean {
-  const clock = seconds % SECONDS_PER_DAY
-  return seconds >= 0 && ((clock >= startTime && clock <= endTime) || clock + SECONDS_PER_DAY <= endTime)
+// The midnight of the day whose time window holds a time, if any, for a count of
+// seconds that runs on from one day to the next. A window past midnight takes in
+// the start of the next day: 24:30:00 is in the first day's 11 PM to 1 AM.
+export function windowMidnight (time: number, { startTime, endTime }: TimeWindow): number | undefined {
+  const clock = time % SECONDS_PER_DAY
+  const midnight = time - clock
+  if (clock >= startTime && clock <= endTime) {
+    return midnight
+  }
+  return clock + SECONDS_PER_DAY <= endTime ? midnight - SECONDS_PER_DAY : undefined
+}
+
+// Whether a GTFS time falls in a window by the clock: 24:30:00 is in a window
+// from 00:00 to 01:00.
+export function inTimeWindow (seconds: number, timeWindow: TimeWindow): boolean {
+  return seconds >= 0 && windowMidnight(seconds, timeWindow) !== undefined
 }
 
 // A yyyy-MM-dd date as "Mon 19, Oct, 2026", or in another date-fns format.

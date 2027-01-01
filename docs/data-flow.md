@@ -85,14 +85,14 @@ Departures keep both values as the feed gives them, from the API through the wir
 - **Counting service goes by service date.** Stop visits, trip counts, headways, trip lists, and the day and time filters all read a date's own schedule, for stops and routes alike. Friday means Friday's schedule, including its buses after midnight.
 - **Connecting service goes by local time.** The Transfer Analyst and the stop clusters' transfer time compare when two buses are really at a stop, which can pair Friday's `24:10:00` with Saturday's `00:15:00`.
 
-`src/tl/local-time.ts` is the only code that converts between the two. `localTime` turns a service date and GTFS seconds into a count of seconds that runs on from one date to the next, so Friday's `25:00:00` and Saturday's `01:00:00` are equal. `calendarDate` and `calendarTime` give the calendar date and the time of day, and `windowMidnight` gives the date whose time window holds a departure. Code that needs a real date or time calls these rather than working out its own.
+`src/tl/local-time.ts` is the only code that converts between the two. `localTime` turns a service date and GTFS seconds into a count of seconds that runs on from one date to the next, so Friday's `25:00:00` and Saturday's `01:00:00` are equal. `calendarDate` and `calendarTime` give the calendar date and the time of day. Code that needs a real date or time calls these rather than working out its own.
 
-A time-of-day window (`TimeWindow`) tests the hour of the clock. An end no later than the start is on the next day, so its seconds pass `86400`. When counting service, `inTimeWindow` matches `24:30:00` both in 11 PM to 1 AM and in 12 AM to 1 AM.
+A time-of-day window (`TimeWindow`) tests the hour of the clock. An end no later than the start is on the next day, so its seconds pass `86400`. When counting service, `inTimeWindow` matches `24:30:00` both in 11 PM to 1 AM and in 12 AM to 1 AM. `windowMidnight` gives the midnight of the day whose window holds a time, in GTFS seconds or local time.
 
 Consequences worth knowing:
 
-- The API's `dates` argument takes calendar dates, and returns the trips running on them with their service dates. The departures phase asks for a range's calendar dates and the day after, as the last service date's trips run on into it. Each request keeps only what departs on its own dates, so a departure comes from one request. Explicit `dates` are fetched as given.
-- The cache therefore also holds the night before a range's first date, under that service date. Only the transfer code reads it.
+- The API's `dates` argument takes calendar dates, and returns the trips running on them with their service dates. The departures phase asks for a range's calendar dates and the day after, for the last service date's trips past midnight. Each request keeps only what departs on its own dates, so a departure comes from one request. Explicit `dates` are fetched as given.
+- The cache therefore also holds service outside a range: the night before its first date, and the day after its last. Only code that compares local times reads those departures.
 - Anything bucketing by hour must fold 24+ back into range rather than taking `floor(seconds / 3600)` directly. WSDOT's `parseHour` does this.
 - WSDOT's levels count by calendar date and hour: `WSDOTFrequencyAggregator` files each departure under `calendarDate`. Its night segments span midnight by counting hours from midnight of the analyzed weekday and running past 24, resolving hours `>= 24` against the following day's data at `hour % 24`.
 

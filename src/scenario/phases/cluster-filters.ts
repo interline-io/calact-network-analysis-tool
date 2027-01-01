@@ -3,8 +3,9 @@
 // departure close enough to another's. Pure, over data already loaded.
 
 import { format } from 'date-fns'
-import { parseTimeWindow, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
-import { localTime, windowMidnight, type Stop, type StopDepartureCache } from '~~/src/tl'
+import { parseTimeWindow, windowMidnight, type Weekday } from '~~/src/core'
+import { localTime, type Stop, type StopDepartureCache } from '~~/src/tl'
+import { scopeDatesToWeekdays } from '../route-headway'
 import { MIN_CLUSTER_MEMBERS, stopRouteAgencyIds, type StopCluster, type StopClusterMeta } from './cluster-groups'
 
 /** True if any value in sorted `a` is within `maxGap` of any value in sorted `b`. */
@@ -189,14 +190,9 @@ export function deriveFilteredStopClusters (
   }
   const stopById = new Map<number, Stop>(stopFeatures.map(s => [s.id, s]))
   const timeWindow = parseTimeWindow(startTimeValue, endTimeValue)
-  // The midnights of the weekday-eligible dates. A connection is made in local
-  // time, so a departure counts on the calendar date it leaves, whichever
-  // service date it belongs to.
-  const eligibleMidnights = new Set(selectedDateRange
-    .filter((date) => {
-      const dow = WEEKDAY_BY_GETDAY[date.getDay()]
-      return effectiveWeekdays == null || (!!dow && effectiveWeekdays.includes(dow))
-    })
+  // The midnights of the weekday-eligible dates. Connections go by local time, so
+  // a departure counts on the calendar date it leaves, not its service date.
+  const eligibleMidnights = new Set(scopeDatesToWeekdays(selectedDateRange, effectiveWeekdays)
     .map(date => localTime(format(date, 'yyyy-MM-dd'))))
   const departureSecondsByStop = new Map<number, number[]>()
   const stopMeta = new Map<number, StopClusterMeta>()

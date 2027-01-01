@@ -473,8 +473,7 @@ import {
   calculateRouteTripStats,
   buildRouteFrequencyCaveats,
   scopeDatesToWeekdays,
-  representativeDepartures,
-  splitByWindow,
+  representativeRuns,
   distinctTripCount,
   summarizeGaps,
   WEEKDAY_BY_GETDAY,
@@ -609,11 +608,11 @@ interface FrequencyDateData {
   serviceDate: string
   inScope: boolean
   repStopId: number
-  // One boarding departure per trip, in the time window, sorted ascending —
-  // the exact departures that feed average/fastest/slowest frequency.
-  inWindow: StopTimeCacheItem[]
+  // One boarding departure per trip, in the time window, as unbroken runs sorted
+  // ascending — the exact departures that feed average/fastest/slowest frequency.
+  runs: StopTimeCacheItem[][]
   // All representative-stop departures in the same window, before dedup. The
-  // difference (rawInWindowCount - inWindow.length) is the repeat-visit count.
+  // difference from the runs' departures is the repeat-visit count.
   rawInWindowCount: number
 }
 
@@ -626,13 +625,12 @@ const frequencyByDate = computed<FrequencyDateData[]>(() => {
     if (rep.stopId === undefined) {
       continue
     }
-    const inWindow = representativeDepartures(rep.departures, timeWindow.value)
     const rawInWindowCount = rep.departures.filter(st => inTimeWindow(st.departureTime, timeWindow.value)).length
     out.push({
       serviceDate: dateStr,
       inScope: isDateInScope(dateStr),
       repStopId: rep.stopId,
-      inWindow,
+      runs: representativeRuns(rep.departures, timeWindow.value),
       rawInWindowCount,
     })
   }
@@ -649,7 +647,7 @@ const frequencyRows = computed<FrequencyRow[]>(() => {
   const out: FrequencyRow[] = []
   const dir = dominantDirection.value
   for (const day of frequencyByDate.value) {
-    for (const run of splitByWindow(day.inWindow, st => st.departureTime, timeWindow.value)) {
+    for (const run of day.runs) {
       // Shared helper returns one Headway<T> per consecutive pair; entry `i` is
       // the pair (run[i], run[i + 1]). Length is run.length - 1.
       const headways = computeHeadwaysPerDay([run], st => st.departureTime)
@@ -679,7 +677,7 @@ const frequencyRows = computed<FrequencyRow[]>(() => {
 // the statistics, so their repeats are not counted.
 const repeatRepStopVisits = computed(() =>
   frequencyByDate.value.reduce(
-    (sum, day) => sum + (day.inScope ? day.rawInWindowCount - day.inWindow.length : 0),
+    (sum, day) => sum + (day.inScope ? day.rawInWindowCount - day.runs.flat().length : 0),
     0,
   ),
 )

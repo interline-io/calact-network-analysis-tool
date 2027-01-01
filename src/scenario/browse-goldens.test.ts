@@ -104,10 +104,10 @@ function routeName (route: Pick<RouteGql, 'agency' | 'route_short_name' | 'feed_
 }
 
 // Departures per service day for the three busiest routes, Monday through
-// Sunday, each night's trips past midnight included. The
-// weekday/weekend structure is visible in the numbers, so a date range that
-// slipped by a day — the failure this codebase has already had twice — moves
-// them rather than merely changing a total.
+// Sunday, each night's trips past midnight included. The weekday/weekend
+// structure is visible in the numbers, so a date range that slipped by a day —
+// the failure this codebase has already had twice — moves them rather than
+// merely changing a total.
 const GOLDEN_ROUTES: Record<string, { dir0: number[], dir1: number[] }> = {
   2: {
     dir0: [95, 95, 95, 95, 95, 88, 88],

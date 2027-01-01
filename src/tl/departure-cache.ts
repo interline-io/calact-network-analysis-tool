@@ -34,7 +34,7 @@ export class StopTimeCacheItem {
 // StopTimeCacheItem[]. The primary structure for departure lookups by stop.
 //
 // Friday's 25:00:00 departure is filed under Friday, though it leaves on
-// Saturday. local-time.ts gives the calendar date and time it leaves.
+// Saturday.
 export class StopDepartureCache {
   cache: Map<number, Map<string, StopTimeCacheItem[]>> = new Map()
 

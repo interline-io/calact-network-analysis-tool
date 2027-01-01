@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   routeHeadways,
   calculateHeadwayStats,
-  hasServiceOnWeekday,
   calculateRouteTripStats,
   computeHeadwaysPerDay,
   pickDominantDirection,
@@ -140,13 +139,12 @@ describe('routeHeadways', () => {
     const routeIndex = RouteDepartureIndex.fromCache(sdCache)
     const result = routeHeadways(route, [date], '00:00:00', '24:00:00', routeIndex)
 
-    // One date in range → one inner array.
+    // One date with service → one inner array.
     // Stop 2 is the rep stop (3 departures), so dir0[0] holds its 3 times.
     expect(result.dir0).toHaveLength(1)
     expect(result.dir0[0]).toEqual([hms('09:22'), hms('09:33'), hms('09:43')])
     // No dir1 activity in this fixture.
-    expect(result.dir1).toHaveLength(1)
-    expect(result.dir1[0]).toEqual([])
+    expect(result.dir1).toEqual([])
   })
 
   it('filters departures by time window', () => {
@@ -176,13 +174,14 @@ describe('routeHeadways', () => {
     expect(resultEndOnly.dir0[0]).toEqual([hms('08:00'), hms('09:00'), hms('10:00')])
 
     const resultEmpty = routeHeadways(route, [date], '13:00:00', '14:00:00', routeIndex)
-    expect(resultEmpty.dir0[0]).toEqual([])
+    expect(resultEmpty.dir0).toEqual([])
+    expect(resultEmpty.weekdays.size).toBe(0)
 
     const result = routeHeadways(route, [date], '09:00:00', '10:30:00', routeIndex)
     expect(result.dir0[0]).toEqual([hms('09:00'), hms('10:00')])
   })
 
-  it('keeps each date in its own inner array, positionally aligned with selectedDateRange', () => {
+  it('keeps each date in its own inner array', () => {
     const routeId = 100
     const route = makeRoute(routeId)
     const monday = makeLocalDate('2024-01-15')
@@ -203,7 +202,7 @@ describe('routeHeadways', () => {
     expect(result.dir0[1]).toEqual([hms('09:00'), hms('09:30'), hms('10:00')]) // Tuesday
   })
 
-  it('keeps empty inner arrays for service-less days to preserve positional mapping', () => {
+  it('leaves out days without service, and names the weekdays that have any in either direction', () => {
     const routeId = 100
     const route = makeRoute(routeId)
     const dates = [
@@ -213,52 +212,28 @@ describe('routeHeadways', () => {
     ]
 
     const sdCache = new StopDepartureCache()
-    // Only the middle date has service.
+    // Tuesday has service one way, Wednesday the other, and Monday none.
     addTripToCache(sdCache, '2024-01-16', makeTrip(routeId, '1001', 0, [{ stopId: 1, departure: '09:00:00' }]))
     addTripToCache(sdCache, '2024-01-16', makeTrip(routeId, '1002', 0, [{ stopId: 1, departure: '09:30:00' }]))
+    addTripToCache(sdCache, '2024-01-17', makeTrip(routeId, '1003', 1, [{ stopId: 1, departure: '10:00:00' }]))
 
     const routeIndex = RouteDepartureIndex.fromCache(sdCache)
     const result = routeHeadways(route, dates, undefined, undefined, routeIndex)
 
-    expect(result.dir0).toHaveLength(3)
-    expect(result.dir0[0]).toEqual([])
-    expect(result.dir0[1]).toEqual([hms('09:00'), hms('09:30')])
-    expect(result.dir0[2]).toEqual([])
+    expect(result.dir0).toEqual([[hms('09:00'), hms('09:30')]])
+    expect(result.dir1).toEqual([[hms('10:00')]])
+    expect(result.weekdays).toEqual(new Set(['tuesday', 'wednesday']))
   })
 
-  it('returns one empty inner array per date when no routeIndex is provided (preserves positional contract)', () => {
+  it('returns nothing without an index, dates, or departures', () => {
     const route = makeRoute(100)
-    const dates = [
-      makeLocalDate('2024-01-15'),
-      makeLocalDate('2024-01-16'),
-      makeLocalDate('2024-01-17'),
-    ]
-
-    const result = routeHeadways(route, dates, '00:00:00', '24:00:00', undefined)
-
-    expect(result.dir0).toEqual([[], [], []])
-    expect(result.dir1).toEqual([[], [], []])
-  })
-
-  it('returns empty arrays for an empty date range regardless of routeIndex presence', () => {
-    const route = makeRoute(100)
-    const resultNoIndex = routeHeadways(route, [], undefined, undefined, undefined)
-    expect(resultNoIndex.dir0).toEqual([])
-    expect(resultNoIndex.dir1).toEqual([])
-  })
-
-  it('handles a route with no departures', () => {
-    const routeId = 100
-    const route = makeRoute(routeId)
     const date = makeLocalDate('2024-01-15')
+    const index = RouteDepartureIndex.fromCache(new StopDepartureCache())
+    const nothing = { dir0: [], dir1: [], weekdays: new Set() }
 
-    const sdCache = new StopDepartureCache()
-    const routeIndex = RouteDepartureIndex.fromCache(sdCache)
-
-    const result = routeHeadways(route, [date], '00:00:00', '24:00:00', routeIndex)
-
-    expect(result.dir0).toEqual([[]])
-    expect(result.dir1).toEqual([[]])
+    expect(routeHeadways(route, [date], undefined, undefined, undefined)).toEqual(nothing)
+    expect(routeHeadways(route, [], undefined, undefined, index)).toEqual(nothing)
+    expect(routeHeadways(route, [date], undefined, undefined, index)).toEqual(nothing)
   })
 
   it('follows a service day past midnight, without the overnight break', () => {
@@ -286,42 +261,8 @@ describe('routeHeadways', () => {
 
     const result = routeHeadways(route, [monday], '00:00:00', '01:00:00', RouteDepartureIndex.fromCache(sdCache))
     expect(result.dir0).toEqual([[hms('00:10'), hms('00:40')], [hms('24:15')]])
-    expect(result.dates).toEqual([monday, monday])
-    expect(result.dir1.flat()).toEqual([hms('24:20')])
+    expect(result.dir1).toEqual([[hms('24:20')]])
     expect(calculateHeadwayStats(result.dir0)?.slowest).toBe(30 * 60)
-  })
-})
-
-describe('hasServiceOnWeekday', () => {
-  const monday = makeLocalDate('2024-01-15') // Monday
-  const tuesday = makeLocalDate('2024-01-16')
-  const monday2 = makeLocalDate('2024-01-22') // the next Monday
-
-  it('returns true when the matching weekday has at least one dir0 departure', () => {
-    const deps = { dates: [monday, tuesday], dir0: [[hms('09:00')], []], dir1: [[], []] }
-    expect(hasServiceOnWeekday(deps, 'monday')).toBe(true)
-    expect(hasServiceOnWeekday(deps, 'tuesday')).toBe(false)
-  })
-
-  it('returns true when only dir1 has service', () => {
-    const deps = { dates: [monday], dir0: [[]], dir1: [[hms('09:00')]] }
-    expect(hasServiceOnWeekday(deps, 'monday')).toBe(true)
-  })
-
-  it('returns true if any matching-weekday date has service, even if others do not', () => {
-    // Two Mondays in range; only the second has service.
-    const deps = { dates: [monday, tuesday, monday2], dir0: [[], [], []], dir1: [[], [], [hms('09:00')]] }
-    expect(hasServiceOnWeekday(deps, 'monday')).toBe(true)
-  })
-
-  it('returns false for a weekday that does not appear in the range', () => {
-    const deps = { dates: [monday], dir0: [[hms('09:00')]], dir1: [[]] }
-    expect(hasServiceOnWeekday(deps, 'friday')).toBe(false)
-  })
-
-  it('returns false when the matching dates are all empty', () => {
-    const deps = { dates: [monday, monday2], dir0: [[], []], dir1: [[], []] }
-    expect(hasServiceOnWeekday(deps, 'monday')).toBe(false)
   })
 })
 

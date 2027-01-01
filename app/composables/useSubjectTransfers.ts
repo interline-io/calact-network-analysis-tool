@@ -33,6 +33,7 @@ import {
 import { scopeDatesToWeekdays } from '~~/src/scenario/route-headway'
 import { TRANSFER_STOP_REACH_METERS, fmtDate, groupBy, timeWindowSeconds, type Weekday, type WeekdayMode } from '~~/src/core'
 import {
+  localTime,
   parseStopDistance,
   routesById,
   stopDistanceQuery,
@@ -387,10 +388,8 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
   // just after midnight missed, as departures before the query's first date
   // were never loaded.
   const midnightCut = computed((): boolean => {
-    const date = individualDate.value
     const first = events.value?.arrivals[0]
-    return !!first && first.date === date && date === fmtDate(toValue(deps.selectedDateRange)[0])
-      && first.seconds + missedReach.value < 0
+    return !!first && first.time + missedReach.value < localTime(fmtDate(toValue(deps.selectedDateRange)[0]))
   })
 
   // The trips arriving and departing as routes, directions, and

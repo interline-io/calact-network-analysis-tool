@@ -72,13 +72,11 @@ import type {
 import { getSelectedDateRange } from './phases'
 import {
   routeHeadways,
-  hasServiceOnWeekday,
   calculateHeadwayStats,
   calculateRouteTripStats,
   pickDominantDirection,
   buildRouteFrequencyCaveats,
   scopeDatesToWeekdays,
-  type DatedRouteDepartures,
 } from './route-headway'
 import { deriveFilteredStopClusters, restrictClustersToStops } from './phases/cluster-filters'
 import type { StopCluster } from './phases/cluster-groups'
@@ -217,7 +215,7 @@ function routeSetDerived (
   // Mark after setting frequency values.
   route.marked = routeMarked(
     route,
-    deps,
+    deps.weekdays,
     selectedWeekdays,
     selectedWeekdayMode,
     selectedRouteTypes,
@@ -232,7 +230,7 @@ function routeSetDerived (
 // Filter routes
 function routeMarked (
   route: Route,
-  deps: DatedRouteDepartures,
+  serviceWeekdays: ReadonlySet<Weekday>,
   selectedWeekdays?: Weekday[],
   selectedWeekdayMode?: WeekdayMode,
   selectedRouteTypes?: RouteType[],
@@ -242,9 +240,10 @@ function routeMarked (
   routeIndex?: RouteDepartureIndex,
   fareFilter?: FareFilter,
 ): boolean {
-  // Check selected days - route must have service on selected days. deps only
-  // holds departures inside the time window, so this is also the time-of-day
-  // check. Skipped without departure data, which would read as no service.
+  // Check selected days - route must have service on selected days.
+  // serviceWeekdays only counts departures inside the time window, so this is
+  // also the time-of-day check. Skipped without departure data, which would read
+  // as no service.
   const effectiveWeekdays = resolveEffectiveWeekdays(selectedWeekdays, selectedWeekdayMode)
   const gate = serviceGateWeekdays(effectiveWeekdays, selectedWeekdayMode)
   if (effectiveWeekdays != null || routeIndex?.hasDepartures()) {
@@ -254,7 +253,7 @@ function routeMarked (
     let hasAny = false
     let hasAll = true
     for (const sd of gate.weekdays) {
-      if (hasServiceOnWeekday(deps, sd)) {
+      if (serviceWeekdays.has(sd)) {
         hasAny = true
       } else {
         hasAll = false

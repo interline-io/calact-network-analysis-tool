@@ -23,8 +23,8 @@ export interface SimilarRoutesPhaseConfig {
   // Routes to compare: those whose route Onestop ID a route from another feed
   // shares (RoutesPhaseResult.similarRouteCandidateIds).
   routeIds: number[]
-  // The departures phase's dates: explicit calendar dates (`yyyy-MM-dd`), else
-  // every day from startDate to endDate.
+  // The departures phase's dates: explicit dates (`yyyy-MM-dd`), else every day
+  // from startDate to endDate.
   startDate?: Date
   endDate?: Date
   dates?: string[]

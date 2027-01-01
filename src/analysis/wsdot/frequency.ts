@@ -22,9 +22,9 @@ import { parseHour, type RouteFrequencyData, type StopFrequencyData } from './se
 const HOURS_PER_DAY = 24
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
-// The calendar-date key departures are folded under. `fmtDate` reads a bare
-// `yyyy-MM-dd` string as UTC midnight and then renders it in local time, which
-// moves the date west of Greenwich, so an already-keyed string is taken as-is.
+// A calendar date's key, as `yyyy-MM-dd`. `fmtDate` reads a bare string in that
+// form as UTC midnight and then renders it in local time, which moves the date
+// west of Greenwich, so an already-keyed string is taken as-is.
 function dateKey (date: Date | string): string {
   return typeof date === 'string' && DATE_ONLY.test(date) ? date : fmtDate(date)
 }

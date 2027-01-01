@@ -2,12 +2,12 @@
 //
 // Each trip arriving at the stops is paired with the trips leaving soon after
 // on other routes. Times are local times (local-time.ts), so a departure past
-// midnight compares correctly with an arrival the evening before, whichever
-// service dates the two belong to.
+// midnight compares correctly with an arrival the evening before, even across
+// service dates.
 
-import { TRANSFER_GRADE_BREAKPOINTS, TRANSFER_WALK_SECONDS_PER_METER, formatDuration, formatGtfsTimeFull, groupBy, type TimeWindow } from '../../core'
+import { TRANSFER_GRADE_BREAKPOINTS, TRANSFER_WALK_SECONDS_PER_METER, formatDuration, formatGtfsTimeFull, groupBy, windowMidnight, type TimeWindow } from '../../core'
 import type { StopDepartureCache } from '../../tl/departure-cache'
-import { calendarTime, localTime, windowMidnight } from '../../tl/local-time'
+import { calendarTime, localTime } from '../../tl/local-time'
 import { tripHeadsignAt, type TripDetail, type TripStopTime } from '../../tl/trip-details'
 import { summarizeGaps } from '../route-headway'
 import type { TripTableRoute, TripTableStop } from './subject-trips'
@@ -589,8 +589,9 @@ export function transferDates (cache: StopDepartureCache, stopIds: number[], dat
   const served = new Set<number>()
   for (const stopId of stopIds) {
     for (const [serviceDate, departures] of cache.getStop(stopId)) {
+      const serviceMidnight = localTime(serviceDate)
       for (const st of departures) {
-        const midnight = windowMidnight(localTime(serviceDate, st.departureTime), timeWindow)
+        const midnight = windowMidnight(serviceMidnight + st.departureTime, timeWindow)
         if (midnight !== undefined) {
           served.add(midnight)
         }
@@ -622,8 +623,9 @@ export function transferEvents (opts: TransferEventsOptions): TransferEvents {
   const until = midnight + opts.endTime + Math.max(opts.maxWalkSeconds + opts.maxWait, LONGEST_DWELL)
   for (const stopId of opts.stopIds) {
     for (const [serviceDate, stopTimes] of opts.stopDepartureCache.getStop(stopId)) {
+      const serviceMidnight = localTime(serviceDate)
       for (const st of stopTimes) {
-        const leaves = localTime(serviceDate, st.departureTime)
+        const leaves = serviceMidnight + st.departureTime
         if (leaves < from || leaves > until) {
           continue
         }

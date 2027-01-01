@@ -101,9 +101,9 @@ export function requestedDates (config: { dates?: string[], startDate?: Date, en
     : getSelectedDateRange(config).map(d => format(d, 'yyyy-MM-dd'))
 }
 
-// The calendar dates to fetch routes' trips for, one window per request. The day
-// after a range joins the last window, as the last service date's trips run on
-// into it. Explicit `dates` are fetched as given.
+// The calendar dates to fetch routes' trips for, one window per request. The last
+// window takes in the day after a range, for the last service date's trips past
+// midnight. Explicit `dates` are fetched as given.
 export function tripDateWindows (config: { dates?: string[], startDate?: Date, endDate?: Date }): string[][] {
   const windows = chunkArray(requestedDates(config), TRIP_DATE_WINDOW_DAYS)
   const last = windows.at(-1)

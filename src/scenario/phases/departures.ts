@@ -30,7 +30,7 @@ const TRIP_DEPARTURE_EMIT_SIZE = 50_000
 // Optimized wire format: departure_time as seconds, no string trip_id.
 export type StopDepartureTuple = readonly [
   stop_id: number,
-  service_date: string, // GTFS service date the trip belongs to
+  service_date: string, // the trip's GTFS service date
   // Seconds into the service date, so a trip running past midnight reads
   // 24:00:00 or later.
   departure_time: number,
@@ -65,8 +65,7 @@ export interface DeparturesPhaseConfig {
   stopIds: number[]
   // Routes to fetch. Nothing is fetched without them.
   routeIds?: number[]
-  // The range to fetch. The day after it is fetched too, as the last service
-  // date's trips run on into it.
+  // The first and last service dates to cover.
   startDate?: Date
   endDate?: Date
   // Explicit calendar dates (`yyyy-MM-dd`) to fetch, instead of every day from
@@ -152,9 +151,6 @@ export async function runDeparturesPhase (
   opts: PhaseOpts = {},
 ): Promise<void> {
   const routeIds = config.routeIds || []
-  // `undefined` means the caller did not narrow the range; `[]` means it
-  // narrowed to nothing. Treating them alike would have a caller that computed
-  // zero dates run the widest query there is.
   const batchSize = config.routeBatchSize ?? TRIP_ROUTE_BATCH_SIZE
   let departureCount = 0
 
