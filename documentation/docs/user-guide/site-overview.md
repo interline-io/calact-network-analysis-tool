@@ -6,7 +6,7 @@ icon: lucide/layout-dashboard
 
 Once logged in, you will see the NAT homepage.
 
-[insert screenshot: NAT homepage]
+![NAT homepage](../assets/images/user-guide/home_page.png)
 
 From the homepage you can start a query. Additional options are in the left sidebar. Some of the sidebar icons will not be available until you have loaded a query. These include the `Filter` tab, the `Map` tab, and the `Reports` tab.
 
