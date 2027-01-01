@@ -13,7 +13,7 @@ icon: lucide/book-open
 
 ## Summary of functionality
 
-NAT was built with common use cases of transit analysts in mind, with the flexibility to explore data spatially, on the map, and in tabular format. Data comes primarily from GTFS, GTFS-Flex, and Census sources.
+NAT was built with common use cases of transit analysts in mind with the flexibility to explore data on a map and in tabular format. Data comes primarily from GTFS, GTFS-Flex, and Census sources.
 
 !!! warning ""
 
@@ -21,7 +21,7 @@ NAT was built with common use cases of transit analysts in mind, with the flexib
 
 ### Visualize transit services
 
-Select geographical areas either by administrative boundaries, map bounds, or custom defined geographies, and view all fixed-route services within that area on an interactive map (as well as demand-responsive services where data is available). Change map views to color and shade the map by statistics such as frequency and transit mode.
+Select geographical areas either by administrative boundaries, bounding box, or custom defined geographies, and view all fixed-route services within that area on an interactive map (as well as demand-responsive services where data is available). Change map views to color and shade the map by statistics such as frequency and transit mode.
 
 ### Filter by time of day, service type, frequency, and more
 
@@ -33,7 +33,7 @@ Show statistics on population demographics, view transit service coverage of cen
 
 ### Generate and export tabular reports
 
-Create tables for more advanced reports and analyses, using the same filters as the map view. Show data by route, stop, census area, agency, and more. Export data as a CSV for use in Excel or import into advanced workflows such as R or Python.
+Create tables for more advanced reports and analyses, using the same filters as the map view. Show data by route, stop, census area, agency, and more. Export data as a CSV or GeoJSON for use in Excel, R, Python, GIS software, or other custom workflows.
 
 ### Run pre-set advanced analyses
 
@@ -41,7 +41,7 @@ NAT is able to perform a set of recurring State and Federal analyses for various
 
 ### Save common geographical areas and queries
 
-Formats such as geojson may be uploaded to NAT and reused for recurring queries and analyses. Queries can easily be saved and shared.
+Save your queries to return to them or share with others. Upload a custom query area in GeoJSON and save it for future use.
 
 ### Compare queries
 
