@@ -258,11 +258,13 @@ export function isPolygonal (g: { type?: string } | null | undefined): g is Poly
 }
 
 // Collects a geography's outlines clipped to each part of a query polygon into
-// one MultiPolygon (mergePolygons). Where parts overlap, so do the outlines. A
-// geometry that isn't a Polygon or MultiPolygon is kept as it is.
-export function collectPolygons (a?: Geometry, b?: Geometry): Geometry | undefined {
-  if (!a || !b) {
-    return a ?? b
-  }
-  return isPolygonal(a) && isPolygonal(b) ? mergePolygons([a, b]) : a
+// one MultiPolygon (mergePolygons). Where parts overlap, so do the outlines.
+//
+// Keeps only polygons: an outline can also hold the lines and points where the
+// geography just touches the query polygon.
+export function collectPolygons (...outlines: (Geometry | GeoJSON.GeometryCollection | null | undefined)[]): Geometry | undefined {
+  const polygons = outlines
+    .flatMap((g): { type: string }[] => g && 'geometries' in g ? g.geometries : g ? [g] : [])
+    .filter(isPolygonal)
+  return polygons.length > 1 ? mergePolygons(polygons) : polygons[0]
 }

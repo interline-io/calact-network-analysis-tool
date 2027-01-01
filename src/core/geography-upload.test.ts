@@ -224,4 +224,14 @@ describe('polygon query areas', () => {
     expect(collectPolygons(undefined, b)).toBe(b)
     expect(collectPolygons(a, undefined)).toBe(a)
   })
+
+  it('collects only the polygons of an outline that holds lines and points too', () => {
+    const a = { type: 'Polygon' as const, coordinates: square(-122.7, 45.5) }
+    const b = { type: 'Polygon' as const, coordinates: square(-122.5, 45.4) }
+    const line = { type: 'LineString' as const, coordinates: [[-122.7, 45.5], [-122.6, 45.5]] }
+    const mixed = { type: 'GeometryCollection' as const, geometries: [line, a] }
+    expect(collectPolygons(mixed)).toBe(a)
+    expect(collectPolygons(mixed, b)).toEqual({ type: 'MultiPolygon', coordinates: [a.coordinates, b.coordinates] })
+    expect(collectPolygons(line)).toBeUndefined()
+  })
 })

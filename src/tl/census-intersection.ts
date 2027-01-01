@@ -57,7 +57,7 @@ interface geographyIntersectionResponse {
     adm1_name: string
     adm1_iso: string
     intersection_area: number
-    intersection_geometry: Geometry | null
+    intersection_geometry: Geometry | GeoJSON.GeometryCollection | null
     values: {
       dataset_name: string
       geoid: string
@@ -195,7 +195,7 @@ export async function fetchClipIntersections (
       geographies: {
         geoid: string
         intersection_area: number | null
-        intersection_geometry?: Geometry | null
+        intersection_geometry?: Geometry | GeoJSON.GeometryCollection | null
       }[]
     }[]
   }>(clipIntersectionQuery, {
@@ -216,7 +216,7 @@ export async function fetchClipIntersections (
         const prev = out.get(geography.geoid)
         out.set(geography.geoid, {
           area: (prev?.area || 0) + (geography.intersection_area || 0),
-          geometry: collectPolygons(prev?.geometry, geography.intersection_geometry ?? undefined),
+          geometry: collectPolygons(prev?.geometry, geography.intersection_geometry),
         })
       }
     }
@@ -316,6 +316,12 @@ async function queryEachPass<T> (config: QueryArea, run: (pass: ReturnType<typeo
   return results
 }
 
+// The least overlap, in m², that counts as part of an analysis. The server also
+// returns geographies that only share a border with the search area, whose
+// overlap is zero or, from rounding, a few m² at most.
+const MIN_OVERLAP_AREA = 10
+
+// The geographies that overlap the search area, with their ACS values
 export async function fetchCensusIntersection (
   config: FetchCensusIntersectionConfig,
 ): Promise<CensusGeographyFeature[]> {
@@ -351,7 +357,7 @@ export async function fetchCensusIntersection (
       if (prev) {
         prev.properties.intersection_area += geography.intersection_area || 0
         prev.properties.intersection_ratio = Math.min(prev.properties.intersection_area / totalArea, 1.0)
-        prev.geometry = collectPolygons(prev.geometry ?? undefined, geography.intersection_geometry ?? undefined) ?? null
+        prev.geometry = collectPolygons(prev.geometry, geography.intersection_geometry) ?? null
         continue
       }
       const intersectionArea = geography.intersection_area || 0
@@ -377,11 +383,11 @@ export async function fetchCensusIntersection (
           intersection_ratio: intersectionRatio,
           values,
         },
-        geometry: geography.intersection_geometry,
+        geometry: collectPolygons(geography.intersection_geometry) ?? null,
       }
       byGeoid.set(geography.geoid, feature)
       features.push(feature)
     }
   }
-  return features
+  return features.filter(f => f.properties.intersection_area >= MIN_OVERLAP_AREA)
 }
