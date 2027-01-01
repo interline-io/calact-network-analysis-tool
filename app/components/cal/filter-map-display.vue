@@ -67,7 +67,7 @@
     </div>
     <cat-fieldset class="mt-2">
       <template #label>
-        Stop buffer display mode <cat-tooltip text="How much of each census geography to draw on the map. The demographic data shown when hovering over a geography reflects the selected mode. The Stop statistical radius in the Fixed-Route Services tab sets the size of the buffers. Inside and Outside need a radius above 0 and fixed-route services turned on.">
+        Stop buffer display mode <cat-tooltip text="How much of each census geography to draw on the map. The demographic data shown when hovering over a geography reflects the selected mode. The stop buffer radius can be adjusted in the Fixed-Route Services tab.">
           <i class="mdi mdi-information-outline" />
         </cat-tooltip>
       </template>
