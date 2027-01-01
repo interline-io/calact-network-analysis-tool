@@ -105,13 +105,13 @@ export type AggClipMode = 'queryArea' | 'buffer' | 'outside'
 // `countLabel` names a count scaled to the mode's part of a geography, and
 // `needsStopBuffers` marks the modes that clip by the stop buffers.
 export const AGG_CLIP_MODE_OPTIONS: { value: AggClipMode, label: string, countLabel: string, needsStopBuffers?: boolean }[] = [
-  { value: 'queryArea', label: 'Entire query area', countLabel: 'Inside query area' },
+  { value: 'queryArea', label: 'Entire query area', countLabel: 'In query area' },
   // The backend composes both clips, so this is the query area narrowed to
   // the stop buffers — never the buffers on their own.
-  { value: 'buffer', label: 'Inside buffers only', countLabel: 'Inside buffers', needsStopBuffers: true },
+  { value: 'buffer', label: 'Inside buffers only', countLabel: 'Inside stop buffers', needsStopBuffers: true },
   // The query area minus the stop buffers: where people live beyond their
   // reach.
-  { value: 'outside', label: 'Outside buffers only', countLabel: 'Outside buffers', needsStopBuffers: true },
+  { value: 'outside', label: 'Outside buffers only', countLabel: 'Outside stop buffers', needsStopBuffers: true },
 ]
 
 // A geography's part inside one clip: its share of the geography, its area in

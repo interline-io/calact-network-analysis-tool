@@ -261,16 +261,15 @@ export function useScenario (deps: UseScenarioDeps) {
   // Choropleth aggregation overlay
   /////////////////
 
-  // Geographies that still need a full outline for the choropleth: those the
-  // clip doesn't reach or whose clipped outline hasn't streamed in yet. Empty
-  // when the overlay is off.
+  // Geographies the overlay draws whose clipped outline hasn't streamed in yet,
+  // so they need a full one. Empty when the overlay is off.
   const choroplethGeoIds = computed((): number[] => {
     if (!showAggAreas.value) { return [] }
     const mode = aggClipMode.value
     const geos = scenarioFilterResult.value?.censusGeographies
     if (!geos) { return [] }
     return [...geos.values()]
-      .filter(g => !censusApportionGeometry(g, mode))
+      .filter(g => censusApportionRatio(g, mode) > 0 && !censusApportionGeometry(g, mode))
       .map(g => g.id)
   })
 

@@ -14,8 +14,7 @@ const AGG_CLIP_MODE_DEFAULT: AggClipMode = 'queryArea'
 
 export interface ScenarioDisplay {
   showStopBuffer: WritableComputedRef<boolean>
-  // Whether the scenario shows stops with a radius for the census overlay to
-  // clip by
+  // Whether the scenario shows stops with a radius around them
   hasStopBuffers: ComputedRef<boolean>
   // The part of each geography the census overlay draws: the whole query area
   // while the scenario has no stop buffers
@@ -35,12 +34,11 @@ export interface ScenarioDisplay {
   isAllDayMode: ComputedRef<boolean>
 }
 
-// How the map and reports display a scenario, kept in a query. The census
-// overlay's clip also depends on whether the scenario has stop buffers.
+// How the map and reports display a scenario, kept in a query
 export function createScenarioDisplay (
   source: QuerySource,
   fetched: Pick<ScenarioFetchSettings, 'stopBufferRadius'>,
-  filters: Pick<ScenarioFilters, 'fixedRouteEnabled' | 'selectedRouteTypes'>,
+  filters: Pick<ScenarioFilters, 'fixedRouteShown'>,
 ): ScenarioDisplay {
   const { query, setQuery } = source
 
@@ -49,17 +47,14 @@ export function createScenarioDisplay (
     set: (v) => { setQuery({ showStopBuffer: v ? 'true' : undefined }) }
   })
 
-  const hasStopBuffers = computed(() =>
-    fetched.stopBufferRadius.value > 0
-    && filters.fixedRouteEnabled.value !== false
-    && filters.selectedRouteTypes.value?.length !== 0)
+  const hasStopBuffers = computed(() => fetched.stopBufferRadius.value > 0 && filters.fixedRouteShown.value)
 
   // The query keeps a choice that needs stop buffers while there are none, so
   // the choice returns with them.
   const aggClipMode = computed<AggClipMode>({
     get: () => {
       const picked = AGG_CLIP_MODE_OPTIONS.find(o => o.value === query.value.aggClip?.toString())
-      return picked && (hasStopBuffers.value || !picked.needsStopBuffers) ? picked.value : AGG_CLIP_MODE_DEFAULT
+      return picked && hasStopBuffers.value ? picked.value : AGG_CLIP_MODE_DEFAULT
     },
     set: (v) => { setQuery({ aggClip: v === AGG_CLIP_MODE_DEFAULT ? undefined : v }) }
   })

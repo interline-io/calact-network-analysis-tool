@@ -173,8 +173,7 @@ export function choroplethExportFeatures (
     const p = f.properties
     const geography = geographies?.get(p.geoid)
     const entry = entries.get(p.geoid)
-    if (!geography || !entry) { continue }
-    if (!censusApportionGeometry(geography, mode)) { continue }
+    if (!geography || !entry || !censusApportionGeometry(geography, mode)) { continue }
     // The clip the values use, which isn't `mode` in a run with no stop buffers.
     const clip = censusApportionMode(geography, mode)
     out.push({

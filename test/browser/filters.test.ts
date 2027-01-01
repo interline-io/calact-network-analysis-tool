@@ -52,7 +52,8 @@ test.describe('Filters on a loaded query', () => {
   })
 
   test('the census overlay follows its Map Display controls', async () => {
-    await (await openFilterSection(page, 'Map Display')).getByLabel('Show census data').check()
+    const panel = await openFilterSection(page, 'Map Display')
+    await panel.getByLabel('Show census data').check()
     await expect(page).toHaveURL(/showAggAreas=true/)
     const overlayLegend = page.locator('.cal-map-legend .choropleth-legend')
     await expect(overlayLegend).toBeVisible({ timeout: 15000 })
@@ -60,11 +61,11 @@ test.describe('Filters on a loaded query', () => {
     // Fewer areas reach outside the stop buffers, so the legend's classes change.
     const classes = overlayLegend.locator('.cal-choropleth-bucket')
     const before = await classes.allInnerTexts()
-    await page.locator('.cal-filter-sub').getByLabel('Outside buffers only').check()
+    await panel.getByLabel('Outside buffers only').check()
     await expect(page).toHaveURL(/aggClip=outside/)
     await expect.poll(() => classes.allInnerTexts()).not.toEqual(before)
 
-    await page.locator('.cal-filter-sub').getByLabel('Show census data').uncheck()
+    await panel.getByLabel('Show census data').uncheck()
     await expect(overlayLegend).toHaveCount(0)
   })
 })

@@ -63,10 +63,9 @@ describe('createScenarioParams', () => {
     expect(b.params.fetchSettings.aggregateLayer.value).toBe('tract')
   })
 
-  it('derives values across groups from one query', () => {
+  it('is in all-day mode until the query sets a time', () => {
     const a = setup({ startTime: '07:00:00' })
     const b = setup()
-    // isAllDayMode is display state read from the time filters.
     expect(a.params.display.isAllDayMode.value).toBe(false)
     expect(b.params.display.isAllDayMode.value).toBe(true)
   })
@@ -181,11 +180,9 @@ describe('createScenarioParams', () => {
     const { params, read } = recordingSetup()
     // Each setting falls back to a default, and reading it records its keys.
     // The read-only isAllDayMode derives from the time filters, which each
-    // query keeps for itself. The census overlay's clip and its stops filter
-    // also read whether the query has stop buffers.
-    const ownStopBuffers: unknown[] = [params.display.aggClipMode, params.display.onlyWithStops]
+    // query keeps for itself.
     for (const setting of Object.values(params.display)) {
-      if (!isReadonly(setting) && !ownStopBuffers.includes(setting)) {
+      if (!isReadonly(setting)) {
         expect(setting.value).toBeDefined()
       }
     }

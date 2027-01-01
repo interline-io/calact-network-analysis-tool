@@ -137,6 +137,7 @@ const {
   selectedRouteTypes,
   selectedAgencies,
   fixedRouteEnabled,
+  fixedRouteShown,
   flexServicesEnabled,
 } = props.scenarioParams.filters
 
@@ -213,9 +214,7 @@ function selectNoAgencies () {
 // Check if an agency should be visually disabled based on service type toggles
 // An agency is disabled if ALL of its service types are turned off
 function isAgencyDisabled (agency: { hasFixedRoute: boolean, hasFlex: boolean }): boolean {
-  // Fixed-route is off if fixedRouteEnabled is false OR if no route types are selected
-  const fixedOff = fixedRouteEnabled.value === false
-    || (selectedRouteTypes.value !== undefined && selectedRouteTypes.value.length === 0)
+  const fixedOff = !fixedRouteShown.value
   const flexOff = flexServicesEnabled.value === false
 
   // If both service types are off, all agencies are disabled

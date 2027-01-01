@@ -6,9 +6,6 @@ import {
   buildChoroplethClassification,
   censusApportionGeometry,
   censusApportionMode,
-  censusApportionRatio,
-  densityPerArea,
-  deriveApportionedColumn,
   getChoroplethColor,
   isElementDensityEligible,
   pickChoroplethValue,
@@ -90,8 +87,6 @@ export function useChoroplethClassification (input: UseChoroplethClassificationI
     const censusGeos = input.censusGeographies.value
     const { palette, breaks, label, format } = choroplethClassification.value
     const element = choroplethElement.value
-    const elementCol = CENSUS_COLUMNS.find(c => c.id === element)
-    const elementIsDensityEligible = elementCol?.densityEligible ?? false
     const picked = pickedByGeoid.value
 
     const features: Feature[] = []
@@ -108,19 +103,9 @@ export function useChoroplethClassification (input: UseChoroplethClassificationI
       if (!geometry || featureId == null) { continue }
 
       const pickedValue = picked.get(aggRow.geoid as string) ?? null
-      const fullValue = (aggRow[element] ?? null) as number | null
-
-      // The hover tooltip's value and density. A count covers only the part of
-      // the geography drawn; ratios and medians describe all of it.
-      let shadedValue = fullValue
-      let shadedValueLabel = 'Whole geography'
-      let densityValue: number | null = null
-      if (censusGeo && elementIsDensityEligible) {
-        const clip = censusApportionMode(censusGeo, mode)
-        shadedValue = deriveApportionedColumn(censusGeo.values, censusApportionRatio(censusGeo, mode), element)
-        shadedValueLabel = AGG_CLIP_MODE_OPTIONS.find(o => o.value === clip)!.countLabel
-        densityValue = densityPerArea(fullValue, censusGeo.landArea, unitSystem.value)
-      }
+      // A count covers only the part of the geography drawn; ratios and medians
+      // describe all of it.
+      const clip = censusGeo && isDensityEligible.value ? censusApportionMode(censusGeo, mode) : undefined
 
       features.push({
         type: 'Feature',
@@ -138,9 +123,11 @@ export function useChoroplethClassification (input: UseChoroplethClassificationI
           'shaded_element': element,
           'shaded_label': label,
           'shaded_format': format,
-          'shaded_value': shadedValue,
-          'shaded_value_label': shadedValueLabel,
-          'shaded_density_value': densityValue,
+          'shaded_value': pickChoroplethValue(aggRow, element, false, censusGeos, unitSystem.value, mode),
+          'shaded_value_label': AGG_CLIP_MODE_OPTIONS.find(o => o.value === clip)?.countLabel ?? 'Whole geography',
+          'shaded_density_value': isDensityEligible.value
+            ? pickChoroplethValue(aggRow, element, true, censusGeos, unitSystem.value, mode)
+            : null,
           'fill': getChoroplethColor(pickedValue, palette, breaks),
           'fill-opacity': 0.45,
           // The selected area is drawn over these by the map, in the

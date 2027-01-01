@@ -1,4 +1,4 @@
-import { computed, type Ref, type WritableComputedRef } from 'vue'
+import { computed, type ComputedRef, type Ref, type WritableComputedRef } from 'vue'
 import {
   asTimeString,
   parseTime,
@@ -29,6 +29,8 @@ export interface ScenarioFilters {
   fareMin: WritableComputedRef<number | undefined>
   // Whether the map and reports show fixed-route features
   fixedRouteEnabled: WritableComputedRef<boolean | undefined>
+  // Whether fixed-route features are shown for at least one mode
+  fixedRouteShown: ComputedRef<boolean>
   // Whether the map shows flex areas
   flexServicesEnabled: WritableComputedRef<boolean | undefined>
   flexAdvanceNotice: WritableComputedRef<string[] | undefined>
@@ -144,6 +146,7 @@ export function createScenarioFilters (
   // flex areas, which would otherwise leave the map empty (#505).
   const flexOnly = computed(() => !fetched.includeFixedRoute.value && !!fetched.includeFlexAreas.value)
   const fixedRouteEnabled = toggle('fixedRouteEnabled', computed(() => !flexOnly.value))
+  const fixedRouteShown = computed(() => !!fixedRouteEnabled.value && selectedRouteTypes.value?.length !== 0)
   const flexServicesEnabled = toggle('flexServicesEnabled', flexOnly)
 
   const flexAdvanceNotice = computed<string[] | undefined>({
@@ -207,6 +210,7 @@ export function createScenarioFilters (
     fareMax,
     fareMin,
     fixedRouteEnabled,
+    fixedRouteShown,
     flexServicesEnabled,
     flexAdvanceNotice,
     flexAreaTypesSelected,
