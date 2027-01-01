@@ -80,13 +80,21 @@ Terminal stages on the wire: `complete` (final event), `ready` (initial event wi
 
 GTFS counts a trip's stop times from the midnight its *service day* began, and runs past `24:00:00` for trips that continue after midnight. The departures phase resolves the *date* onto the wall calendar — a `25:00:00` departure on a Monday service day is filed under the Tuesday — but leaves the *time* as the feed states it. So `StopDepartureTuple`'s date is the day the departure actually happens, and its time still reads `90000`, not `3600`.
 
-The split is deliberate: consumers treat `86400` as the end of a day, so keeping the raw seconds is what makes a `00:00:00`-`24:00:00` window exclude an after-midnight trip rather than counting it as an early-morning one. It also means `seconds >= 86400` identifies a departure as belonging to the previous service day, which is the only marker available for telling an overnight break apart from a headway.
+The split is deliberate: keeping the raw seconds means `seconds >= 86400` identifies a departure as belonging to the previous service day, which is the only marker available for telling an overnight break apart from a headway.
 
-Three consequences worth knowing:
+The two kinds of report read a date differently:
 
+- **Stops go by the calendar.** Stop visits, stop clusters, a stop's trip panel and the Transfer Analyst count what departs on the date, by the clock. `StopDepartureCache.forEachInWindow` folds the times to do this, so Tuesday's visits include Monday's `24:30:00` departure, at 00:30.
+- **Routes go by the service day.** Headways, trip counts, trip start and end times, and whether a route passes the day filters read whole service days. `RouteDepartureIndex` files departures by service date, so Monday's `24:30:00` departure follows Monday's 23:50, and one night's run of a trip never joins the next night's. The overnight break falls between two service days, so it is never a headway.
+
+A time-of-day window (`TimeWindow`) tests the clock in both. An end no later than the start is on the next day, so its seconds pass `86400`: 11 PM to 1 AM on a Friday covers 12:30 AM on Saturday.
+
+Consequences worth knowing:
+
+- A date range's fetch reaches one day past its end, for the last day's trips after midnight and for a window that ends after midnight. Explicit `dates` are fetched as given.
 - Anything bucketing by hour must fold 24+ back into range rather than taking `floor(seconds / 3600)` directly. WSDOT's `parseHour` does this.
 - Sorting a date's departures by their stored seconds is not wall-clock order: `05:00` (18000) sorts before `24:30` (88200). Sort by `seconds % 86400` when order matters.
-- A window that should span midnight has to reach across two dates. WSDOT's night segments do this by counting hours from midnight of the analyzed weekday and running past 24, resolving hours `>= 24` against the following day's data at `hour % 24`.
+- WSDOT's night segments span midnight by counting hours from midnight of the analyzed weekday and running past 24, resolving hours `>= 24` against the following day's data at `hour % 24`.
 
 ## Streaming wire protocol
 

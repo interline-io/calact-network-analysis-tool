@@ -4,7 +4,7 @@
 // marking/filter logic, mirroring how route-headway owns the frequency math.
 
 import { format } from 'date-fns'
-import { parseHMS, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
+import { parseTimeWindow, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
 import type { StopGql, StopVisitSummary, StopVisitCounts, StopDepartureCache } from '~~/src/tl'
 
 function newStopVisitCounts (): StopVisitCounts {
@@ -45,21 +45,15 @@ export function stopVisits (
   if (!sdCache) {
     return result
   }
-  const startTime = parseHMS(selectedStartTime)
-  const endTime = parseHMS(selectedEndTime)
+  const timeWindow = parseTimeWindow(selectedStartTime, selectedEndTime)
   for (const sd of selectedDateRange || []) {
     const sdDow = WEEKDAY_BY_GETDAY[sd.getDay()]
     if (selectedWeekdays != null && (!sdDow || !selectedWeekdays.includes(sdDow))) {
       continue
     }
     // TODO: memoize formatted date
-    const stopDepTimes = sdCache.get(stop.id, format(sd, 'yyyy-MM-dd')).map(st => st.departureTime)
     let count = 0
-    for (const depTime of stopDepTimes) {
-      if (depTime >= startTime && depTime <= endTime) {
-        count += 1
-      }
-    }
+    sdCache.forEachInWindow(stop.id, format(sd, 'yyyy-MM-dd'), timeWindow, () => { count += 1 })
     result.total.date_count += 1
     result.total.visit_count += count
     result.total.visit_average = checkDiv(result.total.visit_count, result.total.date_count)

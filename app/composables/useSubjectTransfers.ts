@@ -355,12 +355,12 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
   // departures alone, for the date picker: both views show one date.
   const individualDates = computed(() => {
     const cache = result.value?.stopDepartureCache
-    const { startTime, endTime } = timeWindow.value
     return cache
-      ? dates.value.filter(d => stopIds.value.some(id => cache.get(id, d).some((st) => {
-          const t = st.departureTime % 86400
-          return t >= startTime && t <= endTime
-        })))
+      ? dates.value.filter(d => stopIds.value.some((id) => {
+          let found = false
+          cache.forEachInWindow(id, d, timeWindow.value, () => { found = true })
+          return found
+        }))
       : []
   })
   // The one picked, or the first.
@@ -388,20 +388,14 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
     })
   })
 
-  // Which side of the date has connections the report cannot see: departures
-  // after midnight past the query's last date, or before midnight ahead of
-  // its first, were never loaded.
-  const midnightCut = computed((): 'before' | 'after' | undefined => {
+  // Whether the date has connections the report cannot see: those an arrival
+  // just after midnight missed, as departures before the query's first date
+  // were never loaded.
+  const midnightCut = computed((): boolean => {
     const date = individualDate.value
-    const range = toValue(deps.selectedDateRange)
-    const arrivals = events.value?.arrivals ?? []
-    if (!date || range.length === 0 || arrivals.length === 0) {
-      return undefined
-    }
-    if (date === fmtDate(range[range.length - 1]!) && arrivals.at(-1)!.seconds + mostWalk.value + waitReach.value > 86400) {
-      return 'after'
-    }
-    return date === fmtDate(range[0]!) && arrivals[0]!.seconds + missedReach.value < 0 ? 'before' : undefined
+    const first = events.value?.arrivals[0]
+    return !!first && first.date === date && date === fmtDate(toValue(deps.selectedDateRange)[0])
+      && first.seconds + missedReach.value < 0
   })
 
   // The trips arriving and departing as routes, directions, and

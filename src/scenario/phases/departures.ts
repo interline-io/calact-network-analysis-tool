@@ -4,9 +4,9 @@
 // departures across several standalone requests, each safely under proxy/CDN
 // time limits.
 //
-// Departures are reported on calendar days, not GTFS service days: a trip
-// departing after midnight belongs to the day it actually departs on, at its
-// wall-clock time.
+// Departures are filed by calendar day, not GTFS service day: a trip departing
+// after midnight is filed under the day it actually departs on, keeping the
+// feed's seconds, which mark the service day it belongs to.
 
 import { chunkArray, parseHMS, type GraphQLClient } from '~~/src/core'
 import { routeTripsQuery, type RouteTripFrequency, type RouteTripsResponse } from '~~/src/tl'
@@ -65,6 +65,8 @@ export interface DeparturesPhaseConfig {
   stopIds: number[]
   // Routes to fetch. Nothing is fetched without them.
   routeIds?: number[]
+  // The range to fetch. The day after is fetched too: the last day's trips run
+  // on into it, as does a time window that ends after midnight.
   startDate?: Date
   endDate?: Date
   // Explicit calendar dates (`yyyy-MM-dd`) to fetch, instead of every day from
@@ -92,11 +94,9 @@ interface TripFetchTask {
 // service day's midnight and runs past 24:00:00 for after-midnight trips, so
 // `25:00:00` on a Monday belongs to the Tuesday.
 //
-// The seconds are returned as the feed states them rather than reduced into the
-// day, which is what the stop-oriented path produced and what the consumers of
-// this cache still expect: they treat 86400 as the end of a day, so a departure
-// at 25:00:00 sits outside a 00:00:00-24:00:00 window rather than at 01:00:00
-// inside it.
+// The seconds stay as the feed states them rather than reduced into the day, as
+// they say which service day a departure belongs to: 25:00:00 is a trip from the
+// day before, and 01:00:00 one of the day's own.
 function shiftDates (serviceDates: string[], days: number): string[] {
   if (days === 0) {
     return serviceDates
@@ -285,7 +285,14 @@ export async function runDeparturesPhase (
 
   // One task per (route batch × 7-day window), bounding response size. A
   // departure crossing a window boundary is claimed by exactly one window.
-  for (const dates of chunkArray(selectedDates, TRIP_DATE_WINDOW_DAYS)) {
+  const dateWindows = chunkArray(selectedDates, TRIP_DATE_WINDOW_DAYS)
+  // A range's day after joins the last window, rather than costing a request
+  // of its own. Explicit dates are fetched as given.
+  const lastWindow = dateWindows.at(-1)
+  if (!config.dates && lastWindow) {
+    lastWindow.push(shiftDate(lastWindow.at(-1)!, 1))
+  }
+  for (const dates of dateWindows) {
     for (const batch of fetchable) {
       queue.enqueueOne({ ...batch, dates })
     }

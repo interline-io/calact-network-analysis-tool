@@ -28,7 +28,7 @@
     <template #label>
       Time of Day
       <cat-tooltip
-        text="Fixed-route transit: Filters to show only departures within the selected time window. Flex service areas: Filters to show only areas with service windows that overlap with the selected time range."
+        text="Fixed-route transit: Filters to show only departures within the selected time window. Flex service areas: Filters to show only areas with service windows that overlap with the selected time range. To run past midnight, set an ending time earlier than the starting time: 11 PM to 1 AM covers the last hour of each selected day and the first hour of the next."
         position="left"
       >
         <i class="mdi mdi-information-outline" />

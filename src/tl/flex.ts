@@ -1,5 +1,5 @@
 import { gql } from 'graphql-tag'
-import { parseHMS, WEEKDAY_BY_GETDAY, type FlexRiderEligibilityType } from '~~/src/core'
+import { parseHMS, WEEKDAY_BY_GETDAY, type FlexRiderEligibilityType, type TimeWindow } from '~~/src/core'
 import turfArea from '@turf/area'
 import type { RouteFareSummary } from './fare'
 
@@ -299,15 +299,13 @@ export function feedTagsRestrictRiderEligibility (tags: Record<string, string> |
  * For `advanceNotice`/`areaTypes`/`riderEligibility`, the list holds raw URL
  * values: an area passes when its category is in the list. Unknown values
  * never match, so a list of only unknown values matches nothing, the same as
- * an empty list (distinct from `undefined`, which disables the filter). `startSeconds`/`endSeconds` are the user's time-of-day window in
- * seconds since midnight; both must be set for the time filter to apply.
+ * an empty list (distinct from `undefined`, which disables the filter).
  */
 export interface FlexAreaFilterCriteria {
   advanceNotice?: readonly string[]
   areaTypes?: readonly string[]
   riderEligibility?: readonly string[]
-  startSeconds?: number
-  endSeconds?: number
+  timeWindow?: TimeWindow
 }
 
 // Whether `value` passes a category selection; undefined means no filter.
@@ -328,13 +326,15 @@ export function flexAreaMatchesFilters (feature: FlexAreaFeature, criteria: Flex
   if (!selectionIncludes(criteria.riderEligibility, getFlexRiderEligibility(feature))) { return false }
 
   // Time-of-day overlap: only applies when the user set a window and the area
-  // declares one. Non-overlapping windows downplay the area.
-  if (criteria.startSeconds !== undefined && criteria.endSeconds !== undefined) {
+  // declares one. Non-overlapping windows downplay the area. Either window can
+  // run past midnight, so the area's is also tried a day earlier and later.
+  if (criteria.timeWindow) {
+    const { startTime, endTime } = criteria.timeWindow
     const flexStart = feature.properties.time_window_start
     const flexEnd = feature.properties.time_window_end
     if (flexStart !== undefined && flexEnd !== undefined) {
-      const noOverlap = flexEnd < criteria.startSeconds || flexStart > criteria.endSeconds
-      if (noOverlap) { return false }
+      const overlaps = [-86400, 0, 86400].some(shift => flexEnd + shift >= startTime && flexStart + shift <= endTime)
+      if (!overlaps) { return false }
     }
   }
 

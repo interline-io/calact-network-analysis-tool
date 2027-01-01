@@ -281,6 +281,22 @@ describe('applyScenarioResultFilter — route/stop derived fields (#239)', () =>
     expect(route.average_trips_per_hour).toBeCloseTo(3 / (24 * 5), 5)
   })
 
+  it('keeps a route and stop served only after midnight, all day and in windows that reach it', () => {
+    const data = buildData()
+    data.stopDepartureCache = new StopDepartureCache()
+    // Monday night's trips, filed under Tuesday.
+    addTrips(data.stopDepartureCache, '2024-01-16', ['24:30:00', '25:00:00'])
+    const at = (h: number) => new Date(2020, 0, 1, h)
+    const shown = (filter: ScenarioFilter) => {
+      const { routes, stops } = applyScenarioResultFilter(data, baseConfig, filter)
+      return [routes[0]!.marked, routes[0]!.average_frequency, stops[0]!.marked, stops[0]!.visits!.total.visit_count]
+    }
+    expect(shown({})).toEqual([true, 1800, true, 2])
+    expect(shown({ startTime: at(23), endTime: at(1) })).toEqual([true, 1800, true, 2])
+    expect(shown({ startTime: at(0), endTime: at(1) })).toEqual([true, 1800, true, 2])
+    expect(shown({ startTime: at(6), endTime: at(10) })).toEqual([false, undefined, false, 0])
+  })
+
   it('propagates earliest/latest trip start/end on the route', () => {
     const result = applyScenarioResultFilter(buildData(), baseConfig, {})
     const route = result.routes[0]!

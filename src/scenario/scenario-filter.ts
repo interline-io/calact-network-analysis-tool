@@ -78,7 +78,7 @@ import {
   pickDominantDirection,
   buildRouteFrequencyCaveats,
   scopeDatesToWeekdays,
-  type RouteDepartures,
+  type DatedRouteDepartures,
 } from './route-headway'
 import { deriveFilteredStopClusters, restrictClustersToStops } from './phases/cluster-filters'
 import type { StopCluster } from './phases/cluster-groups'
@@ -214,14 +214,10 @@ function routeSetDerived (
     route.frequency_directions_differ = caveats.directionsDifferMaterially
   }
 
-  // Mark after setting frequency values. Pass the scoped range so deps (built
-  // from the same range) and hasServiceOnWeekday stay positionally aligned;
-  // marking is unchanged because hasServiceOnWeekday only inspects dates whose
-  // weekday already matches a target.
+  // Mark after setting frequency values.
   route.marked = routeMarked(
     route,
     deps,
-    scopedDateRange,
     selectedWeekdays,
     selectedWeekdayMode,
     selectedRouteTypes,
@@ -236,8 +232,7 @@ function routeSetDerived (
 // Filter routes
 function routeMarked (
   route: Route,
-  deps: RouteDepartures,
-  selectedDateRange: Date[],
+  deps: DatedRouteDepartures,
   selectedWeekdays?: Weekday[],
   selectedWeekdayMode?: WeekdayMode,
   selectedRouteTypes?: RouteType[],
@@ -259,7 +254,7 @@ function routeMarked (
     let hasAny = false
     let hasAll = true
     for (const sd of gate.weekdays) {
-      if (hasServiceOnWeekday(deps, selectedDateRange, sd)) {
+      if (hasServiceOnWeekday(deps, sd)) {
         hasAny = true
       } else {
         hasAll = false

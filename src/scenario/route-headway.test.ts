@@ -260,6 +260,37 @@ describe('routeHeadways', () => {
     expect(result.dir0).toEqual([[]])
     expect(result.dir1).toEqual([[]])
   })
+
+  it('follows a service day past midnight, without the overnight break', () => {
+    const route = makeRoute(100)
+    const sdCache = new StopDepartureCache()
+    const at = (date: string, tripId: string, departure: string) => addTripToCache(sdCache, date, makeTrip(100, tripId, 0, [{ stopId: 1, departure }]))
+    at('2024-01-15', '1', '23:50:00')
+    // Monday's 24:10, filed under Tuesday, the calendar day it departs on.
+    at('2024-01-16', '2', '24:10:00')
+    at('2024-01-16', '3', '05:00:00')
+    at('2024-01-16', '4', '05:20:00')
+
+    const result = routeHeadways(route, [makeLocalDate('2024-01-15'), makeLocalDate('2024-01-16')], undefined, undefined, RouteDepartureIndex.fromCache(sdCache))
+    expect(result.dir0).toEqual([[hms('23:50'), hms('24:10')], [hms('05:00'), hms('05:20')]])
+    expect(calculateHeadwayStats(result.dir0)?.slowest).toBe(20 * 60)
+  })
+
+  it('keeps the two nights a service day meets in an early window apart', () => {
+    const route = makeRoute(100)
+    const monday = makeLocalDate('2024-01-15')
+    const sdCache = new StopDepartureCache()
+    addTripToCache(sdCache, '2024-01-15', makeTrip(100, '1', 0, [{ stopId: 1, departure: '00:10:00' }]))
+    addTripToCache(sdCache, '2024-01-15', makeTrip(100, '2', 0, [{ stopId: 1, departure: '00:40:00' }]))
+    addTripToCache(sdCache, '2024-01-16', makeTrip(100, '3', 0, [{ stopId: 1, departure: '24:15:00' }]))
+    addTripToCache(sdCache, '2024-01-16', makeTrip(100, '4', 1, [{ stopId: 1, departure: '24:20:00' }]))
+
+    const result = routeHeadways(route, [monday], '00:00:00', '01:00:00', RouteDepartureIndex.fromCache(sdCache))
+    expect(result.dir0).toEqual([[hms('00:10'), hms('00:40')], [hms('24:15')]])
+    expect(result.dates).toEqual([monday, monday])
+    expect(result.dir1.flat()).toEqual([hms('24:20')])
+    expect(calculateHeadwayStats(result.dir0)?.slowest).toBe(30 * 60)
+  })
 })
 
 describe('hasServiceOnWeekday', () => {
@@ -268,30 +299,30 @@ describe('hasServiceOnWeekday', () => {
   const monday2 = makeLocalDate('2024-01-22') // the next Monday
 
   it('returns true when the matching weekday has at least one dir0 departure', () => {
-    const deps = { dir0: [[hms('09:00')], []], dir1: [[], []] }
-    expect(hasServiceOnWeekday(deps, [monday, tuesday], 'monday')).toBe(true)
-    expect(hasServiceOnWeekday(deps, [monday, tuesday], 'tuesday')).toBe(false)
+    const deps = { dates: [monday, tuesday], dir0: [[hms('09:00')], []], dir1: [[], []] }
+    expect(hasServiceOnWeekday(deps, 'monday')).toBe(true)
+    expect(hasServiceOnWeekday(deps, 'tuesday')).toBe(false)
   })
 
   it('returns true when only dir1 has service', () => {
-    const deps = { dir0: [[]], dir1: [[hms('09:00')]] }
-    expect(hasServiceOnWeekday(deps, [monday], 'monday')).toBe(true)
+    const deps = { dates: [monday], dir0: [[]], dir1: [[hms('09:00')]] }
+    expect(hasServiceOnWeekday(deps, 'monday')).toBe(true)
   })
 
   it('returns true if any matching-weekday date has service, even if others do not', () => {
     // Two Mondays in range; only the second has service.
-    const deps = { dir0: [[], [], []], dir1: [[], [], [hms('09:00')]] }
-    expect(hasServiceOnWeekday(deps, [monday, tuesday, monday2], 'monday')).toBe(true)
+    const deps = { dates: [monday, tuesday, monday2], dir0: [[], [], []], dir1: [[], [], [hms('09:00')]] }
+    expect(hasServiceOnWeekday(deps, 'monday')).toBe(true)
   })
 
   it('returns false for a weekday that does not appear in the range', () => {
-    const deps = { dir0: [[hms('09:00')]], dir1: [[]] }
-    expect(hasServiceOnWeekday(deps, [monday], 'friday')).toBe(false)
+    const deps = { dates: [monday], dir0: [[hms('09:00')]], dir1: [[]] }
+    expect(hasServiceOnWeekday(deps, 'friday')).toBe(false)
   })
 
   it('returns false when the matching dates are all empty', () => {
-    const deps = { dir0: [[], []], dir1: [[], []] }
-    expect(hasServiceOnWeekday(deps, [monday, monday2], 'monday')).toBe(false)
+    const deps = { dates: [monday, monday2], dir0: [[], []], dir1: [[], []] }
+    expect(hasServiceOnWeekday(deps, 'monday')).toBe(false)
   })
 })
 
@@ -647,34 +678,34 @@ describe('calculateRouteTripStats', () => {
     expect(stats!.latestTripEnd).toBe(hms('08:30'))
   })
 
-  it('drops after-midnight GTFS times (>24:00) under the default 24:00 end window', () => {
-    // Documents pre-existing behavior: a 25:30 departure falls outside the
-    // default all-day window (endTime = 24:00 = 86400s) and is treated as
-    // "not in window."
-    const routeId = 100
-    const route = makeRoute(routeId)
-    const date = makeLocalDate('2024-01-15')
-    const dateStr = '2024-01-15'
-
+  it('counts each night\'s run of a trip once, whole, on its own service day', () => {
+    const route = makeRoute(100)
     const sdCache = new StopDepartureCache()
-    addTripToCache(sdCache, dateStr, makeTrip(routeId, '1001', 0, [
-      { stopId: 1, departure: '23:45:00' },
-      { stopId: 2, departure: '25:30:00' }, // after-midnight
-    ]))
-    // A second trip entirely after midnight
-    addTripToCache(sdCache, dateStr, makeTrip(routeId, '1002', 0, [
-      { stopId: 1, departure: '25:00:00' },
-      { stopId: 2, departure: '25:45:00' },
-    ]))
-
+    // The same two trips run Monday and Tuesday night: one across midnight, and
+    // one wholly after. Times past 24:00 are filed under the day after.
+    for (const [date, next] of [['2024-01-15', '2024-01-16'], ['2024-01-16', '2024-01-17']] as const) {
+      addTripToCache(sdCache, date, makeTrip(100, '1001', 0, [{ stopId: 1, departure: '23:45:00' }]))
+      addTripToCache(sdCache, next, makeTrip(100, '1001', 0, [{ stopId: 2, departure: '24:30:00' }]))
+      addTripToCache(sdCache, next, makeTrip(100, '1002', 0, [
+        { stopId: 1, departure: '25:00:00' },
+        { stopId: 2, departure: '25:45:00' },
+      ]))
+    }
     const routeIndex = RouteDepartureIndex.fromCache(sdCache)
-    const stats = calculateRouteTripStats(route, [date], '00:00:00', '24:00:00', routeIndex)
+    const dates = [makeLocalDate('2024-01-15'), makeLocalDate('2024-01-16')]
 
-    // Only the first trip has an in-window stop_time (23:45); the after-midnight
-    // trip is excluded entirely. The included trip reports its full span.
-    expect(stats).toBeDefined()
-    expect(stats!.tripCount).toBe(1)
-    expect(stats!.latestTripEnd).toBe(hms('25:30'))
+    expect(calculateRouteTripStats(route, dates, '00:00:00', '24:00:00', routeIndex)).toMatchObject({
+      tripCount: 4,
+      earliestTripStart: hms('23:45'),
+      earliestTripEnd: hms('24:30'),
+      latestTripStart: hms('25:00'),
+      latestTripEnd: hms('25:45'),
+    })
+    // 11 PM to 12:30 AM has only the trip across midnight, over 1.5 hours.
+    expect(calculateRouteTripStats(route, dates, '23:00:00', '00:30:00', routeIndex)).toMatchObject({
+      tripCount: 2,
+      hoursInWindow: 1.5,
+    })
   })
 
   it('returns undefined when no trips are included on any date', () => {

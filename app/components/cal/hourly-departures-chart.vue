@@ -149,7 +149,9 @@ const buckets = computed<HourBucket[]>(() => {
   }
 
   for (const dep of filteredDepartures.value) {
-    const hour = Math.floor(dep.departureTime / 3600)
+    // The hour of the clock, counted from the first bar: 24:30 falls in hour 0
+    // of a whole day, and in hour 24 of a chart from 23 to 25.
+    const hour = start + (((Math.floor(dep.departureTime / 3600) - start) % 24) + 24) % 24
     const entry = hourMap.get(hour)
     if (entry) {
       entry.count++

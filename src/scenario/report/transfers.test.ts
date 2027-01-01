@@ -557,6 +557,21 @@ describe('transferEvents reach', () => {
   })
 })
 
+describe('transferEvents window across midnight', () => {
+  it('takes arrivals on into the next day only where the window runs past midnight', () => {
+    const cache = cacheOf([
+      [1, MON, hms(23, 30), 1, 0, 10],
+      [1, TUE, hms(24), 2, 0, 10],
+      [1, TUE, hms(24, 30), 3, 0, 10],
+    ])
+    const call = (id: number, t: number): [number, TripDetail] => [id, detail(id, [{ stopId: 9, departure: t - 600 }, { stopId: 1, arrival: t, departure: t }, { stopId: 8, arrival: t + 600 }])]
+    const tripDetails = new Map([call(1, hms(23, 30)), call(2, hms(24)), call(3, hms(24, 30))])
+    const arrivals = (endTime: number) => transferEvents({ stopIds: [1], date: MON, startTime: hms(23), endTime, stopDepartureCache: cache, tripDetails, ...reach }).arrivals.map(e => e.tripId)
+    expect(arrivals(hms(24))).toEqual([1])
+    expect(arrivals(hms(25))).toEqual([1, 2, 3])
+  })
+})
+
 describe('transferEvents for a trip from frequencies.txt', () => {
   it('keeps each run of the trip apart', () => {
     // One trip id run every 30 minutes; its stated time at stop 1 is 07:00.

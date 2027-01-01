@@ -3,7 +3,7 @@
 // departure close enough to another's. Pure, over data already loaded.
 
 import { format } from 'date-fns'
-import { parseHMS, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
+import { parseTimeWindow, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
 import type { Stop, StopDepartureCache } from '~~/src/tl'
 import { MIN_CLUSTER_MEMBERS, stopRouteAgencyIds, type StopCluster, type StopClusterMeta } from './cluster-groups'
 
@@ -188,8 +188,7 @@ export function deriveFilteredStopClusters (
     }
   }
   const stopById = new Map<number, Stop>(stopFeatures.map(s => [s.id, s]))
-  const startSeconds = parseHMS(startTimeValue)
-  const endSeconds = parseHMS(endTimeValue)
+  const timeWindow = parseTimeWindow(startTimeValue, endTimeValue)
   // Weekday-eligible dates, each with a calendar-day offset. Folding the day into
   // each departure value (below) keeps the prune from matching departures on
   // different service days as if they were same-day.
@@ -208,18 +207,10 @@ export function deriveFilteredStopClusters (
     }
     // dayBase * 86400 + secs-since-midnight: a same-day departure keeps its
     // ordering, while different days land >= 86400s apart (always > maxGap).
-    //
-    // A departure is filed under the date it falls on but keeps the feed's
-    // seconds, so an after-midnight one reads 24:00:00 or later and has to be
-    // folded into the day before it is added, or it lands a day late.
     const times: number[] = []
     for (const { dateKey, dayOffset } of eligibleDates) {
       const dayBase = dayOffset * 86_400
-      for (const st of sdCache.get(id, dateKey)) {
-        if (st.departureTime >= startSeconds && st.departureTime <= endSeconds) {
-          times.push(dayBase + (st.departureTime % 86_400))
-        }
-      }
+      sdCache.forEachInWindow(id, dateKey, timeWindow, (_, time) => { times.push(dayBase + time) })
     }
     departureSecondsByStop.set(id, times)
     stopMeta.set(id, stopRouteAgencyIds(stop.route_stops))

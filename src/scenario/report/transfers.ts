@@ -513,7 +513,7 @@ export interface TransferEventsOptions {
   stopIds: number[]
   // The calendar date (yyyy-MM-dd) whose arrivals count.
   date: string
-  // The time-of-day window for arrivals, in seconds.
+  // The time-of-day window for arrivals, as a TimeWindow on the date.
   startTime: number
   endTime: number
   stopDepartureCache: StopDepartureCache
@@ -675,9 +675,13 @@ export function transferEvents (opts: TransferEventsOptions): TransferEvents {
       }
     }
   }
-  // Arrivals on the date and in the window; departures at any time, as a
-  // connection may leave after the window ends.
-  const inWindow = (e: TransferEvent) => e.date === opts.date && e.seconds >= opts.startTime && e.seconds <= opts.endTime
+  // Arrivals in the date's window; departures at any time, as a connection may
+  // leave after the window ends. An arrival at the next midnight is the next
+  // date's, unless the window runs on past that midnight.
+  const inWindow = (e: TransferEvent) => {
+    const t = e.time - target * SECONDS_PER_DAY
+    return t >= opts.startTime && t <= opts.endTime && (t < SECONDS_PER_DAY || opts.endTime > SECONDS_PER_DAY)
+  }
   return {
     arrivals: [...arrivals.values()].filter(inWindow).sort((a, b) => a.time - b.time || a.tripId - b.tripId),
     departures: [...departures.values()].sort((a, b) => a.time - b.time || a.tripId - b.tripId),

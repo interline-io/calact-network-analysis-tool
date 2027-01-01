@@ -19,6 +19,8 @@ import {
   serviceDayStart,
   dateToSeconds,
   timeWindowSeconds,
+  parseTimeWindow,
+  inTimeWindow,
   formatServiceDate,
   formatGtfsTime,
   formatGtfsTimeFull,
@@ -691,6 +693,25 @@ describe('timeWindowSeconds', () => {
 
   it('covers all day where a bound is not set', () => {
     expect(timeWindowSeconds(undefined, undefined)).toEqual({ startTime: 0, endTime: 86400 })
+  })
+
+  it('ends on the next day when the end is no later than the start', () => {
+    const at = (h: number) => new Date(2026, 9, 19, h)
+    expect(timeWindowSeconds(at(23), at(1))).toEqual({ startTime: 82800, endTime: 90000 })
+    expect(timeWindowSeconds(at(23), at(0))).toEqual({ startTime: 82800, endTime: 86400 })
+    expect(timeWindowSeconds(at(0), at(0))).toEqual({ startTime: 0, endTime: 86400 })
+  })
+})
+
+describe('inTimeWindow', () => {
+  it('reads a GTFS time by the clock', () => {
+    const at = (time: string, start: string, end: string) => inTimeWindow(parseHMS(time), parseTimeWindow(start, end))
+    expect(at('24:30:00', '00:00:00', '01:00:00')).toBe(true)
+    expect(at('24:30:00', '23:00:00', '01:00:00')).toBe(true)
+    expect(at('00:30:00', '23:00:00', '01:00:00')).toBe(true)
+    expect(at('25:30:00', '23:00:00', '01:00:00')).toBe(false)
+    expect(at('63:17:00', '00:00:00', '24:00:00')).toBe(true)
+    expect(at('', '00:00:00', '24:00:00')).toBe(false)
   })
 })
 

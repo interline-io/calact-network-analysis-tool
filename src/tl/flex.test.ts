@@ -423,21 +423,27 @@ describe('flexAreaMatchesFilters', () => {
 
   it('does not match when the area time window is outside the user window', () => {
     const area = createFlexFeature({ time_window_start: 100, time_window_end: 200 })
-    expect(flexAreaMatchesFilters(area, { startSeconds: 500, endSeconds: 600 })).toBe(false)
+    expect(flexAreaMatchesFilters(area, { timeWindow: { startTime: 500, endTime: 600 } })).toBe(false)
   })
 
   it('matches when the time windows overlap', () => {
     const area = createFlexFeature({ time_window_start: 100, time_window_end: 200 })
-    expect(flexAreaMatchesFilters(area, { startSeconds: 150, endSeconds: 600 })).toBe(true)
+    expect(flexAreaMatchesFilters(area, { timeWindow: { startTime: 150, endTime: 600 } })).toBe(true)
   })
 
-  it('does not apply the time filter unless both start and end are set', () => {
-    const area = createFlexFeature({ time_window_start: 100, time_window_end: 200 })
-    expect(flexAreaMatchesFilters(area, { startSeconds: 500 })).toBe(true)
+  it('compares windows that run past midnight by the clock', () => {
+    const hour = 3600
+    const late = { timeWindow: { startTime: 23 * hour, endTime: 25 * hour } }
+    const early = { timeWindow: { startTime: 0, endTime: hour } }
+    const morning = createFlexFeature({ time_window_start: 0.5 * hour, time_window_end: 6 * hour })
+    const daytime = createFlexFeature({ time_window_start: 6 * hour, time_window_end: 20 * hour })
+    const overnight = createFlexFeature({ time_window_start: 20 * hour, time_window_end: 26 * hour })
+    expect([morning, daytime, overnight].map(a => flexAreaMatchesFilters(a, late))).toEqual([true, false, true])
+    expect([morning, daytime, overnight].map(a => flexAreaMatchesFilters(a, early))).toEqual([true, false, true])
   })
 
   it('matches when the area declares no time window even if the user set one', () => {
-    expect(flexAreaMatchesFilters(puOnDemand, { startSeconds: 500, endSeconds: 600 })).toBe(true)
+    expect(flexAreaMatchesFilters(puOnDemand, { timeWindow: { startTime: 500, endTime: 600 } })).toBe(true)
   })
 })
 
@@ -454,7 +460,7 @@ describe('markFlexAreas', () => {
 
   it('leaves an area unmarked when it fails the display filters', () => {
     const area = createFlexFeature({ marked: true, time_window_start: 100, time_window_end: 200 })
-    expect(markFlexAreas([area], { startSeconds: 500, endSeconds: 600 })[0]!.marked).toBe(false)
+    expect(markFlexAreas([area], { timeWindow: { startTime: 500, endTime: 600 } })[0]!.marked).toBe(false)
   })
 
   it('treats an area with no scenario-filter verdict as kept', () => {

@@ -8,13 +8,16 @@
 
 import { format } from 'date-fns'
 import {
-  parseHMS,
+  groupBy,
+  inTimeWindow,
+  parseTimeWindow,
   MIN_HEADWAY_SECONDS,
   IRREGULAR_HEADWAY_RATIO,
   IRREGULAR_MIN_LARGEST_GAP_SECONDS,
   MIN_GAPS_FOR_IRREGULAR,
   FREQUENCY_DIRECTION_DIVERGENCE_RATIO,
   WEEKDAY_BY_GETDAY,
+  type TimeWindow,
   type Weekday,
 } from '../core'
 import type {
@@ -24,37 +27,39 @@ import type {
 } from '../tl'
 
 /**
- * Per-direction, per-date in-window departures at each day's representative stop.
+ * Per-direction in-window departures at each service day's representative stop.
  *
- * Each inner array corresponds positionally to `selectedDateRange[i]` — i.e.
- * `dir0[i]` holds direction-0 departures for the i-th date in the range, at
- * whichever stop was the representative stop for that (route, direction, date).
- * Empty inner arrays are kept on service-less days to preserve the positional
- * mapping.
+ * Each inner array is an unbroken run of one service day's departures, in GTFS
+ * seconds, which pass 86400 after midnight. `dir0[i]` and `dir1[i]` cover the
+ * same day; an array is empty where its direction has no service.
  */
 export type RouteDepartures = {
   dir0: number[][]
   dir1: number[][]
 }
 
+// RouteDepartures with the service date of each inner array: `dates[i]` is the
+// date of `dir0[i]` and `dir1[i]`. All day, these are the selected dates, in
+// order; a time window can give a date two entries (splitByWindow).
+export type DatedRouteDepartures = RouteDepartures & { dates: Date[] }
+
 /**
  * Calculate departure times for a route across the selected date range and time window.
  *
- * For each direction (0 and 1) and each date in the range:
+ * For each direction (0 and 1) and each service date in the range:
  * 1. Find the "representative stop" — the stop with the most departures for this route/direction/date.
  * 2. Get all departure times at that stop, filtered to the selected time window.
- * 3. Append the sorted times (in seconds since midnight) as a per-date inner array.
+ * 3. Append the sorted times as an inner array, or one per stretch of the window.
  *
  * Preserving the per-day boundary (rather than flattening) ensures that downstream
  * consumers (`calculateHeadwayStats`, weekday-service checks) never treat the gap
  * between trips on different service days as an interval.
  *
  * @param route - The route to analyze
- * @param selectedDateRange - Array of dates to include
+ * @param selectedDateRange - Array of service dates to include
  * @param selectedStartTime - Start of time window (HH:MM:SS), defaults to 00:00:00
  * @param selectedEndTime - End of time window (HH:MM:SS), defaults to 24:00:00
  * @param routeIndex - Route departure index for lookups
- * @returns RouteDepartures — dir0/dir1 as parallel arrays to selectedDateRange
  */
 export function routeHeadways (
   route: Route,
@@ -62,37 +67,52 @@ export function routeHeadways (
   selectedStartTime?: string,
   selectedEndTime?: string,
   routeIndex?: RouteDepartureIndex
-): RouteDepartures {
+): DatedRouteDepartures {
   if (!routeIndex) {
-    // Preserve the positional-alignment contract even in the no-index case.
     return {
+      dates: [...selectedDateRange],
       dir0: selectedDateRange.map(() => []),
       dir1: selectedDateRange.map(() => []),
     }
   }
-  const result: RouteDepartures = { dir0: [], dir1: [] }
-  const startTime = parseHMS(selectedStartTime || '00:00:00')
-  const endTime = parseHMS(selectedEndTime || '24:00:00')
-  for (const dir of [0, 1]) {
-    const bucket = dir ? result.dir1 : result.dir0
-    for (const d of selectedDateRange) {
-      const formattedDate = format(d, 'yyyy-MM-dd')
+  const result: DatedRouteDepartures = { dates: [], dir0: [], dir1: [] }
+  const timeWindow = parseTimeWindow(selectedStartTime, selectedEndTime)
+  for (const d of selectedDateRange) {
+    const formattedDate = format(d, 'yyyy-MM-dd')
+    const [runs0, runs1] = [0, 1].map((dir) => {
       const rep = pickRepresentativeStop(routeIndex, route.id, dir, formattedDate)
-
-      // Collapse repeat visits by the same trip (loop terminals) to one
-      // departure per trip before measuring headways (issue #368), then filter
-      // by time window (departureTime is already in seconds) and sort.
-      const stSecs = oneDeparturePerTrip(rep.departures)
-        .map(st => st.departureTime)
-        .filter(depTime => depTime >= 0 && depTime >= startTime && depTime <= endTime)
-      stSecs.sort((a, b) => a - b)
-
-      // Always push, even when empty, to keep the positional mapping to
-      // selectedDateRange[i] intact.
-      bucket.push(stSecs)
+      return splitByWindow(representativeDepartures(rep.departures, timeWindow).map(st => st.departureTime), n => n, timeWindow)
+    }) as [number[][], number[][]]
+    // At least one entry per date, even when empty, and the same number for
+    // both directions, so the three arrays stay aligned.
+    for (let i = 0; i < Math.max(1, runs0.length, runs1.length); i++) {
+      result.dates.push(d)
+      result.dir0.push(runs0[i] ?? [])
+      result.dir1.push(runs1[i] ?? [])
     }
   }
   return result
+}
+
+// A representative stop's departures as headways read them: one per trip, as
+// repeat visits at a loop terminal would look like short headways, in the time
+// window and in time order.
+export function representativeDepartures (departures: StopTimeCacheItem[], timeWindow: TimeWindow): StopTimeCacheItem[] {
+  return oneDeparturePerTrip(departures)
+    .filter(st => inTimeWindow(st.departureTime, timeWindow))
+    .sort((a, b) => a.departureTime - b.departureTime)
+}
+
+// Split one service day's departures, in time order, wherever the time window
+// closes between two of them. A service day runs past midnight, so it can meet
+// a short window twice: 00:30 and 24:30 are both between 12 and 1 AM, a day
+// apart. An all-day window never closes.
+export function splitByWindow<T> (day: T[], getTime: (item: T) => number, { startTime, endTime }: TimeWindow): T[][] {
+  if (endTime - startTime >= 86400) {
+    return day.length > 0 ? [day] : []
+  }
+  const byOpening = groupBy(day, item => Math.floor((getTime(item) - startTime) / 86400))
+  return [...byOpening.values()]
 }
 
 /**
@@ -184,18 +204,16 @@ export function distinctTripCount (departures: StopTimeCacheItem[]): number {
 }
 
 /**
- * Does this route have any in-window service on the given weekday across the
- * selected date range? True if at least one date in `selectedDateRange` whose
- * day-of-week matches `target` has a non-empty departures array in either
- * direction.
+ * Does this route have any in-window service on the given weekday? True if at
+ * least one of the service dates on that weekday has a non-empty departures
+ * array in either direction.
  */
 export function hasServiceOnWeekday (
-  deps: RouteDepartures,
-  selectedDateRange: Date[],
+  deps: DatedRouteDepartures,
   target: Weekday
 ): boolean {
-  for (let i = 0; i < selectedDateRange.length; i++) {
-    if (WEEKDAY_BY_GETDAY[selectedDateRange[i]!.getDay()] !== target) {
+  for (let i = 0; i < deps.dates.length; i++) {
+    if (WEEKDAY_BY_GETDAY[deps.dates[i]!.getDay()] !== target) {
       continue
     }
     if ((deps.dir0[i]?.length ?? 0) > 0 || (deps.dir1[i]?.length ?? 0) > 0) {
@@ -223,8 +241,8 @@ export function scopeDatesToWeekdays (dates: Date[], effectiveWeekdays?: Weekday
 }
 
 /**
- * A route's trip on one date, as its in-bbox departures show it: the first
- * and last departure (and their stops), and whether any departure
+ * A route's trip on one service date, as its in-bbox departures show it: the
+ * first and last departure (and their stops), and whether any departure
  * falls in the time-of-day window. The span is NOT the trip's literal
  * origin-to-terminus; stop_times for stops outside the bbox are absent from
  * the index.
@@ -239,7 +257,7 @@ export interface RouteTripOnDate {
 }
 
 /**
- * Every trip of a route on a date, both directions, keyed by trip id. A trip
+ * Every trip of a route on a service date, both directions, keyed by trip id. A trip
  * counts toward the Routes report when `inWindow` (calculateRouteTripStats),
  * and the trip panel lists the same trips (subjectTrips).
  */
@@ -247,14 +265,13 @@ export function routeTripsOnDate (
   routeIndex: RouteDepartureIndex,
   routeId: number,
   date: string,
-  startTime: number,
-  endTime: number,
+  timeWindow: TimeWindow,
 ): Map<number, RouteTripOnDate> {
   const trips = new Map<number, RouteTripOnDate>()
   for (const dir of [0, 1]) {
     for (const [stopId, deps] of routeIndex.getRouteDate(routeId, dir, date)) {
       for (const st of deps) {
-        const inWindow = st.departureTime >= startTime && st.departureTime <= endTime
+        const inWindow = inTimeWindow(st.departureTime, timeWindow)
         const t = trips.get(st.tripId)
         if (!t) {
           trips.set(st.tripId, { directionId: dir, first: st.departureTime, firstStopId: stopId, last: st.departureTime, lastStopId: stopId, inWindow })
@@ -284,7 +301,7 @@ export interface RouteTripStats {
   hoursInWindow: number // (endSeconds - startSeconds) / 3600; 24 in all-day mode
   averageTripsPerDay: number // tripCount / dateCount
   averageTripsPerHour: number // tripCount / (hoursInWindow * dateCount)
-  earliestTripStart?: number // seconds since midnight
+  earliestTripStart?: number // seconds since the service day's midnight; past 86400 after the next
   earliestTripEnd?: number
   latestTripStart?: number
   latestTripEnd?: number
@@ -321,9 +338,8 @@ export function calculateRouteTripStats (
   if (!routeIndex) {
     return undefined
   }
-  const startTime = parseHMS(selectedStartTime || '00:00:00')
-  const endTime = parseHMS(selectedEndTime || '24:00:00')
-  const hoursInWindow = (endTime - startTime) / 3600
+  const timeWindow = parseTimeWindow(selectedStartTime, selectedEndTime)
+  const hoursInWindow = (timeWindow.endTime - timeWindow.startTime) / 3600
 
   // Denominator for averages is the number of calendar days in the selected
   // range, not the number of days on which this route has service. This matches
@@ -339,7 +355,7 @@ export function calculateRouteTripStats (
 
   for (const d of selectedDateRange) {
     const formattedDate = format(d, 'yyyy-MM-dd')
-    for (const t of routeTripsOnDate(routeIndex, route.id, formattedDate, startTime, endTime).values()) {
+    for (const t of routeTripsOnDate(routeIndex, route.id, formattedDate, timeWindow).values()) {
       if (!t.inWindow) {
         continue
       }

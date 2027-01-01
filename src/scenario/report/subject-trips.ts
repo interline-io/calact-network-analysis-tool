@@ -17,7 +17,7 @@
  */
 
 import { format } from 'date-fns'
-import { WEEKDAY_BY_GETDAY, dowValues, formatGtfsTimeFull, parseCalendarDate, type TableColumn, type Weekday } from '../../core'
+import { WEEKDAY_BY_GETDAY, dowValues, formatGtfsTimeFull, parseCalendarDate, type TableColumn, type TimeWindow, type Weekday } from '../../core'
 import type { RouteDepartureIndex, StopDepartureCache } from '../../tl/departure-cache'
 import { tripHeadsignAt, type TripDetail } from '../../tl/trip-details'
 import { routeTripsOnDate } from '../route-headway'
@@ -42,12 +42,14 @@ export interface SubjectTripRow {
   // The stop the time is at: the visited stop for a stop or cluster, and the
   // trip's first stop within the scenario area for a route.
   stopId: number
+  // Seconds since the midnight of the dates below; past 86400 on the next day.
   time: number
   // A route's trip only: its last departure within the scenario area, and that
   // stop. The Routes report's trip end times are these.
   lastTime?: number
   lastStopId?: number
-  // Calendar dates (yyyy-MM-dd) the row runs on, in date order.
+  // Dates (yyyy-MM-dd) the row runs on, in date order: a route's are service
+  // dates, and a stop's or cluster's calendar dates.
   dates: string[]
   // Why the reports leave this row's trips out, for a route asked to list them
   // too: no departure in the time-of-day window, or a date outside the selected
@@ -77,12 +79,10 @@ export interface SubjectTrips {
   rows: SubjectTripRow[]
 }
 
-export interface SubjectTripsOptions {
+export interface SubjectTripsOptions extends TimeWindow {
   // The scenario's date range already scoped to the effective weekdays
   // (scopeDatesToWeekdays), as the reports use it.
   dates: Date[]
-  startTime: number
-  endTime: number
   stopDepartureCache: StopDepartureCache
   // Needed for a route subject; built from the same cache.
   routeIndex?: RouteDepartureIndex
@@ -130,7 +130,7 @@ export function subjectTrips (subject: ResolvedTripSubject, opts: SubjectTripsOp
       // The trips calculateRouteTripStats counts, timed at their first and
       // last in-bbox departures. Both are in the key: a date whose in-bbox
       // stops differ is its own row, so every last departure shows.
-      for (const [tripId, t] of routeTripsOnDate(routeIndex!, subject.routeId, date, opts.startTime, opts.endTime)) {
+      for (const [tripId, t] of routeTripsOnDate(routeIndex!, subject.routeId, date, opts)) {
         const excluded: SubjectTripExclusion | undefined = outOfScope.has(date) ? 'weekday' : t.inWindow ? undefined : 'time'
         if (excluded && !opts.includeExcluded) {
           continue
@@ -142,13 +142,9 @@ export function subjectTrips (subject: ResolvedTripSubject, opts: SubjectTripsOp
     const stopIds = subject.kind === 'stop' ? [subject.stopId] : subject.stopIds
     for (const date of dateStrs) {
       for (const stopId of stopIds) {
-        for (const st of opts.stopDepartureCache.get(stopId, date)) {
-          // Inclusive at both ends, as stopVisits counts.
-          if (st.departureTime < opts.startTime || st.departureTime > opts.endTime) {
-            continue
-          }
-          add({ key: `${st.tripId}|${stopId}|${st.departureTime}`, tripId: st.tripId, routeId: st.routeId, directionId: st.directionId, stopId, time: st.departureTime }, date)
-        }
+        opts.stopDepartureCache.forEachInWindow(stopId, date, opts, (st, time) => {
+          add({ key: `${st.tripId}|${stopId}|${time}`, tripId: st.tripId, routeId: st.routeId, directionId: st.directionId, stopId, time }, date)
+        })
       }
     }
   }

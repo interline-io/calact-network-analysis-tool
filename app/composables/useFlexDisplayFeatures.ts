@@ -5,7 +5,7 @@
 import { computed, type Ref, type ComputedRef } from 'vue'
 import { useFlexAreaFormatting } from './useFlexAreaFormatting'
 import { getFlexAdvanceNotice, getFlexAgencyName, markFlexAreas } from '~~/src/tl'
-import { type Feature, createCategoryColorScale, flexColors, dateToSeconds } from '~~/src/core'
+import { type Feature, createCategoryColorScale, flexColors, timeWindowSeconds } from '~~/src/core'
 import type { ScenarioData, ScenarioFilterResult } from '~~/src/scenario'
 
 interface UseFlexDisplayFeaturesDeps {
@@ -67,8 +67,7 @@ export function useFlexDisplayFeatures (deps: UseFlexDisplayFeaturesDeps): UseFl
       advanceNotice: flexAdvanceNotice.value,
       areaTypes: flexAreaTypesSelected.value,
       riderEligibility: flexRiderEligibility.value,
-      startSeconds: dateToSeconds(startTime.value),
-      endSeconds: dateToSeconds(endTime.value),
+      timeWindow: startTime.value && endTime.value ? timeWindowSeconds(startTime.value, endTime.value) : undefined,
     }
     return markFlexAreas(deps.scenarioFilterResult.value?.flexAreas || [], criteria)
   })

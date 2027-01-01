@@ -1,5 +1,8 @@
-import { parseHMS } from '../core'
+import { parseHMS, type TimeWindow } from '../core'
 import type { StopTime } from './departure'
+import { isoToOrdinal, ordinalToIso } from './feed-version'
+
+const SECONDS_PER_DAY = 86400
 
 // Compact cache item for stop departures, using flat numeric fields instead of
 // nested objects for ~57% memory reduction.
@@ -39,6 +42,27 @@ export class StopDepartureCache {
   get (id: number, date: string): StopTimeCacheItem[] {
     const a = this.cache.get(id) || new Map()
     return a.get(date) || []
+  }
+
+  // Visits a stop's departures in a date's time window, by the clock. Each comes
+  // with its seconds since that date's midnight, which pass 86400 where the
+  // window runs into the next day.
+  forEachInWindow (id: number, date: string, { startTime, endTime }: TimeWindow, visit: (st: StopTimeCacheItem, time: number) => void): void {
+    for (const st of this.get(id, date)) {
+      const time = st.departureTime % SECONDS_PER_DAY
+      if (time >= startTime && time <= endTime) {
+        visit(st, time)
+      }
+    }
+    if (endTime <= SECONDS_PER_DAY) {
+      return
+    }
+    for (const st of this.get(id, ordinalToIso(isoToOrdinal(date) + 1))) {
+      const time = SECONDS_PER_DAY + st.departureTime % SECONDS_PER_DAY
+      if (time <= endTime) {
+        visit(st, time)
+      }
+    }
   }
 
   // False until departures have been loaded. Lets filters tell "no service"
@@ -114,8 +138,12 @@ export class StopDepartureCache {
 }
 
 // Inverted index for route-based departure lookups:
-// "routeId|date" -> stopId -> StopTimeCacheItem[]. Built on demand from a
+// "routeId|service date" -> stopId -> StopTimeCacheItem[]. Built on demand from a
 // StopDepartureCache so its memory cost is only paid when route queries are used.
+//
+// Filed by service date, unlike the cache: a trip that runs past midnight keeps
+// all its departures on the date it belongs to, so one night's run never mixes
+// with the next night's.
 export class RouteDepartureIndex {
   // Separate caches for each direction
   private cache0: Map<string, Map<number, StopTimeCacheItem[]>> = new Map()
@@ -128,16 +156,20 @@ export class RouteDepartureIndex {
     const index = new RouteDepartureIndex()
     for (const [stopId, dateMap] of sdCache.cache.entries()) {
       for (const [date, departures] of dateMap.entries()) {
+        // Service dates by how many days before the calendar date they fall.
+        const serviceDates = [date]
         for (const st of departures) {
-          index.add(st.routeId, stopId, date, st.directionId, st)
+          const days = Math.max(0, Math.floor(st.departureTime / SECONDS_PER_DAY))
+          const serviceDate = serviceDates[days] ??= ordinalToIso(isoToOrdinal(date) - days)
+          index.add(st.routeId, stopId, serviceDate, st.directionId, st)
         }
       }
     }
     return index
   }
 
-  private add (routeId: number, stopId: number, date: string, directionId: number, stopTime: StopTimeCacheItem): void {
-    const key = `${routeId}|${date}`
+  private add (routeId: number, stopId: number, serviceDate: string, directionId: number, stopTime: StopTimeCacheItem): void {
+    const key = `${routeId}|${serviceDate}`
     const cache = directionId ? this.cache1 : this.cache0
     const a = cache.get(key) || new Map()
     const b = a.get(stopId) || []
@@ -151,9 +183,9 @@ export class RouteDepartureIndex {
     return this.cache0.size > 0 || this.cache1.size > 0
   }
 
-  // All departures for a route on a calendar date, grouped by stop.
-  getRouteDate (routeId: number, dir: number, date: string): Map<number, StopTimeCacheItem[]> {
-    const key = `${routeId}|${date}`
+  // All departures for a route on a service date, grouped by stop.
+  getRouteDate (routeId: number, dir: number, serviceDate: string): Map<number, StopTimeCacheItem[]> {
+    const key = `${routeId}|${serviceDate}`
     const cache = dir ? this.cache1 : this.cache0
     return cache.get(key) || new Map<number, StopTimeCacheItem[]>()
   }
