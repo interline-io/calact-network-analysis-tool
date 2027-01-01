@@ -162,13 +162,13 @@ describe('browse goldens (integration)', () => {
     expect(visits.total.visit_count).toBe(1770)
     // Weekdays and weekend days differ, so a range that slipped a day shows up
     // here as well as in the per-route arrays.
-    expect(visits.monday.visit_count).toBe(257)
+    expect(visits.monday.visit_count).toBe(260)
     expect(visits.tuesday.visit_count).toBe(260)
-    expect(visits.saturday.visit_count).toBe(238)
+    expect(visits.saturday.visit_count).toBe(235)
   })
 
   it('shows late service in a window across midnight, up to the last date', () => {
-    // Sunday 11 PM to 1 AM reaches into the Monday after the query's range.
+    // Sunday's trips after midnight leave on the Monday after the query's range.
     const visitsIn = (start: string, end: string, day: Date) => filtered.stops.reduce(
       (sum, s) => sum + stopVisits(s, undefined, [day], start, end, filtered.stopDepartureCache).total.visit_count, 0)
     const sunday = dates.at(-1)!

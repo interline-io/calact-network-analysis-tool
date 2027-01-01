@@ -266,8 +266,7 @@ describe('routeHeadways', () => {
     const sdCache = new StopDepartureCache()
     const at = (date: string, tripId: string, departure: string) => addTripToCache(sdCache, date, makeTrip(100, tripId, 0, [{ stopId: 1, departure }]))
     at('2024-01-15', '1', '23:50:00')
-    // Monday's 24:10, filed under Tuesday, the calendar day it departs on.
-    at('2024-01-16', '2', '24:10:00')
+    at('2024-01-15', '2', '24:10:00')
     at('2024-01-16', '3', '05:00:00')
     at('2024-01-16', '4', '05:20:00')
 
@@ -282,8 +281,8 @@ describe('routeHeadways', () => {
     const sdCache = new StopDepartureCache()
     addTripToCache(sdCache, '2024-01-15', makeTrip(100, '1', 0, [{ stopId: 1, departure: '00:10:00' }]))
     addTripToCache(sdCache, '2024-01-15', makeTrip(100, '2', 0, [{ stopId: 1, departure: '00:40:00' }]))
-    addTripToCache(sdCache, '2024-01-16', makeTrip(100, '3', 0, [{ stopId: 1, departure: '24:15:00' }]))
-    addTripToCache(sdCache, '2024-01-16', makeTrip(100, '4', 1, [{ stopId: 1, departure: '24:20:00' }]))
+    addTripToCache(sdCache, '2024-01-15', makeTrip(100, '3', 0, [{ stopId: 1, departure: '24:15:00' }]))
+    addTripToCache(sdCache, '2024-01-15', makeTrip(100, '4', 1, [{ stopId: 1, departure: '24:20:00' }]))
 
     const result = routeHeadways(route, [monday], '00:00:00', '01:00:00', RouteDepartureIndex.fromCache(sdCache))
     expect(result.dir0).toEqual([[hms('00:10'), hms('00:40')], [hms('24:15')]])
@@ -682,11 +681,13 @@ describe('calculateRouteTripStats', () => {
     const route = makeRoute(100)
     const sdCache = new StopDepartureCache()
     // The same two trips run Monday and Tuesday night: one across midnight, and
-    // one wholly after. Times past 24:00 are filed under the day after.
-    for (const [date, next] of [['2024-01-15', '2024-01-16'], ['2024-01-16', '2024-01-17']] as const) {
-      addTripToCache(sdCache, date, makeTrip(100, '1001', 0, [{ stopId: 1, departure: '23:45:00' }]))
-      addTripToCache(sdCache, next, makeTrip(100, '1001', 0, [{ stopId: 2, departure: '24:30:00' }]))
-      addTripToCache(sdCache, next, makeTrip(100, '1002', 0, [
+    // one wholly after.
+    for (const date of ['2024-01-15', '2024-01-16']) {
+      addTripToCache(sdCache, date, makeTrip(100, '1001', 0, [
+        { stopId: 1, departure: '23:45:00' },
+        { stopId: 2, departure: '24:30:00' },
+      ]))
+      addTripToCache(sdCache, date, makeTrip(100, '1002', 0, [
         { stopId: 1, departure: '25:00:00' },
         { stopId: 2, departure: '25:45:00' },
       ]))

@@ -1,5 +1,5 @@
 import { gql } from 'graphql-tag'
-import { parseHMS, WEEKDAY_BY_GETDAY, type FlexRiderEligibilityType, type TimeWindow } from '~~/src/core'
+import { parseHMS, SECONDS_PER_DAY, WEEKDAY_BY_GETDAY, type FlexRiderEligibilityType, type TimeWindow } from '~~/src/core'
 import turfArea from '@turf/area'
 import type { RouteFareSummary } from './fare'
 
@@ -333,7 +333,7 @@ export function flexAreaMatchesFilters (feature: FlexAreaFeature, criteria: Flex
     const flexStart = feature.properties.time_window_start
     const flexEnd = feature.properties.time_window_end
     if (flexStart !== undefined && flexEnd !== undefined) {
-      const overlaps = [-86400, 0, 86400].some(shift => flexEnd + shift >= startTime && flexStart + shift <= endTime)
+      const overlaps = [-SECONDS_PER_DAY, 0, SECONDS_PER_DAY].some(shift => flexEnd + shift >= startTime && flexStart + shift <= endTime)
       if (!overlaps) { return false }
     }
   }

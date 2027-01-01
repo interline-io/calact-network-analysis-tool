@@ -284,8 +284,8 @@ describe('applyScenarioResultFilter — route/stop derived fields (#239)', () =>
   it('keeps a route and stop served only after midnight, all day and in windows that reach it', () => {
     const data = buildData()
     data.stopDepartureCache = new StopDepartureCache()
-    // Monday night's trips, filed under Tuesday.
-    addTrips(data.stopDepartureCache, '2024-01-16', ['24:30:00', '25:00:00'])
+    // Monday night's trips, which leave on Tuesday.
+    addTrips(data.stopDepartureCache, '2024-01-15', ['24:30:00', '25:00:00'])
     const at = (h: number) => new Date(2020, 0, 1, h)
     const shown = (filter: ScenarioFilter) => {
       const { routes, stops } = applyScenarioResultFilter(data, baseConfig, filter)
@@ -295,6 +295,9 @@ describe('applyScenarioResultFilter — route/stop derived fields (#239)', () =>
     expect(shown({ startTime: at(23), endTime: at(1) })).toEqual([true, 1800, true, 2])
     expect(shown({ startTime: at(0), endTime: at(1) })).toEqual([true, 1800, true, 2])
     expect(shown({ startTime: at(6), endTime: at(10) })).toEqual([false, undefined, false, 0])
+    // They are Monday's service, for the route and the stop alike.
+    expect(shown({ selectedWeekdays: ['monday'], selectedWeekdayMode: 'Any' })).toEqual([true, 1800, true, 2])
+    expect(shown({ selectedWeekdays: ['tuesday'], selectedWeekdayMode: 'Any' })).toEqual([false, undefined, false, 0])
   })
 
   it('propagates earliest/latest trip start/end on the route', () => {

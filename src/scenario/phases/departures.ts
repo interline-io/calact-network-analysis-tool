@@ -4,13 +4,13 @@
 // departures across several standalone requests, each safely under proxy/CDN
 // time limits.
 //
-// Departures are filed by calendar day, not GTFS service day: a trip departing
-// after midnight is filed under the day it actually departs on, keeping the
-// feed's seconds, which mark the service day it belongs to.
+// The API is asked for what departs on each calendar date, and answers in
+// service dates and GTFS times. Departures keep both as given: a trip leaving at
+// 1 AM on Saturday on Friday's service is Friday's 25:00:00.
 
 import { chunkArray, parseHMS, type GraphQLClient } from '~~/src/core'
-import { routeTripsQuery, type RouteTripFrequency, type RouteTripsResponse } from '~~/src/tl'
-import { phaseQueue, requestedDates, SECONDS_PER_DAY, shiftDate, TRIP_DATE_WINDOW_DAYS, type PhaseEmit, type PhaseOpts } from './common'
+import { calendarDate, routeTripsQuery, type RouteTripFrequency, type RouteTripsResponse } from '~~/src/tl'
+import { phaseQueue, requestedDates, tripDateWindows, type PhaseEmit, type PhaseOpts } from './common'
 
 // Routes per GraphQL request. One, because that is the shape this phase's
 // measured performance was established with.
@@ -30,9 +30,9 @@ const TRIP_DEPARTURE_EMIT_SIZE = 50_000
 // Optimized wire format: departure_time as seconds, no string trip_id.
 export type StopDepartureTuple = readonly [
   stop_id: number,
-  departure_date: string, // calendar date the departure falls on
-  // Seconds since midnight of the departure's own GTFS service day, so a trip
-  // running past midnight reads 24:00:00 or later on the date it departs.
+  service_date: string, // GTFS service date the trip belongs to
+  // Seconds into the service date, so a trip running past midnight reads
+  // 24:00:00 or later.
   departure_time: number,
   trip_id: number,
   trip_direction_id: number,
@@ -44,15 +44,15 @@ export type StopDepartureTuple = readonly [
 export const StopDepartureTuple = {
   create: (
     stop_id: number,
-    departure_date: string,
+    service_date: string,
     departure_time: number,
     trip_id: number,
     trip_direction_id: number,
     trip_route_id: number,
     pickup_type: number | null,
-  ): StopDepartureTuple => [stop_id, departure_date, departure_time, trip_id, trip_direction_id, trip_route_id, pickup_type],
+  ): StopDepartureTuple => [stop_id, service_date, departure_time, trip_id, trip_direction_id, trip_route_id, pickup_type],
   stopId: (tuple: StopDepartureTuple) => tuple[0],
-  departureDate: (tuple: StopDepartureTuple) => tuple[1],
+  serviceDate: (tuple: StopDepartureTuple) => tuple[1],
   departureTime: (tuple: StopDepartureTuple) => tuple[2],
   tripId: (tuple: StopDepartureTuple) => tuple[3],
   tripDirectionId: (tuple: StopDepartureTuple) => tuple[4],
@@ -65,8 +65,8 @@ export interface DeparturesPhaseConfig {
   stopIds: number[]
   // Routes to fetch. Nothing is fetched without them.
   routeIds?: number[]
-  // The range to fetch. The day after is fetched too: the last day's trips run
-  // on into it, as does a time window that ends after midnight.
+  // The range to fetch. The day after it is fetched too, as the last service
+  // date's trips run on into it.
   startDate?: Date
   endDate?: Date
   // Explicit calendar dates (`yyyy-MM-dd`) to fetch, instead of every day from
@@ -88,20 +88,6 @@ interface TripFetchTask {
   dates: string[]
   // Stop times are filtered to these; never empty.
   stopIds: number[]
-}
-
-// Which calendar date a GTFS departure falls on. GTFS counts seconds from the
-// service day's midnight and runs past 24:00:00 for after-midnight trips, so
-// `25:00:00` on a Monday belongs to the Tuesday.
-//
-// The seconds stay as the feed states them rather than reduced into the day, as
-// they say which service day a departure belongs to: 25:00:00 is a trip from the
-// day before, and 01:00:00 one of the day's own.
-function shiftDates (serviceDates: string[], days: number): string[] {
-  if (days === 0) {
-    return serviceDates
-  }
-  return serviceDates.map(serviceDate => shiftDate(serviceDate, days))
 }
 
 // A trip's first departure, which generated departures are measured from.
@@ -158,7 +144,7 @@ export function frequencySchedule (frequencies: RouteTripFrequency[]): { anchor:
 
 // Departures via route -> trips -> stop_times instead of per (stop, date).
 // Trips carry their service dates once; this expands them back into a flat
-// StopDepartureTuple stream keyed by calendar date.
+// StopDepartureTuple stream keyed by service date.
 export async function runDeparturesPhase (
   config: DeparturesPhaseConfig,
   client: GraphQLClient,
@@ -169,7 +155,6 @@ export async function runDeparturesPhase (
   // `undefined` means the caller did not narrow the range; `[]` means it
   // narrowed to nothing. Treating them alike would have a caller that computed
   // zero dates run the widest query there is.
-  const selectedDates = requestedDates(config)
   const batchSize = config.routeBatchSize ?? TRIP_ROUTE_BATCH_SIZE
   let departureCount = 0
 
@@ -197,7 +182,6 @@ export async function runDeparturesPhase (
         const frequencies = trip.frequencies || []
         const schedule = frequencies.length > 0 ? frequencySchedule(frequencies) : null
         const serviceDates = trip.service_dates || []
-        const datesByDayShift = new Map<number, string[]>()
         for (const st of trip.stop_times || []) {
           const stopTimeSeconds = parseHMS(st.departure_time)
           // A feed may leave departure_time blank at a non-timepoint stop.
@@ -216,24 +200,16 @@ export async function runDeparturesPhase (
             if (gtfsSeconds < 0) {
               continue
             }
-            // Seconds past 24:00:00 mean the departure falls on a later calendar
-            // day than the service date. The shift is the same for every stop
-            // time of a trip, so it is resolved once per distinct day offset.
-            const days = Math.floor(gtfsSeconds / SECONDS_PER_DAY)
-            let dates = datesByDayShift.get(days)
-            if (!dates) {
-              dates = shiftDates(serviceDates, days)
-              datesByDayShift.set(days, dates)
-            }
-            for (const date of dates) {
-              // Service dates reach one day before the requested range;
-              // departures resolving outside it belong to a neighbouring task.
-              if (!requested.has(date)) {
+            for (const serviceDate of serviceDates) {
+              // The API also returns trips of the service date before each
+              // requested date. Only what departs on a requested date is this
+              // task's; the rest is a neighboring task's, or out of range.
+              if (!requested.has(calendarDate(serviceDate, gtfsSeconds))) {
                 continue
               }
               stopDepartures.push(StopDepartureTuple.create(
                 st.stop.id,
-                date,
+                serviceDate,
                 gtfsSeconds,
                 trip.id,
                 trip.direction_id,
@@ -285,20 +261,13 @@ export async function runDeparturesPhase (
 
   // One task per (route batch × 7-day window), bounding response size. A
   // departure crossing a window boundary is claimed by exactly one window.
-  const dateWindows = chunkArray(selectedDates, TRIP_DATE_WINDOW_DAYS)
-  // A range's day after joins the last window, rather than costing a request
-  // of its own. Explicit dates are fetched as given.
-  const lastWindow = dateWindows.at(-1)
-  if (!config.dates && lastWindow) {
-    lastWindow.push(shiftDate(lastWindow.at(-1)!, 1))
-  }
-  for (const dates of dateWindows) {
+  for (const dates of tripDateWindows(config)) {
     for (const batch of fetchable) {
       queue.enqueueOne({ ...batch, dates })
     }
   }
   await queue.run()
   const skippedNote = skipped > 0 ? `, skipping ${skipped} with no stops in the scenario` : ''
-  console.log(`[departures] ${departureCount} departures on ${selectedDates.length} days from ${fetchableRouteIds.length} routes${skippedNote}`)
+  console.log(`[departures] ${departureCount} departures on ${requestedDates(config).length} days from ${fetchableRouteIds.length} routes${skippedNote}`)
   done()
 }

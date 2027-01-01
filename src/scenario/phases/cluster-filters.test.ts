@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { applyClusterTransferTime } from './cluster-filters'
+import { StopDepartureCache, type Stop } from '~~/src/tl'
+import { applyClusterTransferTime, deriveFilteredStopClusters } from './cluster-filters'
 import type { StopCluster, StopClusterMeta } from './cluster-groups'
 
 const DIST = 200
@@ -91,5 +92,42 @@ describe('applyClusterTransferTime', () => {
     ])
     const out = applyClusterTransferTime([cluster], 15, dep, meta)
     expect(out).toHaveLength(0)
+  })
+})
+
+describe('deriveFilteredStopClusters', () => {
+  // 2026-10-23 is a Friday.
+  const FRI = new Date(2026, 9, 23)
+  const SAT = new Date(2026, 9, 24)
+  const cluster: StopCluster = {
+    id: 'cluster:1',
+    anchorStopId: 1,
+    memberStopIds: [1, 2],
+    agencyIds: [10, 20],
+    routeIds: [101, 202],
+    maxDistanceMeters: DIST,
+    name: 'Main St',
+    names: [],
+  }
+  const stop = (id: number, agencyId: number, routeId: number) => ({ id, route_stops: [{ route_id: routeId, agency_id: agencyId }] }) as Stop
+  const stops = [stop(1, 10, 101), stop(2, 20, 202)]
+
+  it('matches departures by when they leave, across service dates', () => {
+    const cache = new StopDepartureCache()
+    // Both leave early on Saturday: Friday's trip at 12:10, Saturday's at 12:15.
+    cache.addFromWire(1, '2026-10-23', 24 * 3600 + 600, 1, 0, 101)
+    cache.addFromWire(2, '2026-10-24', 900, 2, 0, 202)
+    const kept = (dates: Date[], start: string, end: string) => deriveFilteredStopClusters([cluster], 10, stops, cache, dates, undefined, start, end).length
+    expect(kept([FRI, SAT], '00:00:00', '24:00:00')).toBe(1)
+    expect(kept([SAT], '00:00:00', '01:00:00')).toBe(1)
+    expect(kept([FRI], '23:00:00', '01:00:00')).toBe(1)
+    expect(kept([FRI], '00:00:00', '01:00:00')).toBe(0)
+  })
+
+  it('leaves apart trips a day apart at the same hour', () => {
+    const cache = new StopDepartureCache()
+    cache.addFromWire(1, '2026-10-23', 24 * 3600 + 600, 1, 0, 101)
+    cache.addFromWire(2, '2026-10-23', 900, 2, 0, 202)
+    expect(deriveFilteredStopClusters([cluster], 10, stops, cache, [FRI, SAT], undefined, '00:00:00', '24:00:00')).toEqual([])
   })
 })

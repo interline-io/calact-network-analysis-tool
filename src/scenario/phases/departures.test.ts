@@ -125,7 +125,7 @@ describe('runDeparturesPhase (trips mode)', () => {
   })
 })
 
-describe('runDeparturesPhase calendar days', () => {
+describe('runDeparturesPhase service dates', () => {
   // A single day, so only departures landing on it are kept.
   function config (startDate: string, endDate = startDate): DeparturesPhaseConfig {
     return {
@@ -147,27 +147,26 @@ describe('runDeparturesPhase calendar days', () => {
     return out
   }
 
-  it('keeps a same-day departure on its service date', async () => {
+  it('files a departure under its service date', async () => {
     const out = await collect(config('2024-07-03'), tripResponse('08:30:00', ['2024-07-03']))
     expect(out).toHaveLength(1)
-    expect(StopDepartureTuple.departureDate(out[0]!)).toBe('2024-07-03')
+    expect(StopDepartureTuple.serviceDate(out[0]!)).toBe('2024-07-03')
     expect(StopDepartureTuple.departureTime(out[0]!)).toBe(8 * 3600 + 30 * 60)
   })
 
-  it('moves an after-midnight departure to the next calendar day, keeping GTFS time', async () => {
-    // 25:00:00 on service date 2024-07-02 falls on 2024-07-03, and stays 25:00:00
-    // to say which service day it belongs to.
+  it('keeps the night before\'s departures after midnight, on their own service date', async () => {
+    // 25:00:00 on service date 2024-07-02 leaves on 2024-07-03.
     const out = await collect(config('2024-07-03'), tripResponse('25:00:00', ['2024-07-02']))
     expect(out).toHaveLength(1)
-    expect(StopDepartureTuple.departureDate(out[0]!)).toBe('2024-07-03')
+    expect(StopDepartureTuple.serviceDate(out[0]!)).toBe('2024-07-02')
     expect(StopDepartureTuple.departureTime(out[0]!)).toBe(hms('25:00'))
   })
 
   it('keeps the last day\'s departures after midnight, and drops the next day\'s', async () => {
-    // 25:00:00 on 2024-07-03 lands on the day after the range, which is fetched
-    // too; on 2024-07-04 it lands a day past that.
+    // 25:00:00 on 2024-07-03 leaves on the day after the range, which is fetched
+    // too; on 2024-07-04 it leaves a day past that.
     const out = await collect(config('2024-07-03'), tripResponse('25:00:00', ['2024-07-03', '2024-07-04']))
-    expect(out.map(t => StopDepartureTuple.departureDate(t))).toEqual(['2024-07-04'])
+    expect(out.map(t => StopDepartureTuple.serviceDate(t))).toEqual(['2024-07-03'])
   })
 
   it('asks for the day after a range in its last window', async () => {
@@ -185,7 +184,7 @@ describe('runDeparturesPhase calendar days', () => {
       config('2024-07-04', '2024-07-05'),
       tripResponse('25:00:00', ['2024-07-03', '2024-07-04']),
     )
-    expect(out.map(t => StopDepartureTuple.departureDate(t))).toEqual(['2024-07-04', '2024-07-05'])
+    expect(out.map(t => StopDepartureTuple.serviceDate(t))).toEqual(['2024-07-03', '2024-07-04'])
   })
 })
 

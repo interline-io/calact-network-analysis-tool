@@ -1,10 +1,10 @@
 // Per-stop visit accounting: counts departures that fall within the selected
-// weekdays / dates / time window into a per-day + total summary. Pure (no
+// weekdays / service dates / time window into a per-day + total summary. Pure (no
 // fetching) — extracted from scenario-filter so that file stays focused on the
 // marking/filter logic, mirroring how route-headway owns the frequency math.
 
 import { format } from 'date-fns'
-import { parseTimeWindow, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
+import { inTimeWindow, parseTimeWindow, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
 import type { StopGql, StopVisitSummary, StopVisitCounts, StopDepartureCache } from '~~/src/tl'
 
 function newStopVisitCounts (): StopVisitCounts {
@@ -53,7 +53,11 @@ export function stopVisits (
     }
     // TODO: memoize formatted date
     let count = 0
-    sdCache.forEachInWindow(stop.id, format(sd, 'yyyy-MM-dd'), timeWindow, () => { count += 1 })
+    for (const st of sdCache.get(stop.id, format(sd, 'yyyy-MM-dd'))) {
+      if (inTimeWindow(st.departureTime, timeWindow)) {
+        count += 1
+      }
+    }
     result.total.date_count += 1
     result.total.visit_count += count
     result.total.visit_average = checkDiv(result.total.visit_count, result.total.date_count)

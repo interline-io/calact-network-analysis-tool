@@ -33,7 +33,7 @@
     <div v-if="tab === 'calculations'">
       <cat-msg variant="info" title="Trip counts and times" class="mb-4">
         <p class="mb-2">
-          Totals reflect all departures at stops within selected geographic bounds across the selected date range, subject to any time-of-day or day-of-week filters. Earliest and latest trip times are based on the first and last departures at stops within bounds. A trip that runs past midnight counts on the day its service began, with its times after midnight shown as 24:00 and later.
+          Totals reflect all departures at stops within selected geographic bounds across the selected date range, subject to any time-of-day or day-of-week filters. Earliest and latest trip times are based on the first and last departures at stops within bounds. Trips after midnight count on the day the agency schedules them, with their times shown as 24:00 and later.
         </p>
         <dl class="cal-route-frequency-gap-stats">
           <div>

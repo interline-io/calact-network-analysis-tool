@@ -70,31 +70,31 @@ Concurrency: one `TaskQueue<T>` per queue-driven pass, each capped at `maxConcur
 | 3 | `stop-census` | `runStopCensusPhase()` | up to 8 in flight, concurrent with routes and schedules | Only the aggregation layer's geography for each stop, via `stops(ids: [...])` batched at 1000 — the server's maximum, and its default is 100 whether or not ids are given. Depends only on the stop ids, so it overlaps routes and schedules rather than gating them. Skipped without an `aggregateLayer`; changing that layer re-runs this pass alone. |
 | 4 | `routes` | `fetchRoutes(task)` via `routeFetchQueue` | up to 8 in flight | One query per route ID batch (a single `routes(ids: [...])` per feed version). Routes-IDs come from the stops step's `route_stops`. `fetchedRouteIds` deduplicates pre-emptively so the same route isn't re-requested. |
 | 5 | `similar-routes` | `runSimilarRoutesPhase()` | up to 8 in flight, after routes; concurrent with schedules | Compares the routes whose route Onestop ID a route from another feed shares, so the result filter can hide duplicates of a route (`duplicate-routes.ts`). One query per `(route batch, date-window)` task, on the schedules pass's dates, selects each trip's service dates, first stop time and stop, and frequencies. `route-match.ts` pairs trip runs by start (as moments in the agency's timezone) and first stop, and relates each pair of routes. The pass emits `similarRoutes` once, even when empty. Skipped when the query turns off `detectDuplicateRoutes`. |
-| 6 | `schedules` | `fetchRouteTrips(task)` via the departures queue | up to 8 in flight | One query per `(route batch, date-window)` task, entering via `route -> trips -> stop_times`. Routes are batched at `TRIP_ROUTE_BATCH_SIZE = 1`, dates chunked into 7-day windows, and each request filters stop times to just the stops that route serves in the scenario. Trips state their `service_dates` once; the client fans them back out into `StopDepartureTuple` (a memory-tight `[stop_id, date, time_seconds, trip_id, direction, route_id, pickup_type]` array) and accumulates them into `StopDepartureCache`. Trip-ID strings are stripped from the wire format and shipped separately in a sidecar `tripIdStrings` map (one entry per unique trip). |
+| 6 | `schedules` | `fetchRouteTrips(task)` via the departures queue | up to 8 in flight | One query per `(route batch, date-window)` task, entering via `route -> trips -> stop_times`. Routes are batched at `TRIP_ROUTE_BATCH_SIZE = 1`, dates chunked into 7-day windows, and each request filters stop times to just the stops that route serves in the scenario. Trips state their `service_dates` once; the client fans them back out into `StopDepartureTuple` (a memory-tight `[stop_id, service_date, time_seconds, trip_id, direction, route_id, pickup_type]` array) and accumulates them into `StopDepartureCache`. Trip-ID strings are stripped from the wire format and shipped separately in a sidecar `tripIdStrings` map (one entry per unique trip). |
 | 7 | `flex-areas` | `fetchFlexArea(fv)` via `flexFetchQueue` | up to 8 in flight, concurrent with census-values | One pass per feed version: fetches GTFS-Flex `Location` objects + slim multi-date `stop_times` to populate `FlexDepartureCache`. Same week-window chunking as schedules. |
 | 8 | `census-values` | `fetchCensusValues()` | one query, concurrent with flex-areas | When `tableDatasetName` + `aggregateLayer` are both set: calls `fetchCensusIntersection` at the user's `aggregateLayer`, returning per-geography `intersection_area` + raw ACS values for `REQUIRED_ACS_TABLES`. The intersection is with the query area: the bbox, or for admin-boundary queries the union of the `geographyIds`, which the server computes. Skipped otherwise. Powers the choropleth, aggregation table, and census details panel. |
 
 Terminal stages on the wire: `complete` (final event), `ready` (initial event with `config`), `extra` (out-of-band debug payloads).
 
-### Departures are dated by calendar day, not GTFS service day
+### Departures are dated by GTFS service date
 
-GTFS counts a trip's stop times from the midnight its *service day* began, and runs past `24:00:00` for trips that continue after midnight. The departures phase resolves the *date* onto the wall calendar — a `25:00:00` departure on a Monday service day is filed under the Tuesday — but leaves the *time* as the feed states it. So `StopDepartureTuple`'s date is the day the departure actually happens, and its time still reads `90000`, not `3600`.
+GTFS counts a trip's stop times from the start of its *service date*, and runs past `24:00:00` after midnight. A bus leaving at 1 AM on Saturday, on Friday's schedule, is Friday's `25:00:00`. Trips can start after midnight as well as run past it.
 
-The split is deliberate: keeping the raw seconds means `seconds >= 86400` identifies a departure as belonging to the previous service day, which is the only marker available for telling an overnight break apart from a headway.
+Departures keep both values as the feed gives them, from the API through the wire format, `StopDepartureCache` and `RouteDepartureIndex`. Two rules say how to read them:
 
-The two kinds of report read a date differently:
+- **Counting service goes by service date.** Stop visits, trip counts, headways, trip lists, and the day and time filters all read a date's own schedule, for stops and routes alike. Friday means Friday's schedule, including its buses after midnight.
+- **Connecting service goes by local time.** The Transfer Analyst and the stop clusters' transfer time compare when two buses are really at a stop, which can pair Friday's `24:10:00` with Saturday's `00:15:00`.
 
-- **Stops go by the calendar.** Stop visits, stop clusters, a stop's trip panel and the Transfer Analyst count what departs on the date, by the clock. `StopDepartureCache.forEachInWindow` folds the times to do this, so Tuesday's visits include Monday's `24:30:00` departure, at 00:30.
-- **Routes go by the service day.** Headways, trip counts, trip start and end times, and whether a route passes the day filters read whole service days. `RouteDepartureIndex` files departures by service date, so Monday's `24:30:00` departure follows Monday's 23:50, and one night's run of a trip never joins the next night's. The overnight break falls between two service days, so it is never a headway.
+`src/tl/local-time.ts` is the only code that converts between the two. `localTime` turns a service date and GTFS seconds into a count of seconds that runs on from one date to the next, so Friday's `25:00:00` and Saturday's `01:00:00` are equal. `calendarDate` and `calendarTime` give the calendar date and the time of day, and `windowMidnight` gives the date whose time window holds a departure. Code that needs a real date or time calls these rather than working out its own.
 
-A time-of-day window (`TimeWindow`) tests the clock in both. An end no later than the start is on the next day, so its seconds pass `86400`: 11 PM to 1 AM on a Friday covers 12:30 AM on Saturday.
+A time-of-day window (`TimeWindow`) tests the hour of the clock. An end no later than the start is on the next day, so its seconds pass `86400`. When counting service, `inTimeWindow` matches `24:30:00` both in 11 PM to 1 AM and in 12 AM to 1 AM.
 
 Consequences worth knowing:
 
-- A date range's fetch reaches one day past its end, for the last day's trips after midnight and for a window that ends after midnight. Explicit `dates` are fetched as given.
+- The API's `dates` argument takes calendar dates, and returns the trips running on them with their service dates. The departures phase asks for a range's calendar dates and the day after, as the last service date's trips run on into it. Each request keeps only what departs on its own dates, so a departure comes from one request. Explicit `dates` are fetched as given.
+- The cache therefore also holds the night before a range's first date, under that service date. Only the transfer code reads it.
 - Anything bucketing by hour must fold 24+ back into range rather than taking `floor(seconds / 3600)` directly. WSDOT's `parseHour` does this.
-- Sorting a date's departures by their stored seconds is not wall-clock order: `05:00` (18000) sorts before `24:30` (88200). Sort by `seconds % 86400` when order matters.
-- WSDOT's night segments span midnight by counting hours from midnight of the analyzed weekday and running past 24, resolving hours `>= 24` against the following day's data at `hour % 24`.
+- WSDOT's levels count by calendar date and hour: `WSDOTFrequencyAggregator` files each departure under `calendarDate`. Its night segments span midnight by counting hours from midnight of the analyzed weekday and running past 24, resolving hours `>= 24` against the following day's data at `hour % 24`.
 
 ## Streaming wire protocol
 
@@ -110,7 +110,7 @@ Consequences worth knowing:
 The receiver maintains:
 
 - `stops: StopGql[]`, `routes: RouteGql[]`, `feedVersions: FeedVersion[]` — append-only arrays.
-- `stopDepartureCache: StopDepartureCache` — internally a `Map<stopId, StopDepartureTuple[]>` for fast per-stop lookup.
+- `stopDepartureCache: StopDepartureCache` — internally a `Map` of stop id to service date to departures, for fast per-stop lookup.
 - `flexDepartureCache: FlexDepartureCache` — same shape for flex.
 - `flexAreas: FlexAreaFeature[]`.
 - `tripIdStrings: Map<number, string>` (sidecar).

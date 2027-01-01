@@ -17,7 +17,7 @@
  */
 
 import { format } from 'date-fns'
-import { WEEKDAY_BY_GETDAY, dowValues, formatGtfsTimeFull, parseCalendarDate, type TableColumn, type TimeWindow, type Weekday } from '../../core'
+import { WEEKDAY_BY_GETDAY, dowValues, formatGtfsTimeFull, inTimeWindow, parseCalendarDate, type TableColumn, type TimeWindow, type Weekday } from '../../core'
 import type { RouteDepartureIndex, StopDepartureCache } from '../../tl/departure-cache'
 import { tripHeadsignAt, type TripDetail } from '../../tl/trip-details'
 import { routeTripsOnDate } from '../route-headway'
@@ -42,14 +42,13 @@ export interface SubjectTripRow {
   // The stop the time is at: the visited stop for a stop or cluster, and the
   // trip's first stop within the scenario area for a route.
   stopId: number
-  // Seconds since the midnight of the dates below; past 86400 on the next day.
+  // GTFS seconds into the service dates below; past 24:00:00 after midnight.
   time: number
   // A route's trip only: its last departure within the scenario area, and that
   // stop. The Routes report's trip end times are these.
   lastTime?: number
   lastStopId?: number
-  // Dates (yyyy-MM-dd) the row runs on, in date order: a route's are service
-  // dates, and a stop's or cluster's calendar dates.
+  // Service dates (yyyy-MM-dd) the row runs on, in date order.
   dates: string[]
   // Why the reports leave this row's trips out, for a route asked to list them
   // too: no departure in the time-of-day window, or a date outside the selected
@@ -142,9 +141,11 @@ export function subjectTrips (subject: ResolvedTripSubject, opts: SubjectTripsOp
     const stopIds = subject.kind === 'stop' ? [subject.stopId] : subject.stopIds
     for (const date of dateStrs) {
       for (const stopId of stopIds) {
-        opts.stopDepartureCache.forEachInWindow(stopId, date, opts, (st, time) => {
-          add({ key: `${st.tripId}|${stopId}|${time}`, tripId: st.tripId, routeId: st.routeId, directionId: st.directionId, stopId, time }, date)
-        })
+        for (const st of opts.stopDepartureCache.get(stopId, date)) {
+          if (inTimeWindow(st.departureTime, opts)) {
+            add({ key: `${st.tripId}|${stopId}|${st.departureTime}`, tripId: st.tripId, routeId: st.routeId, directionId: st.directionId, stopId, time: st.departureTime }, date)
+          }
+        }
       }
     }
   }

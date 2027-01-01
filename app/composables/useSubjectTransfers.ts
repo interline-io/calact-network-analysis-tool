@@ -15,6 +15,7 @@ import {
   summarizeTransfers,
   transferCompassPlaces,
   transferRose,
+  transferDates,
   transferEvents,
   transferGrid,
   transferOverview,
@@ -355,13 +356,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
   // departures alone, for the date picker: both views show one date.
   const individualDates = computed(() => {
     const cache = result.value?.stopDepartureCache
-    return cache
-      ? dates.value.filter(d => stopIds.value.some((id) => {
-          let found = false
-          cache.forEachInWindow(id, d, timeWindow.value, () => { found = true })
-          return found
-        }))
-      : []
+    return cache ? transferDates(cache, stopIds.value, dates.value, timeWindow.value) : []
   })
   // The one picked, or the first.
   const individualDate = computed(() => {

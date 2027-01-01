@@ -3,6 +3,7 @@ import { StopDepartureCache, RouteDepartureIndex } from '../../tl/departure-cach
 import { describeRowDays, subjectTrips, tripTableColumns, tripTableRows, tripTimeLabel } from './subject-trips'
 
 // 2026-10-19 is a Monday.
+const SUN_BEFORE = '2026-10-18'
 const MON = '2026-10-19'
 const TUE = '2026-10-20'
 const WED = '2026-10-21'
@@ -71,20 +72,21 @@ describe('subjectTrips', () => {
     expect(r.count).toBe(2)
   })
 
-  it('times a stop\'s visits by the clock, on into the next day where the window runs past midnight', () => {
+  it('lists a stop\'s visits after midnight on their own service date', () => {
     const cache = cacheOf([
-      // The night before's trip, at 12:30 AM on Monday.
-      [1, MON, hms(24, 30), 100, 0, 10],
+      // Sunday's trip, which leaves at 12:30 AM on Monday.
+      [1, SUN_BEFORE, hms(24, 30), 100, 0, 10],
       [1, MON, hms(23, 30), 101, 0, 10],
-      // Monday's 12:30 AM trip, and a Tuesday trip stated from Tuesday.
-      [1, TUE, hms(24, 30), 100, 0, 10],
-      [1, TUE, hms(0, 45), 102, 0, 10],
+      // Monday's trip, which leaves at 12:30 AM on Tuesday.
+      [1, MON, hms(24, 30), 100, 0, 10],
+      [1, TUE, hms(7), 102, 0, 10],
     ])
     const visits = (startTime: number, endTime: number) => subjectTrips({ kind: 'stop', stopId: 1 }, {
       dates: [day(MON)], startTime, endTime, stopDepartureCache: cache,
     }).rows.map(row => [row.tripId, row.time, row.dates])
-    expect(visits(0, hms(24))).toEqual([[100, hms(0, 30), [MON]], [101, hms(23, 30), [MON]]])
-    expect(visits(hms(23), hms(25))).toEqual([[101, hms(23, 30), [MON]], [100, hms(24, 30), [MON]], [102, hms(24, 45), [MON]]])
+    expect(visits(0, hms(24))).toEqual([[101, hms(23, 30), [MON]], [100, hms(24, 30), [MON]]])
+    expect(visits(hms(23), hms(25))).toEqual([[101, hms(23, 30), [MON]], [100, hms(24, 30), [MON]]])
+    expect(visits(0, hms(1))).toEqual([[100, hms(24, 30), [MON]]])
   })
 
   it('pools a cluster\'s member stops, keeping each visit to its stop', () => {

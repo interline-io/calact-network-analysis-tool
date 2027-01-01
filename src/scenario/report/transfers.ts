@@ -1,18 +1,17 @@
 // Transfers at a stop or stop cluster, graded by the wait after walking.
 //
 // Each trip arriving at the stops is paired with the trips leaving soon after
-// on other routes. Times are absolute seconds (the service date's day number,
-// `isoToOrdinal`, times 86400, plus the feed's GTFS seconds), so a departure
-// past midnight compares correctly with an arrival the evening before.
+// on other routes. Times are local times (local-time.ts), so a departure past
+// midnight compares correctly with an arrival the evening before, whichever
+// service dates the two belong to.
 
-import { TRANSFER_GRADE_BREAKPOINTS, TRANSFER_WALK_SECONDS_PER_METER, formatDuration, formatGtfsTimeFull, groupBy } from '../../core'
+import { TRANSFER_GRADE_BREAKPOINTS, TRANSFER_WALK_SECONDS_PER_METER, formatDuration, formatGtfsTimeFull, groupBy, type TimeWindow } from '../../core'
 import type { StopDepartureCache } from '../../tl/departure-cache'
-import { isoToOrdinal, ordinalToIso } from '../../tl/feed-version'
+import { calendarTime, localTime, windowMidnight } from '../../tl/local-time'
 import { tripHeadsignAt, type TripDetail, type TripStopTime } from '../../tl/trip-details'
 import { summarizeGaps } from '../route-headway'
 import type { TripTableRoute, TripTableStop } from './subject-trips'
 
-const SECONDS_PER_DAY = 86400
 // The longest dwell assumed between arriving at a stop and leaving, as a
 // ferry or long-distance train may wait.
 const LONGEST_DWELL = 3600
@@ -26,7 +25,7 @@ export interface TransferEvent {
   stopId: number
   // The trip's GTFS service date (yyyy-MM-dd).
   serviceDate: string
-  // Absolute seconds; see the module comment.
+  // Local time; see the module comment.
   time: number
   // The time's calendar date, and its seconds into that day.
   date: string
@@ -488,12 +487,6 @@ export interface TransferOptions {
   countSameWay?: boolean
 }
 
-// An absolute time's calendar date, and its seconds into that day.
-export function calendarTime (time: number): { date: string, seconds: number } {
-  const day = Math.floor(time / SECONDS_PER_DAY)
-  return { date: ordinalToIso(day), seconds: time - day * SECONDS_PER_DAY }
-}
-
 // A wait's grade by the breakpoints, each grade including its lower bound.
 export function transferGrade (wait: number, breakpoints: readonly number[] = TRANSFER_GRADE_BREAKPOINTS): TransferGrade {
   if (wait < breakpoints[1]!) {
@@ -509,13 +502,10 @@ export function transferGrade (wait: number, breakpoints: readonly number[] = TR
 }
 
 // Inputs to transferEvents.
-export interface TransferEventsOptions {
+export interface TransferEventsOptions extends TimeWindow {
   stopIds: number[]
-  // The calendar date (yyyy-MM-dd) whose arrivals count.
+  // The calendar date (yyyy-MM-dd) whose arrivals in the time window count.
   date: string
-  // The time-of-day window for arrivals, as a TimeWindow on the date.
-  startTime: number
-  endTime: number
   stopDepartureCache: StopDepartureCache
   tripDetails: Map<number, TripDetail>
   // The longest walk, and the earliest and latest waits, which bound how
@@ -593,6 +583,23 @@ function addCall (events: Map<string, TransferEvent>, key: string, e: Omit<Trans
   }
 }
 
+// The calendar dates, of those given, with a trip leaving the stops in their
+// time window.
+export function transferDates (cache: StopDepartureCache, stopIds: number[], dates: string[], timeWindow: TimeWindow): string[] {
+  const served = new Set<number>()
+  for (const stopId of stopIds) {
+    for (const [serviceDate, departures] of cache.getStop(stopId)) {
+      for (const st of departures) {
+        const midnight = windowMidnight(localTime(serviceDate, st.departureTime), timeWindow)
+        if (midnight !== undefined) {
+          served.add(midnight)
+        }
+      }
+    }
+  }
+  return dates.filter(d => served.has(localTime(d)))
+}
+
 // The arrivals and departures at a subject's stops.
 //
 // A trip arrives where it lets riders off, coming from somewhere else, and
@@ -606,27 +613,18 @@ export function transferEvents (opts: TransferEventsOptions): TransferEvents {
   const departures = new Map<string, TransferEvent>()
   const missing = new Set<number>()
   const atStops = new Set(opts.stopIds)
-  // The departures that can matter.
-  //
-  // They run from the window's start, less how far back a missed connection
-  // reaches, to its end plus the longest walk and wait, or the longest dwell
-  // if longer, as departures are read by when a trip leaves the stop. A
-  // departure early in a day may connect from an arrival late the day before,
-  // so it is also read as a day later; one late in a day may be missed by an
-  // arrival just after midnight, so it is also read as a day earlier.
-  const from = opts.startTime + Math.min(0, opts.minWait)
-  const until = opts.endTime + Math.max(opts.maxWalkSeconds + opts.maxWait, LONGEST_DWELL)
-  const inReach = (t: number) => t >= from && t <= until
-  const crossesMidnight = (t: number) => inReach(t + SECONDS_PER_DAY) || inReach(t - SECONDS_PER_DAY)
-  // The date, whose departures all count, and the days either side, read
-  // only for those across midnight.
-  const target = isoToOrdinal(opts.date)
-  for (const [day, acrossMidnightOnly] of [[target - 1, true], [target, false], [target + 1, true]] as const) {
-    const date = ordinalToIso(day)
-    for (const stopId of opts.stopIds) {
-      for (const st of opts.stopDepartureCache.get(stopId, date)) {
-        const t = st.departureTime % SECONDS_PER_DAY
-        if (!(crossesMidnight(t) || (!acrossMidnightOnly && inReach(t)))) {
+  // The departures that can matter: from the window's start, less how far back a
+  // missed connection reaches, to its end plus the longest walk and wait, or the
+  // longest dwell if longer, as departures are read by when a trip leaves the
+  // stop.
+  const midnight = localTime(opts.date)
+  const from = midnight + opts.startTime + Math.min(0, opts.minWait)
+  const until = midnight + opts.endTime + Math.max(opts.maxWalkSeconds + opts.maxWait, LONGEST_DWELL)
+  for (const stopId of opts.stopIds) {
+    for (const [serviceDate, stopTimes] of opts.stopDepartureCache.getStop(stopId)) {
+      for (const st of stopTimes) {
+        const leaves = localTime(serviceDate, st.departureTime)
+        if (leaves < from || leaves > until) {
           continue
         }
         const detail = opts.tripDetails.get(st.tripId)
@@ -639,9 +637,6 @@ export function transferEvents (opts: TransferEventsOptions): TransferEvents {
           continue
         }
         const { stopTime, visit, comesFrom, goesOn, headsign, prevStation, nextStation } = call
-        const serviceDay = day - Math.floor(st.departureTime / SECONDS_PER_DAY)
-        const serviceDate = ordinalToIso(serviceDay)
-        const base = serviceDay * SECONDS_PER_DAY
         // One run of the trip: a trip from frequencies.txt runs many times a
         // day under one id, each run offset from its stated times.
         const runOffset = st.departureTime - (stopTime.departure ?? st.departureTime)
@@ -666,22 +661,17 @@ export function transferEvents (opts: TransferEventsOptions): TransferEvents {
         })
         if (comesFrom && stopTime.dropOffType !== 1) {
           const dwell = stopTime.arrival !== undefined && stopTime.departure !== undefined ? stopTime.departure - stopTime.arrival : 0
-          const time = base + st.departureTime - Math.max(0, dwell)
-          addCall(arrivals, key, { ...event(time), terminal: !goesOn })
+          addCall(arrivals, key, { ...event(leaves - Math.max(0, dwell)), terminal: !goesOn })
         }
         if (goesOn && (st.pickupType ?? stopTime.pickupType) !== 1) {
-          addCall(departures, key, { ...event(base + st.departureTime), terminal: !comesFrom })
+          addCall(departures, key, { ...event(leaves), terminal: !comesFrom })
         }
       }
     }
   }
   // Arrivals in the date's window; departures at any time, as a connection may
-  // leave after the window ends. An arrival at the next midnight is the next
-  // date's, unless the window runs on past that midnight.
-  const inWindow = (e: TransferEvent) => {
-    const t = e.time - target * SECONDS_PER_DAY
-    return t >= opts.startTime && t <= opts.endTime && (t < SECONDS_PER_DAY || opts.endTime > SECONDS_PER_DAY)
-  }
+  // leave after the window ends.
+  const inWindow = (e: TransferEvent) => windowMidnight(e.time, opts) === midnight
   return {
     arrivals: [...arrivals.values()].filter(inWindow).sort((a, b) => a.time - b.time || a.tripId - b.tripId),
     departures: [...departures.values()].sort((a, b) => a.time - b.time || a.tripId - b.tripId),

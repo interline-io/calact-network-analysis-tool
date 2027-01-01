@@ -11,6 +11,7 @@ import {
   groupBy,
   inTimeWindow,
   parseTimeWindow,
+  SECONDS_PER_DAY,
   MIN_HEADWAY_SECONDS,
   IRREGULAR_HEADWAY_RATIO,
   IRREGULAR_MIN_LARGEST_GAP_SECONDS,
@@ -108,10 +109,10 @@ export function representativeDepartures (departures: StopTimeCacheItem[], timeW
 // a short window twice: 00:30 and 24:30 are both between 12 and 1 AM, a day
 // apart. An all-day window never closes.
 export function splitByWindow<T> (day: T[], getTime: (item: T) => number, { startTime, endTime }: TimeWindow): T[][] {
-  if (endTime - startTime >= 86400) {
+  if (endTime - startTime >= SECONDS_PER_DAY) {
     return day.length > 0 ? [day] : []
   }
-  const byOpening = groupBy(day, item => Math.floor((getTime(item) - startTime) / 86400))
+  const byOpening = groupBy(day, item => Math.floor((getTime(item) - startTime) / SECONDS_PER_DAY))
   return [...byOpening.values()]
 }
 

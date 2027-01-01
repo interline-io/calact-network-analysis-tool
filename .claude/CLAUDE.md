@@ -82,6 +82,7 @@ To use local copies of dependencies: run `pnpm link ../catenary` or `pnpm link .
 - **GTFS-Flex**: Demand-responsive transit support with pickup/dropoff area types and advance notice categories
 - **Canned bounding boxes**: Predefined geographic areas (Portland, Seattle, Bend, Eugene, Salem, WA, OR) in `src/core/constants.ts`
 - **Census geography integration**: Tract/blockgroup overlays for demographic analysis
+- **Service dates**: Departures are stored, sent and counted by GTFS service date, with times past 24:00:00 after midnight, for stops and routes alike: Friday means Friday's schedule, including its buses after midnight. Only comparing real moments (transfers, and the WSDOT levels' calendar hours) uses local time, and `src/tl/local-time.ts` is the only code that converts between the two. Never work out a calendar date from GTFS seconds anywhere else. `docs/data-flow.md` has the detail.
 - **Frozen feed versions**: Saving a query writes the feed versions its run used into `fvids` and sets `fvidsOnly=true`, so the saved query runs exactly those versions, and its run stops rather than drop one that's gone or isn't imported. Users rely on a frozen set staying as saved: only the Query tab's Unfreeze, which the user confirms, clears `fvidsOnly`. No input edit or other code path may clear the flag.
 
 ## Verifying Changes
