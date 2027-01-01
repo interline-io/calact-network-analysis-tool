@@ -1,16 +1,28 @@
-import { computed, type ComputedRef, type Ref, type WritableComputedRef } from 'vue'
+import { computed, type ComputedRef, type WritableComputedRef } from 'vue'
 import {
-  choroplethDefaultElement,
+  AGG_CLIP_MODE_OPTIONS,
+  CHOROPLETH_DEFAULT_ELEMENT,
   type AggClipMode,
   type DataDisplayMode,
   type UnitSystem,
 } from '~~/src/core'
 import type { QuerySource } from './pendingQuery'
+import type { ScenarioFetchSettings } from './scenarioFetchSettings'
+import type { ScenarioFilters } from './scenarioFilters'
+
+const AGG_CLIP_MODE_DEFAULT: AggClipMode = 'queryArea'
 
 export interface ScenarioDisplay {
   showStopBuffer: WritableComputedRef<boolean>
+  // Whether the scenario shows stops with a radius around them
+  hasStopBuffers: ComputedRef<boolean>
+  // The part of each geography the census overlay draws: the whole query area
+  // while the scenario has no stop buffers
+  aggClipMode: WritableComputedRef<AggClipMode>
   choroplethElement: WritableComputedRef<string>
   shadeByDensity: WritableComputedRef<boolean>
+  // Always off outside the stop buffers, where a geography without stops is
+  // what the overlay is for
   onlyWithStops: WritableComputedRef<boolean>
   dataDisplayMode: WritableComputedRef<DataDisplayMode>
   hideUnmarked: WritableComputedRef<boolean>
@@ -22,9 +34,12 @@ export interface ScenarioDisplay {
   isAllDayMode: ComputedRef<boolean>
 }
 
-// How the map and reports display a scenario, kept in a query. The census
-// overlay's default element follows its clip mode, a fetch setting.
-export function createScenarioDisplay (source: QuerySource, aggClipMode: Ref<AggClipMode>): ScenarioDisplay {
+// How the map and reports display a scenario, kept in a query
+export function createScenarioDisplay (
+  source: QuerySource,
+  fetched: Pick<ScenarioFetchSettings, 'stopBufferRadius'>,
+  filters: Pick<ScenarioFilters, 'fixedRouteShown'>,
+): ScenarioDisplay {
   const { query, setQuery } = source
 
   const showStopBuffer = computed<boolean>({
@@ -32,11 +47,21 @@ export function createScenarioDisplay (source: QuerySource, aggClipMode: Ref<Agg
     set: (v) => { setQuery({ showStopBuffer: v ? 'true' : undefined }) }
   })
 
-  // The default follows the clip, so an explicit pick is always persisted,
-  // even one that matches the current clip's default.
+  const hasStopBuffers = computed(() => fetched.stopBufferRadius.value > 0 && filters.fixedRouteShown.value)
+
+  // The query keeps a choice that needs stop buffers while there are none, so
+  // the choice returns with them.
+  const aggClipMode = computed<AggClipMode>({
+    get: () => {
+      const picked = AGG_CLIP_MODE_OPTIONS.find(o => o.value === query.value.aggClip?.toString())
+      return picked && hasStopBuffers.value ? picked.value : AGG_CLIP_MODE_DEFAULT
+    },
+    set: (v) => { setQuery({ aggClip: v === AGG_CLIP_MODE_DEFAULT ? undefined : v }) }
+  })
+
   const choroplethElement = computed<string>({
-    get: () => query.value.choroplethElement?.toString() || choroplethDefaultElement(aggClipMode.value),
-    set: (v) => { setQuery({ choroplethElement: v }) }
+    get: () => query.value.choroplethElement?.toString() || CHOROPLETH_DEFAULT_ELEMENT,
+    set: (v) => { setQuery({ choroplethElement: v === CHOROPLETH_DEFAULT_ELEMENT ? undefined : v }) }
   })
 
   // Default true; only the off state is persisted to the URL.
@@ -46,7 +71,7 @@ export function createScenarioDisplay (source: QuerySource, aggClipMode: Ref<Agg
   })
 
   const onlyWithStops = computed<boolean>({
-    get: () => query.value.onlyWithStops === 'true',
+    get: () => query.value.onlyWithStops === 'true' && aggClipMode.value !== 'outside',
     set: (v) => { setQuery({ onlyWithStops: v ? 'true' : undefined }) }
   })
 
@@ -87,6 +112,8 @@ export function createScenarioDisplay (source: QuerySource, aggClipMode: Ref<Agg
 
   return {
     showStopBuffer,
+    hasStopBuffers,
+    aggClipMode,
     choroplethElement,
     shadeByDensity,
     onlyWithStops,

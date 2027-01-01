@@ -578,6 +578,7 @@ const scenarioParams = createScenarioParams(urlQuery)
 // The file being uploaded on the Query tab, which the URL can't hold
 const { upload: sessionUpload } = useUploadedGeography()
 const {
+  aggClipMode,
   choroplethElement,
   showBbox,
   unitSystem,
@@ -600,7 +601,6 @@ const {
 } = scenarioParams.inputs
 const {
   showAggAreas,
-  aggClipMode,
   stopBufferRadius,
   clusterDistance,
 } = scenarioParams.fetchSettings
@@ -1451,7 +1451,7 @@ function focusOnMap (target: CrossrefTarget) {
     // panel still opens.
     if (!choroplethAggregateData.value.some(r => r.geoid === target.geoid)) {
       mapFocus.value = null
-      showToast('Not drawn on the map with the current clipping mode', 'warning')
+      showToast('Not drawn on the map in the current stop buffer display mode', 'warning')
       return
     }
   } else {

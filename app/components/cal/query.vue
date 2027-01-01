@@ -293,7 +293,7 @@
                 <cat-checkbox v-model="includeCensus">
                   Include Census Demographics
                 </cat-checkbox>
-                <cat-tooltip text="Census (ACS) demographic values for aggregation areas and stop statistical radius buffers. Uncheck to skip loading demographics; demographic columns and area details will be unavailable.">
+                <cat-tooltip text="Census (ACS) demographic values for census geographies and stop statistical radius buffers. Uncheck to skip loading demographics; demographic columns and area details will be unavailable.">
                   <cat-icon size="small" icon="information" />
                 </cat-tooltip>
               </li>

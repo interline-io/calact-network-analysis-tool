@@ -244,8 +244,7 @@ const {
   geomSource,
 } = props.scenarioParams.inputs
 const {
-  selectedRouteTypes,
-  fixedRouteEnabled,
+  fixedRouteShown,
   flexServicesEnabled,
 } = props.scenarioParams.filters
 
@@ -363,15 +362,8 @@ function onTabKeydown (e: KeyboardEvent, idx: number) {
 // Check if a menu item should be disabled
 function isMenuItemDisabled (item: { tab: string, requiresFixedRoute?: boolean, requiresFlex?: boolean }) {
   // Fixed-route tab should be disabled when no fixed-route modes are selected
-  if (item.requiresFixedRoute) {
-    // Check if fixedRouteEnabled is false OR if all fixed route modes are unchecked
-    if (fixedRouteEnabled.value === false) {
-      return true
-    }
-    // Also disable if selectedRouteTypes is explicitly empty array
-    if (selectedRouteTypes.value !== undefined && selectedRouteTypes.value.length === 0) {
-      return true
-    }
+  if (item.requiresFixedRoute && !fixedRouteShown.value) {
+    return true
   }
   // Flex tab should be disabled when flexServicesEnabled is explicitly false
   if (item.requiresFlex && flexServicesEnabled.value === false) {

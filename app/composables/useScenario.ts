@@ -61,6 +61,7 @@ interface UseScenarioDeps {
 // A scenario: its query area, its run, and its results.
 export function useScenario (deps: UseScenarioDeps) {
   const {
+    aggClipMode,
     choroplethElement,
     shadeByDensity,
     onlyWithStops,
@@ -92,7 +93,6 @@ export function useScenario (deps: UseScenarioDeps) {
     clusterDistance,
     aggregateLayer,
     showAggAreas,
-    aggClipMode,
   } = deps.scenarioParams.fetchSettings
   const {
     startTime,
@@ -185,7 +185,7 @@ export function useScenario (deps: UseScenarioDeps) {
     includeFlexAreas: includeFlexAreas.value,
     includeCensus: includeCensus.value,
     detectDuplicateRoutes: detectDuplicateRoutes.value,
-    includeIntersectionGeometry: showAggAreas.value && aggClipMode.value !== 'unclipped',
+    includeIntersectionGeometry: showAggAreas.value,
     // The census panel splits every geography inside and outside the stop
     // buffers, so the run always asks for the outside clip.
     includeOutsideClip: true,
@@ -261,16 +261,15 @@ export function useScenario (deps: UseScenarioDeps) {
   // Choropleth aggregation overlay
   /////////////////
 
-  // Geographies that still need a full outline for the choropleth: all of them
-  // when unclipped, and otherwise those the clip doesn't reach or whose clipped
-  // outline hasn't streamed in yet. Empty when the overlay is off.
+  // Geographies the overlay draws whose clipped outline hasn't streamed in yet,
+  // so they need a full one. Empty when the overlay is off.
   const choroplethGeoIds = computed((): number[] => {
     if (!showAggAreas.value) { return [] }
     const mode = aggClipMode.value
     const geos = scenarioFilterResult.value?.censusGeographies
     if (!geos) { return [] }
     return [...geos.values()]
-      .filter(g => !censusApportionGeometry(g, mode))
+      .filter(g => censusApportionRatio(g, mode) > 0 && !censusApportionGeometry(g, mode))
       .map(g => g.id)
   })
 
@@ -312,7 +311,7 @@ export function useScenario (deps: UseScenarioDeps) {
   })
 
   const choroplethAggregateData = computed(() => {
-    // A clipped mode measures nothing for a geography the clip doesn't reach, so
+    // There's nothing to measure for a geography the clip doesn't reach, so
     // drop it rather than paint an empty polygon at zero. Filtered here so the
     // legend's breaks aren't skewed by a pile of zeroes either. Rows with no
     // census entry are stop-derived and unaffected.

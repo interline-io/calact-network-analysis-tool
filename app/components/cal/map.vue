@@ -176,9 +176,9 @@ const props = defineProps<{
   hideLink?: boolean
 }>()
 
-const { dataDisplayMode, hideUnmarked, unitSystem, geomLayer, isAllDayMode } = props.scenarioParams.display
+const { aggClipMode, dataDisplayMode, hideUnmarked, unitSystem, geomLayer, isAllDayMode } = props.scenarioParams.display
 const { bbox, geographyIds, geomSource } = props.scenarioParams.inputs
-const { showAggAreas, aggClipMode } = props.scenarioParams.fetchSettings
+const { showAggAreas } = props.scenarioParams.fetchSettings
 const { fixedRouteEnabled, flexServicesEnabled, flexColorBy } = props.scenarioParams.filters
 
 const showShareMenu = ref(false)

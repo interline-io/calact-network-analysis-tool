@@ -7,13 +7,8 @@ import type { Feature } from './geom'
 // from breaks, painted with CHOROPLETH_INSUFFICIENT_COLOR); `0` is a real
 // count and lands in the lowest bucket.
 
-export const CHOROPLETH_DEFAULT_ELEMENT = 'visit_count_total'
-
-// The default shading element, used until the user picks one. Outside the stop
-// buffers there are no stops to count, so that clip defaults to population.
-export function choroplethDefaultElement (mode: AggClipMode): string {
-  return mode === 'outside' ? 'total_population' : CHOROPLETH_DEFAULT_ELEMENT
-}
+// The default shading element, used until the user picks one
+export const CHOROPLETH_DEFAULT_ELEMENT = 'total_population'
 
 // Stop-aggregation choropleth elements (not census). Listed alongside
 // CENSUS_COLUMNS in the "Shade map by" dropdown. None are density-eligible:
@@ -26,7 +21,7 @@ export interface StopAggChoroplethOption {
 }
 
 export const STOP_AGG_CHOROPLETH_OPTIONS: StopAggChoroplethOption[] = [
-  { value: CHOROPLETH_DEFAULT_ELEMENT, label: 'Total stop visits', densityEligible: false },
+  { value: 'visit_count_total', label: 'Total stop visits', densityEligible: false },
   { value: 'stops_count', label: 'Number of stops', densityEligible: false },
 ]
 
@@ -178,10 +173,9 @@ export function choroplethExportFeatures (
     const p = f.properties
     const geography = geographies?.get(p.geoid)
     const entry = entries.get(p.geoid)
-    if (!geography || !entry) { continue }
+    if (!geography || !entry || !censusApportionGeometry(geography, mode)) { continue }
     // The clip the values use, which isn't `mode` in a run with no stop buffers.
     const clip = censusApportionMode(geography, mode)
-    if (clip !== 'unclipped' && !censusApportionGeometry(geography, mode)) { continue }
     out.push({
       type: 'Feature',
       id: f.id,
@@ -189,7 +183,7 @@ export function choroplethExportFeatures (
       properties: {
         'fill': p.fill,
         'fill-opacity': p['fill-opacity'],
-        'clipping_mode': AGG_CLIP_MODE_OPTIONS.find(o => o.value === clip)?.label,
+        'stop_buffer_display_mode': AGG_CLIP_MODE_OPTIONS.find(o => o.value === clip)?.label,
         ...censusEntryRow(entry, true),
         'stops_count': p.stops_count,
         'routes_count': p.routes_count,

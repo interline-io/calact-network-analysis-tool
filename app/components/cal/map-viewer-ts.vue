@@ -508,24 +508,20 @@ function initMap () {
         const line = document.createTextNode(`${label}: ${value}`)
         choroplethTooltip.appendChild(line)
       }
-      // Currently-shaded element: total / scaled / density. Skip stop-derived
+      // Currently-shaded element: value / density. Skip stop-derived
       // elements (visit_count_total, stops_count) since their values already
       // appear in the four counts above.
       const shadedElement = fp?.shaded_element as string | undefined
       const shadedLabel = fp?.shaded_label as string | undefined
       if (shadedLabel && shadedElement && !STOP_AGG_ELEMENT_IDS.has(shadedElement)) {
         const fmt = (fp?.shaded_format as CensusFormat | undefined) ?? 'integer'
-        const full = fp?.shaded_full_value ?? null
-        const scaled = fp?.shaded_scaled_value ?? null
+        const value = fp?.shaded_value ?? null
         const density = fp?.shaded_density_value ?? null
         choroplethTooltip.appendChild(document.createElement('br'))
         const heading = document.createElement('strong')
         heading.textContent = shadedLabel
         choroplethTooltip.appendChild(heading)
-        const lines: Array<[string, string]> = [['Total', formatCensusValue(full as number | null, fmt)]]
-        if (scaled !== null) {
-          lines.push(['Intersection', formatCensusValue(scaled as number | null, fmt)])
-        }
+        const lines: Array<[string, string]> = [[String(fp?.shaded_value_label), formatCensusValue(value as number | null, fmt)]]
         if (density !== null) {
           lines.push(['Density', `${formatCensusValue(density as number | null, fmt)} ${densityUnitLabel(props.unitSystem)}`])
         }

@@ -99,19 +99,19 @@ export interface CensusGeographyData {
   layer?: string
 }
 
-// Which clip the aggregation overlay shades and reports by.
-export type AggClipMode = 'unclipped' | 'queryArea' | 'buffer' | 'outside'
+// Which part of each census geography the overlay draws, shades and reports
+export type AggClipMode = 'queryArea' | 'buffer' | 'outside'
 
+// `countLabel` names a count scaled to the mode's part of a geography, and
 // `needsStopBuffers` marks the modes that clip by the stop buffers.
-export const AGG_CLIP_MODE_OPTIONS: { value: AggClipMode, label: string, needsStopBuffers?: boolean }[] = [
-  { value: 'unclipped', label: 'None (full geographies)' },
-  { value: 'queryArea', label: 'Query area' },
+export const AGG_CLIP_MODE_OPTIONS: { value: AggClipMode, label: string, countLabel: string, needsStopBuffers?: boolean }[] = [
+  { value: 'queryArea', label: 'Entire query area', countLabel: 'In query area' },
   // The backend composes both clips, so this is the query area narrowed to
   // the stop buffers — never the buffers on their own.
-  { value: 'buffer', label: 'Query area + stop buffers', needsStopBuffers: true },
+  { value: 'buffer', label: 'Inside buffers only', countLabel: 'Inside stop buffers', needsStopBuffers: true },
   // The query area minus the stop buffers: where people live beyond their
   // reach.
-  { value: 'outside', label: 'Areas outside stop buffers', needsStopBuffers: true },
+  { value: 'outside', label: 'Outside buffers only', countLabel: 'Outside stop buffers', needsStopBuffers: true },
 ]
 
 // A geography's part inside one clip: its share of the geography, its area in
@@ -127,12 +127,8 @@ function queryAreaClip (geo: CensusGeographyData): CensusClip {
 }
 
 // The clip `mode` names, or null when the scenario didn't fetch it. Never
-// substitutes another clip. Unclipped has no outline: callers draw the full
-// geography.
+// substitutes another clip.
 export function censusClip (geo: CensusGeographyData, mode: AggClipMode): CensusClip | null {
-  if (mode === 'unclipped') {
-    return { ratio: 1, area: geo.geometryArea }
-  }
   if (mode === 'queryArea') {
     return queryAreaClip(geo)
   }

@@ -49,7 +49,7 @@
           {{ option.label }}{{ layerNeedsNoRadius(option.value, stopBufferRadius) ? ' (needs radius = 0)' : '' }}
         </option>
       </cat-select>
-      <cat-tooltip text="The selected geography level determines how stop data is grouped. Enable 'Show Agg. Areas' in Map Display to visualize these areas on the map.">
+      <cat-tooltip text="The selected geography level determines how stop data is grouped. Enable 'Show census data' in Map Display to visualize these areas on the map.">
         <cat-icon icon="information" />
       </cat-tooltip>
     </div>
