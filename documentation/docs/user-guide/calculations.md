@@ -17,11 +17,11 @@ Route frequency is the average gap between departures, called the **headway**, i
 ### How NAT measures it
 
 1. **Departures come from scheduled trips.** Trips defined by frequency (for example, "every 10 minutes from 6 am to 9 am") are expanded into individual departures.
-2. **Only your selected days are used.** Dates that fall on weekdays you haven't selected are dropped.
+2. **Only your selected days are used.** Dates that fall on days you haven't selected are dropped.
 3. **One representative stop is chosen per route, direction, and date.** This is the stop inside your study area with the most departures. If stops tie, the one with the lower stop ID is used.
 4. **Each trip counts once at that stop.** This keeps a loop route's return to its starting stop from looking like a very short gap. If a trip visits the stop more than once, a visit where riders can board is preferred over a drop-off-only visit.
 5. **Departures are limited to your time-of-day window** and sorted in order.
-6. **Gaps are measured within each day only.** The gap is the time between one departure and the next. NAT never measures a gap across midnight or between two different days.
+6. **Gaps are measured within each day only.** The gap is the time between one departure and the next. NAT never measures a gap between two different days.
 7. **Gaps under 2 minutes are ignored** as noise, such as duplicate or near-duplicate departures.
 8. **The busier direction is used.** The direction with more total departures is kept and the other is ignored. If the directions tie, direction 0 is used.
 
