@@ -12,23 +12,6 @@
               <button
                 type="button"
                 class="cal-icon-button"
-                :title="debugMenu ? 'Turn off debug' : 'Turn on debug'"
-                :aria-label="debugMenu ? 'Turn off debug' : 'Turn on debug'"
-                :aria-pressed="debugMenu"
-                @click="debugMenuToggle()"
-              >
-                <cat-icon
-                  size="large"
-                  icon="application-cog"
-                  :variant="debugMenu ? 'warning' : 'white'"
-                />
-              </button>
-            </li>
-
-            <li>
-              <button
-                type="button"
-                class="cal-icon-button"
                 :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
                 :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
                 :aria-pressed="isDark"
@@ -57,21 +40,8 @@
 
             <li>
               <nuxt-link
-                to="/job-status"
-                :class="itemHelper('/job-status')"
-                class="cal-jobs-link"
-                title="Jobs"
-                aria-label="Jobs"
-              >
-                <cat-icon icon="clipboard-text-clock" size="large" class="is-fullwidth" variant="white" />
-                <span v-if="activeJobCount > 0" class="cal-jobs-badge" aria-hidden="true">{{ activeJobCount > 9 ? '9+' : activeJobCount }}</span>
-              </nuxt-link>
-            </li>
-
-            <li>
-              <nuxt-link
                 :to="{ name: 'admin-profile' }"
-                :class="itemHelper('/admin/profile')"
+                :class="itemHelper('/admin/profile', '/job-status')"
                 title="My user profile"
                 aria-label="My user profile"
               >
@@ -99,16 +69,8 @@ const route = useRoute()
 
 const toggleDarkMode = useToggle(isDark)
 
-const debugMenu = useDebugMenu()
-const debugMenuToggle = useToggle(debugMenu)
-
-const { activeCount: activeJobCount, ensureWatching } = useJobTracker()
-// Resume watching non-terminal session-started jobs in this tab — covers the
-// new-tab handoff from the Feed Archive modal's job links.
-onMounted(() => { ensureWatching() })
-
-function itemHelper (p: string): string {
-  if (route.path.startsWith(p)) {
+function itemHelper (...paths: string[]): string {
+  if (paths.some(p => route.path.startsWith(p))) {
     return 'is-active'
   }
   return 'is-secondary'
@@ -143,26 +105,6 @@ function itemHelper (p: string): string {
 
   .bottom-group {
     margin-top: auto;
-  }
-
-  .cal-jobs-link {
-    position: relative;
-  }
-
-  .cal-jobs-badge {
-    position: absolute;
-    top: 4px;
-    right: 16px;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 8px;
-    background: var(--bulma-danger);
-    color: #fff;
-    font-size: 0.65rem;
-    line-height: 16px;
-    text-align: center;
-    pointer-events: none;
   }
 
   img.icon {

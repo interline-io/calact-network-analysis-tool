@@ -82,11 +82,33 @@
           <cal-saved-query-manager />
         </section>
       </div>
+    </div>
+    <div v-else class="mb-5">
+      You are not logged in. Click <a href="/auth/login">here</a> to login.
+    </div>
 
-      <!-- For troubleshooting: what the sign-in carries, and whether Interline
-           accepts it. Shown only with the sidebar's debug toggle on. -->
-      <cat-card v-if="debugMenu" label="Advanced" expandable class="mb-5">
-        <h3 class="title is-6">
+    <section class="mb-5">
+      <h2 class="title is-4">
+        Jobs
+      </h2>
+      <p>
+        Importing or unimporting a feed version runs as a job. See whether recent jobs have finished:
+        <nuxt-link to="/job-status">view jobs<template v-if="activeJobCount > 0"> ({{ activeJobCount }} in progress)</template></nuxt-link>
+      </p>
+    </section>
+
+    <!-- For troubleshooting: the debug menu, what the sign-in carries, and
+         whether Interline accepts it. -->
+    <cat-card label="Advanced" expandable class="mb-5">
+      <h3 class="title is-6">
+        Debug menu
+      </h3>
+      <cat-checkbox v-model="debugMenu">
+        Show debug settings on the Query tab and in access analysis
+      </cat-checkbox>
+
+      <template v-if="user.loggedIn">
+        <h3 class="title is-6 mt-5">
           Sign-in roles
         </h3>
         <div v-if="user.roles.length > 0" class="tags">
@@ -117,11 +139,8 @@
         <div v-else-if="iwaError" class="notification is-danger is-light">
           {{ iwaError }}
         </div>
-      </cat-card>
-    </div>
-    <div v-else>
-      You are not logged in. Click <a href="/auth/login">here</a> to login.
-    </div>
+      </template>
+    </cat-card>
   </div>
 </template>
 
@@ -135,6 +154,9 @@ import { iwaErrorMessage, useUserAssetAccess } from '~/composables/useUserAssets
 
 const user = useUser()
 const debugMenu = useDebugMenu()
+const { activeCount: activeJobCount, ensureWatching } = useJobTracker()
+// Jobs started in another tab, or before a reload, aren't watched here yet
+onMounted(() => { ensureWatching() })
 const accountUrl = useInterlineAccountUrl()
 const usageUrl = useInterlineAccountUrl('usage')
 

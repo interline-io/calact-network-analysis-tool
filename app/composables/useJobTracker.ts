@@ -1,10 +1,8 @@
-import { useStorage } from '@vueuse/core'
-import { computed, type ComputedRef, type Ref } from 'vue'
+import { createGlobalState, useStorage } from '@vueuse/core'
+import { computed, type ComputedRef } from 'vue'
 import { JOB_TERMINAL_STATES, JOBS_USE_SSE, watchJob, type WatchJobHandle } from '~~/src/tl'
 
-// Jobs started from this browser, persisted to localStorage so the badge and
-// jobs list survive the open-in-new-tab handoff from the Feed Archive modal
-// and stay in sync across tabs (useStorage listens to the `storage` event).
+// A job started from this browser.
 export interface TrackedJob {
   queue: string
   jobId: string
@@ -13,7 +11,7 @@ export interface TrackedJob {
   updatedAtMs: number
 }
 
-// Entries that haven't been updated in this long are excluded from the badge
+// Entries that haven't been updated in this long are excluded from the active
 // count — covers jobs whose watch 404'd (pruned server-side) before reaching
 // a terminal state, which would otherwise read "running" forever.
 const STALE_ACTIVE_MS = 24 * 60 * 60 * 1000
@@ -23,9 +21,11 @@ const MAX_TRACKED_JOBS = 50
 
 const STORAGE_KEY = 'cal-tracked-jobs'
 
-// Module-level singleton so main-header, the feed-version picker, and the
-// jobs index page share one list and one set of watchers per tab.
-let trackedJobs: Ref<TrackedJob[]> | null = null
+// One list per tab, persisted to localStorage and synced across tabs. Global
+// state outlives the component that first asks for it; a bare useStorage would
+// stop saving when that component unmounts.
+const useTrackedJobs = createGlobalState(() => useStorage<TrackedJob[]>(STORAGE_KEY, []))
+
 const watchHandles = new Map<string, WatchJobHandle>()
 
 function jobKey (queue: string, jobId: string): string {
@@ -58,10 +58,7 @@ export const useJobTracker = (): JobTracker => {
     }
   }
 
-  if (trackedJobs == null) {
-    trackedJobs = useStorage<TrackedJob[]>(STORAGE_KEY, [])
-  }
-  const jobs = trackedJobs
+  const jobs = useTrackedJobs()
 
   // Rewrite one entry, producing a new array so useStorage reserializes and
   // other tabs receive the storage event. The poller reports the state every
