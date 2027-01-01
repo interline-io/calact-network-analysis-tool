@@ -8,7 +8,7 @@ Select **Start Building a Query** on the homepage. Initial query building has th
 
 1. [Date range](#date-range)
 2. [Geographic bounds](#geographic-bounds)
-3. Advanced settings
+3. [Advanced settings](#advanced-settings)
 
 ## Date range
 
