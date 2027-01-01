@@ -20,7 +20,7 @@ Users can access the filter by clicking on the funnel icon in the left side menu
 
 By default, NAT shows all days and hours. Select the days of the week and, if desired, a time range to focus on when service operates.
 
-For example, to look at weekday evening service, select the weekdays and set an evening time range. The map will show routes that operate at any of the selected times. Switch the day matching option to **All** to require routes to operate on all selected days instead of any selected day.
+For example, to look at weekday evening service, select the weekdays and set an evening time range. The map will only show routes that operate within the selected times on any of the selected days. Switch the day matching option to **All** to require routes to operate on all selected days instead of any selected day.
 
 ![Weekday and evening time selections](../assets/images/user-guide/14.png)
 
