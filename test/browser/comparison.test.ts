@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { loadScenario, openRail } from './helpers'
+import { PORTLAND_QUERY, loadScenario, openRail } from './helpers'
 
 // Part of helpers.ts's Portland query, so the two maps' results differ
 const COMPARED_BBOX = '-122.68200,45.51600,-122.67400,45.52400'
@@ -49,4 +49,28 @@ test('each map of a comparison shows its own query\'s details and link', async (
   // A display setting both maps share
   expect(link.get('showAggAreas')).toBe('true')
   expect((await sharedQuery(0)).get('bbox')).not.toBe(COMPARED_BBOX)
+})
+
+test('a comparison\'s census details follow its own stop buffers', async ({ page }) => {
+  test.setTimeout(240000)
+  // One area twice, with "inside the stop buffers" shared. The page's query has
+  // no buffers, so its details cover the whole query area; the comparison's
+  // small ones cover less.
+  await loadScenario(page, 'showAggAreas=true&aggClip=buffer&stopBufferRadius=0')
+  await compareWithLink(page, `${PORTLAND_QUERY}&stopBufferRadius=50`)
+
+  // The Intersection % column of a map's census details, summed
+  async function totalShare (pane: number): Promise<number> {
+    await page.locator('.cal-map-pane').nth(pane).getByText('View all details').click()
+    const modal = page.getByRole('dialog', { name: 'Census Details' })
+    await expect(modal.locator('thead th').nth(4)).toContainText('Intersection %')
+    const shares = await modal.locator('tbody tr:not(.cal-datagrid-shim) td:nth-child(5)').allInnerTexts()
+    await page.keyboard.press('Escape')
+    await expect(modal).toBeHidden()
+    return shares.reduce((total, share) => total + Number.parseFloat(share), 0)
+  }
+  const current = await totalShare(0)
+  const compared = await totalShare(1)
+  expect(compared).toBeGreaterThan(0)
+  expect(compared).toBeLessThan(current)
 })

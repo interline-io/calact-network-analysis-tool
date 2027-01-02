@@ -673,6 +673,7 @@ const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
 const comparisonSource = sharedKeysSource(querySource(comparisonQuery), urlQuery, COMPARISON_SHARED_KEYS)
 const comparisonParams = createScenarioParams(comparisonSource)
 const { stopBufferRadius: comparisonStopBufferRadius } = comparisonParams.fetchSettings
+const { aggClipMode: comparisonAggClipMode } = comparisonParams.display
 const comparison = reactive(useScenario({ scenarioParams: comparisonParams, fetchMode }))
 
 definePageMeta({
@@ -1145,7 +1146,10 @@ const censusDetailsEntries = computed<CensusGeographyEntry[]>(() => {
   if (!result?.censusGeographies) {
     return []
   }
-  return censusGeographyMapToEntries(result.censusGeographies, aggClipMode.value)
+  // The mode is each query's own, since it depends on whether the query has
+  // stop buffers
+  const mode = censusDetailsSource.value === 'comparison' ? comparisonAggClipMode.value : aggClipMode.value
+  return censusGeographyMapToEntries(result.censusGeographies, mode)
 })
 
 const {
