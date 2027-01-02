@@ -28,7 +28,7 @@
     <template #label>
       Time of Day
       <cat-tooltip
-        text="Fixed-route transit: Filters to show only departures within the selected time window. Flex service areas: Filters to show only areas with service windows that overlap with the selected time range."
+        text="Fixed-route transit: Filters to show only departures within the selected time window. Flex service areas: Filters to show only areas with service windows that overlap with the selected time range. To run past midnight, set an ending time earlier than the starting time, such as 11 PM to 1 AM. Trips after midnight count on the day the agency schedules them: a Friday night bus at 12:30 AM counts as Friday. Transfers go by the actual date and time."
         position="left"
       >
         <i class="mdi mdi-information-outline" />

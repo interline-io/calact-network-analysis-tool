@@ -12,8 +12,7 @@ const labels: FrequencyLabels = {
   routeGtfsIds: new Map([[10, 'r10']]),
 }
 
-// hours are wall-clock; a GTFS time past 24:00:00 is passed as seconds and
-// folds the same way the departures phase files it.
+// seconds are the GTFS time on the service date, past 24:00:00 after midnight.
 function departure (stopId: number, date: string, seconds: number, tripId: number, direction = 0, routeId = 10) {
   return StopDepartureTuple.create(stopId, date, seconds, tripId, direction, routeId, null)
 }
@@ -95,12 +94,12 @@ describe('WSDOTFrequencyAggregator', () => {
     expect(agg.build('2026-08-26', labels).stops.get(1)?.hourlyDepartures.size).toBe(0)
   })
 
-  it('folds a GTFS time past midnight into the hour of the date it is filed under', () => {
-    // The departures phase files a 25:30:00 departure under the next calendar
-    // day; parseHour has to reduce it to 01:00 so the night segments, which
-    // look up hour 25 as `25 % 24` in that day's map, find it.
+  it('folds a GTFS time past midnight into the hour and calendar date it leaves', () => {
+    // 25:30:00 leaves at 01:30 the next day, where the night segments look up
+    // hour 25 as `25 % 24`.
     const agg = aggregator()
-    agg.addDepartures([departure(1, OVERNIGHT, 25.5 * 3600, 100)])
+    agg.addDepartures([departure(1, WEEKDAY, 25.5 * 3600, 100)])
+    expect(agg.departureCount(WEEKDAY)).toBe(0)
     expect(agg.build(OVERNIGHT, labels).stops.get(1)?.hourlyDepartures.get(1)).toBe(1)
   })
 

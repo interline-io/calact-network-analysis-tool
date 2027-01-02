@@ -4,11 +4,10 @@ import type { StopTime } from './departure'
 // Compact cache item for stop departures, using flat numeric fields instead of
 // nested objects for ~57% memory reduction.
 //
-// Items are filed under the calendar date the departure falls on, but
-// departureTime keeps the feed's own seconds, so an after-midnight departure
-// reads 24:00:00 or later rather than being reduced into the day. pickupType is
-// the GTFS value, null when the feed omits it; 1 means no pickup available
-// (drop-off only), e.g. a loop's return to its terminal.
+// departureTime is the feed's own seconds into the service date the item is
+// filed under, so an after-midnight departure reads 24:00:00 or later.
+// pickupType is the GTFS value, null when the feed omits it; 1 means no pickup
+// available (drop-off only), e.g. a loop's return to its terminal.
 export class StopTimeCacheItem {
   constructor (
     public readonly departureTime: number,
@@ -31,14 +30,21 @@ export class StopTimeCacheItem {
   }
 }
 
-// Two-level cache for stop departures: stopId -> calendar date ->
+// Two-level cache for stop departures: stopId -> service date ->
 // StopTimeCacheItem[]. The primary structure for departure lookups by stop.
+//
+// Friday's 25:00:00 departure is filed under Friday, though it leaves on
+// Saturday.
 export class StopDepartureCache {
   cache: Map<number, Map<string, StopTimeCacheItem[]>> = new Map()
 
-  get (id: number, date: string): StopTimeCacheItem[] {
-    const a = this.cache.get(id) || new Map()
-    return a.get(date) || []
+  get (id: number, serviceDate: string): StopTimeCacheItem[] {
+    return this.cache.get(id)?.get(serviceDate) || []
+  }
+
+  // All of a stop's departures, by service date.
+  getStop (id: number): ReadonlyMap<string, StopTimeCacheItem[]> {
+    return this.cache.get(id) ?? new Map()
   }
 
   // False until departures have been loaded. Lets filters tell "no service"
@@ -48,26 +54,26 @@ export class StopDepartureCache {
   }
 
   // Add stop times from a GraphQL response, converting to compact form.
-  add (id: number, date: string, value: StopTime[]) {
+  add (id: number, serviceDate: string, value: StopTime[]) {
     if (value.length === 0) {
       return
     }
     const a = this.cache.get(id) || new Map()
-    const b = a.get(date) || []
+    const b = a.get(serviceDate) || []
     for (const st of value) {
       b.push(StopTimeCacheItem.fromStopTime(st))
     }
-    a.set(date, b)
+    a.set(serviceDate, b)
     this.cache.set(id, a)
   }
 
   // Add a departure straight from wire-format values, skipping the
   // intermediate object. Cheaper for streaming data.
-  addFromWire (stopId: number, date: string, departureTime: number, tripId: number, directionId: number, routeId: number, pickupType: number | null = null) {
+  addFromWire (stopId: number, serviceDate: string, departureTime: number, tripId: number, directionId: number, routeId: number, pickupType: number | null = null) {
     const a = this.cache.get(stopId) || new Map()
-    const b = a.get(date) || []
+    const b = a.get(serviceDate) || []
     b.push(new StopTimeCacheItem(departureTime, tripId, directionId, routeId, pickupType))
-    a.set(date, b)
+    a.set(serviceDate, b)
     this.cache.set(stopId, a)
   }
 
@@ -114,7 +120,7 @@ export class StopDepartureCache {
 }
 
 // Inverted index for route-based departure lookups:
-// "routeId|date" -> stopId -> StopTimeCacheItem[]. Built on demand from a
+// "routeId|service date" -> stopId -> StopTimeCacheItem[]. Built on demand from a
 // StopDepartureCache so its memory cost is only paid when route queries are used.
 export class RouteDepartureIndex {
   // Separate caches for each direction
@@ -127,17 +133,17 @@ export class RouteDepartureIndex {
   static fromCache (sdCache: StopDepartureCache): RouteDepartureIndex {
     const index = new RouteDepartureIndex()
     for (const [stopId, dateMap] of sdCache.cache.entries()) {
-      for (const [date, departures] of dateMap.entries()) {
+      for (const [serviceDate, departures] of dateMap.entries()) {
         for (const st of departures) {
-          index.add(st.routeId, stopId, date, st.directionId, st)
+          index.add(st.routeId, stopId, serviceDate, st.directionId, st)
         }
       }
     }
     return index
   }
 
-  private add (routeId: number, stopId: number, date: string, directionId: number, stopTime: StopTimeCacheItem): void {
-    const key = `${routeId}|${date}`
+  private add (routeId: number, stopId: number, serviceDate: string, directionId: number, stopTime: StopTimeCacheItem): void {
+    const key = `${routeId}|${serviceDate}`
     const cache = directionId ? this.cache1 : this.cache0
     const a = cache.get(key) || new Map()
     const b = a.get(stopId) || []
@@ -151,9 +157,9 @@ export class RouteDepartureIndex {
     return this.cache0.size > 0 || this.cache1.size > 0
   }
 
-  // All departures for a route on a calendar date, grouped by stop.
-  getRouteDate (routeId: number, dir: number, date: string): Map<number, StopTimeCacheItem[]> {
-    const key = `${routeId}|${date}`
+  // All departures for a route on a service date, grouped by stop.
+  getRouteDate (routeId: number, dir: number, serviceDate: string): Map<number, StopTimeCacheItem[]> {
+    const key = `${routeId}|${serviceDate}`
     const cache = dir ? this.cache1 : this.cache0
     return cache.get(key) || new Map<number, StopTimeCacheItem[]>()
   }

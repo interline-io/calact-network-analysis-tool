@@ -3,8 +3,10 @@ import { StopDepartureCache, RouteDepartureIndex } from '../../tl/departure-cach
 import { describeRowDays, subjectTrips, tripTableColumns, tripTableRows, tripTimeLabel } from './subject-trips'
 
 // 2026-10-19 is a Monday.
+const SUN_BEFORE = '2026-10-18'
 const MON = '2026-10-19'
 const TUE = '2026-10-20'
+const WED = '2026-10-21'
 const SAT = '2026-10-24'
 const SUN = '2026-10-25'
 
@@ -68,6 +70,23 @@ describe('subjectTrips', () => {
       stopDepartureCache: cache,
     })
     expect(r.count).toBe(2)
+  })
+
+  it('lists a stop\'s visits after midnight on their own service date', () => {
+    const cache = cacheOf([
+      // Sunday's trip, which leaves at 12:30 AM on Monday.
+      [1, SUN_BEFORE, hms(24, 30), 100, 0, 10],
+      [1, MON, hms(23, 30), 101, 0, 10],
+      // Monday's trip, which leaves at 12:30 AM on Tuesday.
+      [1, MON, hms(24, 30), 100, 0, 10],
+      [1, TUE, hms(7), 102, 0, 10],
+    ])
+    const visits = (startTime: number, endTime: number) => subjectTrips({ kind: 'stop', stopId: 1 }, {
+      dates: [day(MON)], startTime, endTime, stopDepartureCache: cache,
+    }).rows.map(row => [row.tripId, row.time, row.dates])
+    expect(visits(0, hms(24))).toEqual([[101, hms(23, 30), [MON]], [100, hms(24, 30), [MON]]])
+    expect(visits(hms(23), hms(25))).toEqual([[101, hms(23, 30), [MON]], [100, hms(24, 30), [MON]]])
+    expect(visits(0, hms(1))).toEqual([[100, hms(24, 30), [MON]]])
   })
 
   it('pools a cluster\'s member stops, keeping each visit to its stop', () => {
@@ -175,13 +194,14 @@ describe('tripTableRows', () => {
 })
 
 describe('subjectTrips for a route', () => {
-  it('splits a trip into rows where its last in-area departure differs by date', () => {
+  it('lists a trip across midnight as one run per service day', () => {
     const cache = cacheOf([
+      // The run before the range, whose end falls on Monday.
+      [3, MON, hms(24, 2), 100, 0, 10],
       [1, MON, hms(23, 53), 100, 0, 10],
-      [2, MON, hms(23, 59), 100, 0, 10],
-      [1, TUE, hms(23, 53), 100, 0, 10],
-      [2, TUE, hms(23, 59), 100, 0, 10],
       [3, TUE, hms(24, 2), 100, 0, 10],
+      [1, TUE, hms(23, 53), 100, 0, 10],
+      [3, WED, hms(24, 2), 100, 0, 10],
     ])
     const r = subjectTrips({ kind: 'route', routeId: 10 }, {
       dates: [day(MON), day(TUE)],
@@ -190,9 +210,8 @@ describe('subjectTrips for a route', () => {
       stopDepartureCache: cache,
       routeIndex: RouteDepartureIndex.fromCache(cache),
     })
-    expect(r.rows.map(row => [row.lastTime, row.dates])).toEqual([
-      [hms(23, 59), [MON]],
-      [hms(24, 2), [TUE]],
+    expect(r.rows.map(row => [row.time, row.lastTime, row.dates])).toEqual([
+      [hms(23, 53), hms(24, 2), [MON, TUE]],
     ])
   })
 })

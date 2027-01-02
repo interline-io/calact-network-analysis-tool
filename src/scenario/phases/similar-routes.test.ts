@@ -23,12 +23,12 @@ describe('routeRuns', () => {
     expect(runs.around).toEqual([])
   })
 
-  it('counts a run on the calendar date it leaves', () => {
-    // 24:15 on the 16th leaves on the 17th, which is asked for; 24:15 on the
-    // 17th leaves on the 18th, which is not, so it can only be matched.
+  it('counts a run on its service date', () => {
+    // 24:15 on the 16th leaves on the 17th, but its service date isn't requested,
+    // so it can only be matched.
     const runs = routeRuns([trip(['2025-11-16', '2025-11-17'], '24:15:00')], LA, new Set(['2025-11-17']))
-    expect(runs.counted.map(r => r.start)).toEqual([serviceDayStart('2025-11-16', LA) + 24.25 * 3600])
-    expect(runs.around.map(r => r.start)).toEqual([serviceDayStart('2025-11-17', LA) + 24.25 * 3600])
+    expect(runs.counted.map(r => r.start)).toEqual([serviceDayStart('2025-11-17', LA) + 24.25 * 3600])
+    expect(runs.around.map(r => r.start)).toEqual([serviceDayStart('2025-11-16', LA) + 24.25 * 3600])
   })
 
   it('gives a frequency-based trip one run per start', () => {

@@ -281,6 +281,42 @@ describe('applyScenarioResultFilter — route/stop derived fields (#239)', () =>
     expect(route.average_trips_per_hour).toBeCloseTo(3 / (24 * 5), 5)
   })
 
+  it('keeps a route and stop served only after midnight, all day and in windows that reach it', () => {
+    const data = buildData()
+    data.stopDepartureCache = new StopDepartureCache()
+    // Monday night's trips, which leave on Tuesday.
+    addTrips(data.stopDepartureCache, '2024-01-15', ['24:30:00', '25:00:00'])
+    const at = (h: number) => new Date(2020, 0, 1, h)
+    const shown = (filter: ScenarioFilter) => {
+      const { routes, stops } = applyScenarioResultFilter(data, baseConfig, filter)
+      return [routes[0]!.marked, routes[0]!.average_frequency, stops[0]!.marked, stops[0]!.visits!.total.visit_count]
+    }
+    expect(shown({})).toEqual([true, 1800, true, 2])
+    expect(shown({ startTime: at(23), endTime: at(1) })).toEqual([true, 1800, true, 2])
+    expect(shown({ startTime: at(0), endTime: at(1) })).toEqual([true, 1800, true, 2])
+    expect(shown({ startTime: at(6), endTime: at(10) })).toEqual([false, undefined, false, 0])
+    // They are Monday's service, for the route and the stop alike.
+    expect(shown({ selectedWeekdays: ['monday'], selectedWeekdayMode: 'Any' })).toEqual([true, 1800, true, 2])
+    expect(shown({ selectedWeekdays: ['tuesday'], selectedWeekdayMode: 'Any' })).toEqual([false, undefined, false, 0])
+  })
+
+  it('keeps a route whose trip reaches the window only after its representative stop', () => {
+    const data = buildData()
+    data.stopDepartureCache = new StopDepartureCache()
+    // One trip, so the two stops tie and the first represents the route.
+    const hms = (h: number, m: number) => h * 3600 + m * 60
+    data.stopDepartureCache.addFromWire(STOP_ID, '2024-01-15', hms(23, 50), 1000, 0, ROUTE_ID, null)
+    data.stopDepartureCache.addFromWire(STOP_ID + 1, '2024-01-15', hms(24, 10), 1000, 0, ROUTE_ID, null)
+    const route = (startTime: number, endTime: number) => applyScenarioResultFilter(data, baseConfig, {
+      startTime: new Date(2020, 0, 1, startTime),
+      endTime: new Date(2020, 0, 1, endTime),
+    }).routes[0]!
+
+    expect(route(0, 1)).toMatchObject({ marked: true, average_trips_per_day: 1 / 5 })
+    expect(route(0, 1).average_frequency).toBeUndefined()
+    expect(route(1, 2).marked).toBe(false)
+  })
+
   it('propagates earliest/latest trip start/end on the route', () => {
     const result = applyScenarioResultFilter(buildData(), baseConfig, {})
     const route = result.routes[0]!

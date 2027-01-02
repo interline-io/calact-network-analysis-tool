@@ -3,7 +3,7 @@
 // standalone via its own server endpoint.
 
 import { format } from 'date-fns'
-import { parseCalendarDate, TaskQueue } from '~~/src/core'
+import { chunkArray, parseCalendarDate, TaskQueue } from '~~/src/core'
 import type { GraphQLClient, RequestFailure } from '~~/src/core'
 import { isoToOrdinal, ordinalToIso } from '~~/src/tl'
 import type { ScenarioProgress } from '../scenario'
@@ -88,25 +88,29 @@ export interface FeedVersionRef {
   feedVersionSha1: string
 }
 
-// Seconds in a day, as GTFS stop times past 24:00:00 count them.
-export const SECONDS_PER_DAY = 86400
+// Dates per request when a phase fetches routes' trips over a date range, which
+// bounds each response's size.
+const TRIP_DATE_WINDOW_DAYS = 7
 
-// Calendar dates per request when a phase fetches routes' trips over a date
-// range, which bounds each response's size.
-export const TRIP_DATE_WINDOW_DAYS = 7
-
-// The date `days` after a `yyyy-MM-dd` date.
-export function shiftDate (date: string, days: number): string {
-  return days === 0 ? date : ordinalToIso(isoToOrdinal(date) + days)
-}
-
-// The calendar dates (`yyyy-MM-dd`) a phase fetches: explicit `dates`, else
-// every day from startDate to endDate. `[]` narrows to nothing, rather than
-// meaning the widest range.
+// The dates (`yyyy-MM-dd`) a scenario covers: explicit `dates`, else every day
+// from startDate to endDate. `[]` narrows to nothing, rather than meaning the
+// widest range.
 export function requestedDates (config: { dates?: string[], startDate?: Date, endDate?: Date }): string[] {
   return config.dates
     ? [...config.dates]
     : getSelectedDateRange(config).map(d => format(d, 'yyyy-MM-dd'))
+}
+
+// The calendar dates to fetch routes' trips for, one window per request. The last
+// window takes in the day after a range, for the last service date's trips past
+// midnight. Explicit `dates` are fetched as given.
+export function tripDateWindows (config: { dates?: string[], startDate?: Date, endDate?: Date }): string[][] {
+  const windows = chunkArray(requestedDates(config), TRIP_DATE_WINDOW_DAYS)
+  const last = windows.at(-1)
+  if (!config.dates && last) {
+    last.push(ordinalToIso(isoToOrdinal(last.at(-1)!) + 1))
+  }
+  return windows
 }
 
 // Expands a config's date range into calendar days. Configs cross a JSON

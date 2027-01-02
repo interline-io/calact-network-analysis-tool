@@ -72,13 +72,11 @@ import type {
 import { getSelectedDateRange } from './phases'
 import {
   routeHeadways,
-  hasServiceOnWeekday,
   calculateHeadwayStats,
   calculateRouteTripStats,
   pickDominantDirection,
   buildRouteFrequencyCaveats,
   scopeDatesToWeekdays,
-  type RouteDepartures,
 } from './route-headway'
 import { deriveFilteredStopClusters, restrictClustersToStops } from './phases/cluster-filters'
 import type { StopCluster } from './phases/cluster-groups'
@@ -178,6 +176,14 @@ function routeSetDerived (
     routeIndex,
   )
 
+  const tripStats = calculateRouteTripStats(
+    route,
+    scopedDateRange,
+    selectedStartTime,
+    selectedEndTime,
+    routeIndex,
+  )
+
   // Set derived frequency scalars
   if (routeIndex) {
     // Pick the direction with more total departures across all service days;
@@ -190,13 +196,6 @@ function routeSetDerived (
       route.fastest_frequency = stats.fastest
       route.slowest_frequency = stats.slowest
     }
-    const tripStats = calculateRouteTripStats(
-      route,
-      scopedDateRange,
-      selectedStartTime,
-      selectedEndTime,
-      routeIndex,
-    )
     if (tripStats) {
       route.average_trips_per_day = tripStats.averageTripsPerDay
       route.average_trips_per_hour = tripStats.averageTripsPerHour
@@ -214,14 +213,10 @@ function routeSetDerived (
     route.frequency_directions_differ = caveats.directionsDifferMaterially
   }
 
-  // Mark after setting frequency values. Pass the scoped range so deps (built
-  // from the same range) and hasServiceOnWeekday stay positionally aligned;
-  // marking is unchanged because hasServiceOnWeekday only inspects dates whose
-  // weekday already matches a target.
+  // Mark after setting frequency values.
   route.marked = routeMarked(
     route,
-    deps,
-    scopedDateRange,
+    tripStats?.weekdays ?? new Set(),
     selectedWeekdays,
     selectedWeekdayMode,
     selectedRouteTypes,
@@ -236,8 +231,7 @@ function routeSetDerived (
 // Filter routes
 function routeMarked (
   route: Route,
-  deps: RouteDepartures,
-  selectedDateRange: Date[],
+  serviceWeekdays: ReadonlySet<Weekday>,
   selectedWeekdays?: Weekday[],
   selectedWeekdayMode?: WeekdayMode,
   selectedRouteTypes?: RouteType[],
@@ -247,9 +241,10 @@ function routeMarked (
   routeIndex?: RouteDepartureIndex,
   fareFilter?: FareFilter,
 ): boolean {
-  // Check selected days - route must have service on selected days. deps only
-  // holds departures inside the time window, so this is also the time-of-day
-  // check. Skipped without departure data, which would read as no service.
+  // Check selected days - route must have service on selected days.
+  // serviceWeekdays only counts departures inside the time window, so this is
+  // also the time-of-day check. Skipped without departure data, which would read
+  // as no service.
   const effectiveWeekdays = resolveEffectiveWeekdays(selectedWeekdays, selectedWeekdayMode)
   const gate = serviceGateWeekdays(effectiveWeekdays, selectedWeekdayMode)
   if (effectiveWeekdays != null || routeIndex?.hasDepartures()) {
@@ -259,7 +254,7 @@ function routeMarked (
     let hasAny = false
     let hasAll = true
     for (const sd of gate.weekdays) {
-      if (hasServiceOnWeekday(deps, selectedDateRange, sd)) {
+      if (serviceWeekdays.has(sd)) {
         hasAny = true
       } else {
         hasAll = false

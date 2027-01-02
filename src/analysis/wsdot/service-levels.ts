@@ -132,9 +132,8 @@ export interface RouteFrequencyData {
   stopIds: Set<number>
 }
 
-// Hour of the calendar day, 0-23. Departures are filed under the calendar date
-// they fall on but keep the feed's seconds, so an after-midnight trip arrives on
-// the right day reading 24:00:00 or later and folds back to an early hour.
+// Hour of the calendar day, 0-23. A GTFS time past 24:00:00 folds back to an
+// early hour of the next date.
 //
 // processNightSegments depends on this: its 24-28 segment hours are looked up as
 // `hour % 24` in the following day's map, which only lines up if the buckets were

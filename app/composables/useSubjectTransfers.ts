@@ -15,6 +15,7 @@ import {
   summarizeTransfers,
   transferCompassPlaces,
   transferRose,
+  transferDates,
   transferEvents,
   transferGrid,
   transferOverview,
@@ -32,6 +33,7 @@ import {
 import { scopeDatesToWeekdays } from '~~/src/scenario/route-headway'
 import { TRANSFER_STOP_REACH_METERS, fmtDate, groupBy, timeWindowSeconds, type Weekday, type WeekdayMode } from '~~/src/core'
 import {
+  localTime,
   parseStopDistance,
   routesById,
   stopDistanceQuery,
@@ -355,13 +357,7 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
   // departures alone, for the date picker: both views show one date.
   const individualDates = computed(() => {
     const cache = result.value?.stopDepartureCache
-    const { startTime, endTime } = timeWindow.value
-    return cache
-      ? dates.value.filter(d => stopIds.value.some(id => cache.get(id, d).some((st) => {
-          const t = st.departureTime % 86400
-          return t >= startTime && t <= endTime
-        })))
-      : []
+    return cache ? transferDates(cache, stopIds.value, dates.value, timeWindow.value) : []
   })
   // The one picked, or the first.
   const individualDate = computed(() => {
@@ -388,20 +384,12 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
     })
   })
 
-  // Which side of the date has connections the report cannot see: departures
-  // after midnight past the query's last date, or before midnight ahead of
-  // its first, were never loaded.
-  const midnightCut = computed((): 'before' | 'after' | undefined => {
-    const date = individualDate.value
-    const range = toValue(deps.selectedDateRange)
-    const arrivals = events.value?.arrivals ?? []
-    if (!date || range.length === 0 || arrivals.length === 0) {
-      return undefined
-    }
-    if (date === fmtDate(range[range.length - 1]!) && arrivals.at(-1)!.seconds + mostWalk.value + waitReach.value > 86400) {
-      return 'after'
-    }
-    return date === fmtDate(range[0]!) && arrivals[0]!.seconds + missedReach.value < 0 ? 'before' : undefined
+  // Whether the date has connections the report cannot see: those an arrival
+  // just after midnight missed, as departures before the query's first date
+  // were never loaded.
+  const midnightCut = computed((): boolean => {
+    const first = events.value?.arrivals[0]
+    return !!first && first.time + missedReach.value < localTime(fmtDate(toValue(deps.selectedDateRange)[0]))
   })
 
   // The trips arriving and departing as routes, directions, and
@@ -473,10 +461,11 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
       ? transferSummaryRows(summary.value, routes.value) as unknown as Record<string, unknown>[]
       : transferRows(dateGroups.value, { routes: routes.value, stops: stops.value, tripDetails: store.details.value }) as unknown as Record<string, unknown>[]
   }
-  const individualGrid = computed(() => transferGrid(dateGroups.value, { ...tripInfo.value, stops: stops.value }))
-  // Each connection on the date by the arrival's time of day, for the chart.
+  const individualGrid = computed(() => (individualDate.value ? transferGrid(dateGroups.value, { ...tripInfo.value, stops: stops.value, date: individualDate.value }) : []))
+  // Each connection by its arrival's hours since the date's midnight, past 24
+  // where the window runs into the next day, for the chart.
   const individualPoints = computed(() => dateGroups.value.flatMap((g) => {
-    const hour = g.arrival.seconds / 3600
+    const hour = (g.arrival.time - localTime(individualDate.value!)) / 3600
     return g.connections.map(c => ({ hour, waitMinutes: c.wait / 60, grade: c.grade }))
   }))
 

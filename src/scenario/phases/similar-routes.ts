@@ -6,14 +6,14 @@
 // Each trip's runs are placed by its first stop and its first departure, as
 // moments in its agency's timezone. The dates and the service-window fallback
 // are the departures phase's, so the comparison sees the trips the views draw:
-// a run counts as a trip when it leaves on a requested calendar date, and runs
-// the query also returns for the day before can still match one.
+// a run counts as a trip when its service date is a requested one, and runs the
+// query also returns for the days around them can still match one.
 
 import { chunkArray, groupBy, parseHMS, serviceDayStart, type GraphQLClient } from '~~/src/core'
 import { getFeedOnestopId, routeTripStartsQuery, type RouteTripStartsResponse, type RouteTripStartsTrip } from '~~/src/tl'
 import { compareRoutes, type RouteComparison, type RouteRuns, type TripRun } from '../route-match'
 import { frequencyDepartures } from './departures'
-import { phaseQueue, requestedDates, SECONDS_PER_DAY, shiftDate, TRIP_DATE_WINDOW_DAYS, type PhaseEmit, type PhaseOpts } from './common'
+import { phaseQueue, requestedDates, tripDateWindows, type PhaseEmit, type PhaseOpts } from './common'
 
 // Candidate routes per GraphQL request. A request returns each trip once with
 // its dates, and only its first stop time, so it stays small.
@@ -23,8 +23,8 @@ export interface SimilarRoutesPhaseConfig {
   // Routes to compare: those whose route Onestop ID a route from another feed
   // shares (RoutesPhaseResult.similarRouteCandidateIds).
   routeIds: number[]
-  // The departures phase's dates: explicit calendar dates (`yyyy-MM-dd`), else
-  // every day from startDate to endDate.
+  // The departures phase's dates: explicit dates (`yyyy-MM-dd`), else every day
+  // from startDate to endDate.
   startDate?: Date
   endDate?: Date
   dates?: string[]
@@ -83,9 +83,7 @@ export function routeRuns (
           continue
         }
         const run = { start: dayStart + t, firstStop }
-        // Counted on the calendar date it leaves, as the departures phase
-        // files its departures.
-        if (requested.has(shiftDate(serviceDate, Math.floor(t / SECONDS_PER_DAY)))) {
+        if (requested.has(serviceDate)) {
           counted.push(run)
         } else {
           around.push(run)
@@ -129,8 +127,7 @@ export async function runSimilarRoutesPhase (
   emit: PhaseEmit,
   opts: PhaseOpts = {},
 ): Promise<void> {
-  const selectedDates = requestedDates(config)
-  const requested = new Set(selectedDates)
+  const requested = new Set(requestedDates(config))
   const loaded = new Map<number, LoadedRoute>()
   // Routes a request failed for.
   const failed = new Set<number>()
@@ -179,7 +176,7 @@ export async function runSimilarRoutesPhase (
   }
 
   // One task per (route batch × 7-day window), as the departures phase does.
-  for (const dates of chunkArray(selectedDates, TRIP_DATE_WINDOW_DAYS)) {
+  for (const dates of tripDateWindows(config)) {
     for (const routeIds of chunkArray(config.routeIds, config.routeBatchSize ?? SIMILAR_ROUTE_BATCH_SIZE)) {
       queue.enqueueOne({ routeIds, dates })
     }

@@ -661,7 +661,7 @@ export class ScenarioDataReceiver {
         for (const event of p.stopDepartures) {
           this.accumulatedData.stopDepartureCache.addFromWire(
             StopDepartureTuple.stopId(event),
-            StopDepartureTuple.departureDate(event),
+            StopDepartureTuple.serviceDate(event),
             StopDepartureTuple.departureTime(event),
             StopDepartureTuple.tripId(event),
             StopDepartureTuple.tripDirectionId(event),

@@ -1,10 +1,10 @@
 // Per-stop visit accounting: counts departures that fall within the selected
-// weekdays / dates / time window into a per-day + total summary. Pure (no
+// weekdays / service dates / time window into a per-day + total summary. Pure (no
 // fetching) — extracted from scenario-filter so that file stays focused on the
 // marking/filter logic, mirroring how route-headway owns the frequency math.
 
 import { format } from 'date-fns'
-import { parseHMS, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
+import { inTimeWindow, parseTimeWindow, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
 import type { StopGql, StopVisitSummary, StopVisitCounts, StopDepartureCache } from '~~/src/tl'
 
 function newStopVisitCounts (): StopVisitCounts {
@@ -45,18 +45,16 @@ export function stopVisits (
   if (!sdCache) {
     return result
   }
-  const startTime = parseHMS(selectedStartTime)
-  const endTime = parseHMS(selectedEndTime)
+  const timeWindow = parseTimeWindow(selectedStartTime, selectedEndTime)
   for (const sd of selectedDateRange || []) {
     const sdDow = WEEKDAY_BY_GETDAY[sd.getDay()]
     if (selectedWeekdays != null && (!sdDow || !selectedWeekdays.includes(sdDow))) {
       continue
     }
     // TODO: memoize formatted date
-    const stopDepTimes = sdCache.get(stop.id, format(sd, 'yyyy-MM-dd')).map(st => st.departureTime)
     let count = 0
-    for (const depTime of stopDepTimes) {
-      if (depTime >= startTime && depTime <= endTime) {
+    for (const st of sdCache.get(stop.id, format(sd, 'yyyy-MM-dd'))) {
+      if (inTimeWindow(st.departureTime, timeWindow)) {
         count += 1
       }
     }

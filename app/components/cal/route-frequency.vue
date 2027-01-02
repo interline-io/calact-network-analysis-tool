@@ -33,7 +33,7 @@
     <div v-if="tab === 'calculations'">
       <cat-msg variant="info" title="Trip counts and times" class="mb-4">
         <p class="mb-2">
-          Totals reflect all departures at stops within selected geographic bounds across the selected date range, subject to any time-of-day or day-of-week filters. Earliest and latest trip times are based on the first and last departures at stops within bounds.
+          Totals reflect all departures at stops within selected geographic bounds across the selected date range, subject to any time-of-day or day-of-week filters. Earliest and latest trip times are based on the first and last departures at stops within bounds. Trips after midnight count on the day the agency schedules them, with their times shown as 24:00 and later.
         </p>
         <dl class="cal-route-frequency-gap-stats">
           <div>
@@ -463,7 +463,7 @@ import { format } from 'date-fns'
 import type { Route } from '~~/src/tl'
 import type { ScenarioFilterResult } from '~~/src/scenario'
 import { resolveEffectiveWeekdays } from '~~/src/scenario'
-import { timeWindowSeconds, formatGtfsTimeFull, formatDuration, formatServiceDate, dowValues } from '~~/src/core'
+import { timeWindowSeconds, inTimeWindow, formatGtfsTimeFull, formatDuration, formatServiceDate, dowValues } from '~~/src/core'
 import type { Weekday, WeekdayMode } from '~~/src/core'
 import {
   pickRepresentativeStop,
@@ -473,7 +473,7 @@ import {
   calculateRouteTripStats,
   buildRouteFrequencyCaveats,
   scopeDatesToWeekdays,
-  oneDeparturePerTrip,
+  representativeRuns,
   distinctTripCount,
   summarizeGaps,
   WEEKDAY_BY_GETDAY,
@@ -515,11 +515,9 @@ const routeIndex = computed(() =>
 )
 
 const timeWindow = computed(() => timeWindowSeconds(props.startTime, props.endTime))
-const startTimeSec = computed(() => timeWindow.value.startTime)
-const endTimeSec = computed(() => timeWindow.value.endTime)
 
-const chartStartHour = computed(() => Math.floor(startTimeSec.value / 3600))
-const chartEndHour = computed(() => Math.ceil(endTimeSec.value / 3600))
+const chartStartHour = computed(() => Math.floor(timeWindow.value.startTime / 3600))
+const chartEndHour = computed(() => Math.ceil(timeWindow.value.endTime / 3600))
 
 const startTimeStr = computed(() =>
   props.startTime ? format(props.startTime, 'HH:mm:ss') : undefined,
@@ -610,11 +608,11 @@ interface FrequencyDateData {
   serviceDate: string
   inScope: boolean
   repStopId: number
-  // One boarding departure per trip, in the time window, sorted ascending —
-  // the exact departures that feed average/fastest/slowest frequency.
-  inWindow: StopTimeCacheItem[]
+  // One boarding departure per trip, in the time window, as unbroken runs sorted
+  // ascending — the exact departures that feed average/fastest/slowest frequency.
+  runs: StopTimeCacheItem[][]
   // All representative-stop departures in the same window, before dedup. The
-  // difference (rawInWindowCount - inWindow.length) is the repeat-visit count.
+  // difference from the runs' departures is the repeat-visit count.
   rawInWindowCount: number
 }
 
@@ -627,17 +625,12 @@ const frequencyByDate = computed<FrequencyDateData[]>(() => {
     if (rep.stopId === undefined) {
       continue
     }
-    const inWindow = oneDeparturePerTrip(rep.departures)
-      .filter(st => st.departureTime >= startTimeSec.value && st.departureTime <= endTimeSec.value)
-      .sort((a, b) => a.departureTime - b.departureTime)
-    const rawInWindowCount = rep.departures.filter(
-      st => st.departureTime >= startTimeSec.value && st.departureTime <= endTimeSec.value,
-    ).length
+    const rawInWindowCount = rep.departures.filter(st => inTimeWindow(st.departureTime, timeWindow.value)).length
     out.push({
       serviceDate: dateStr,
       inScope: isDateInScope(dateStr),
       repStopId: rep.stopId,
-      inWindow,
+      runs: representativeRuns(rep.departures, timeWindow.value),
       rawInWindowCount,
     })
   }
@@ -654,22 +647,24 @@ const frequencyRows = computed<FrequencyRow[]>(() => {
   const out: FrequencyRow[] = []
   const dir = dominantDirection.value
   for (const day of frequencyByDate.value) {
-    // Shared helper returns one Headway<T> per consecutive pair; entry `i` is
-    // the pair (inWindow[i], inWindow[i + 1]). Length is inWindow.length - 1.
-    const headways = computeHeadwaysPerDay([day.inWindow], st => st.departureTime)
-    for (let i = 0; i < day.inWindow.length; i++) {
-      const st = day.inWindow[i]!
-      const h = headways[i]
-      out.push({
-        serviceDate: day.serviceDate,
-        tripId: st.tripId,
-        directionId: dir,
-        stopId: day.repStopId,
-        departureTime: st.departureTime,
-        gapToNext: h?.gap,
-        gapIsNoise: h?.isNoise ?? false,
-        inScope: day.inScope,
-      })
+    for (const run of day.runs) {
+      // Shared helper returns one Headway<T> per consecutive pair; entry `i` is
+      // the pair (run[i], run[i + 1]). Length is run.length - 1.
+      const headways = computeHeadwaysPerDay([run], st => st.departureTime)
+      for (let i = 0; i < run.length; i++) {
+        const st = run[i]!
+        const h = headways[i]
+        out.push({
+          serviceDate: day.serviceDate,
+          tripId: st.tripId,
+          directionId: dir,
+          stopId: day.repStopId,
+          departureTime: st.departureTime,
+          gapToNext: h?.gap,
+          gapIsNoise: h?.isNoise ?? false,
+          inScope: day.inScope,
+        })
+      }
     }
   }
   return out
@@ -682,7 +677,7 @@ const frequencyRows = computed<FrequencyRow[]>(() => {
 // the statistics, so their repeats are not counted.
 const repeatRepStopVisits = computed(() =>
   frequencyByDate.value.reduce(
-    (sum, day) => sum + (day.inScope ? day.rawInWindowCount - day.inWindow.length : 0),
+    (sum, day) => sum + (day.inScope ? day.rawInWindowCount - day.runs.flat().length : 0),
     0,
   ),
 )

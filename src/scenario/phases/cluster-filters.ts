@@ -3,8 +3,9 @@
 // departure close enough to another's. Pure, over data already loaded.
 
 import { format } from 'date-fns'
-import { parseHMS, WEEKDAY_BY_GETDAY, type Weekday } from '~~/src/core'
-import type { Stop, StopDepartureCache } from '~~/src/tl'
+import { parseTimeWindow, windowMidnight, type Weekday } from '~~/src/core'
+import { localTime, type Stop, type StopDepartureCache } from '~~/src/tl'
+import { scopeDatesToWeekdays } from '../route-headway'
 import { MIN_CLUSTER_MEMBERS, stopRouteAgencyIds, type StopCluster, type StopClusterMeta } from './cluster-groups'
 
 /** True if any value in sorted `a` is within `maxGap` of any value in sorted `b`. */
@@ -41,7 +42,7 @@ function anyWithin (a: number[], b: number[], maxGap: number): boolean {
  *
  * @param clusters - clusters from deriveStopClusters()
  * @param maxTransferMinutes - the temporal threshold (minutes); falsy = off
- * @param departureSecondsByStop - stop id -> all departure times (sec since midnight)
+ * @param departureSecondsByStop - stop id -> all departure times (local time, in seconds)
  * @param stopMeta - stop id -> agency/route ids (to re-derive surviving clusters)
  */
 export function applyClusterTransferTime (
@@ -188,17 +189,11 @@ export function deriveFilteredStopClusters (
     }
   }
   const stopById = new Map<number, Stop>(stopFeatures.map(s => [s.id, s]))
-  const startSeconds = parseHMS(startTimeValue)
-  const endSeconds = parseHMS(endTimeValue)
-  // Weekday-eligible dates, each with a calendar-day offset. Folding the day into
-  // each departure value (below) keeps the prune from matching departures on
-  // different service days as if they were same-day.
-  const eligibleDates = selectedDateRange
-    .filter((date) => {
-      const dow = WEEKDAY_BY_GETDAY[date.getDay()]
-      return effectiveWeekdays == null || (!!dow && effectiveWeekdays.includes(dow))
-    })
-    .map(date => ({ dateKey: format(date, 'yyyy-MM-dd'), dayOffset: Math.floor(date.getTime() / 86_400_000) }))
+  const timeWindow = parseTimeWindow(startTimeValue, endTimeValue)
+  // The midnights of the weekday-eligible dates. Connections go by local time, so
+  // a departure counts on the calendar date it leaves, not its service date.
+  const eligibleMidnights = new Set(scopeDatesToWeekdays(selectedDateRange, effectiveWeekdays)
+    .map(date => localTime(format(date, 'yyyy-MM-dd'))))
   const departureSecondsByStop = new Map<number, number[]>()
   const stopMeta = new Map<number, StopClusterMeta>()
   for (const id of memberIds) {
@@ -206,18 +201,14 @@ export function deriveFilteredStopClusters (
     if (!stop) {
       continue
     }
-    // dayBase * 86400 + secs-since-midnight: a same-day departure keeps its
-    // ordering, while different days land >= 86400s apart (always > maxGap).
-    //
-    // A departure is filed under the date it falls on but keeps the feed's
-    // seconds, so an after-midnight one reads 24:00:00 or later and has to be
-    // folded into the day before it is added, or it lands a day late.
     const times: number[] = []
-    for (const { dateKey, dayOffset } of eligibleDates) {
-      const dayBase = dayOffset * 86_400
-      for (const st of sdCache.get(id, dateKey)) {
-        if (st.departureTime >= startSeconds && st.departureTime <= endSeconds) {
-          times.push(dayBase + (st.departureTime % 86_400))
+    for (const [serviceDate, departures] of sdCache.getStop(id)) {
+      const serviceMidnight = localTime(serviceDate)
+      for (const st of departures) {
+        const time = serviceMidnight + st.departureTime
+        const midnight = windowMidnight(time, timeWindow)
+        if (midnight !== undefined && eligibleMidnights.has(midnight)) {
+          times.push(time)
         }
       }
     }

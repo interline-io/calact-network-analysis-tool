@@ -16,15 +16,15 @@
 
 import { fmtDate } from '~~/src/core'
 import { StopDepartureTuple } from '~~/src/scenario'
+import { calendarDate } from '~~/src/tl'
 import { parseHour, type RouteFrequencyData, type StopFrequencyData } from './service-levels'
 
 const HOURS_PER_DAY = 24
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
-// The calendar-date key departures are filed under. `fmtDate` reads a bare
-// `yyyy-MM-dd` string as UTC midnight and then renders it in local time, which
-// moves the date west of Greenwich; the departures phase emits local dates, so
-// an already-keyed string is taken as-is.
+// A calendar date's key, as `yyyy-MM-dd`. `fmtDate` reads a bare string in that
+// form as UTC midnight and then renders it in local time, which moves the date
+// west of Greenwich, so an already-keyed string is taken as-is.
 function dateKey (date: Date | string): string {
   return typeof date === 'string' && DATE_ONLY.test(date) ? date : fmtDate(date)
 }
@@ -90,14 +90,14 @@ export class WSDOTFrequencyAggregator {
   /** Fold one streamed batch. Departures outside the folded dates are dropped. */
   addDepartures (departures: readonly StopDepartureTuple[]): void {
     for (const departure of departures) {
-      const slot = this.slots.get(StopDepartureTuple.departureDate(departure))
-      if (slot === undefined) {
-        continue
-      }
       // A feed may leave departure_time blank at a non-timepoint stop; the
       // cache-based path skipped those rather than bucketing -1 seconds.
       const seconds = StopDepartureTuple.departureTime(departure)
       if (seconds < 0) {
+        continue
+      }
+      const slot = this.slots.get(calendarDate(StopDepartureTuple.serviceDate(departure), seconds))
+      if (slot === undefined) {
         continue
       }
       const hour = parseHour(seconds)

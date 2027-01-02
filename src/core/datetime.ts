@@ -336,10 +336,48 @@ export function dateToSeconds (time: Date | undefined): number | undefined {
   return time.getHours() * 3600 + time.getMinutes() * 60 + time.getSeconds()
 }
 
-// A time-of-day window as seconds since midnight: all day where a bound is
-// not set.
-export function timeWindowSeconds (start: Date | undefined, end: Date | undefined): { startTime: number, endTime: number } {
-  return { startTime: dateToSeconds(start) ?? 0, endTime: dateToSeconds(end) ?? 86400 }
+// Seconds in a day, as GTFS times count them.
+export const SECONDS_PER_DAY = 86400
+
+// A time-of-day window on a date, in seconds since that date's midnight. An end
+// past 24:00 falls on the next day.
+export interface TimeWindow {
+  startTime: number
+  endTime: number
+}
+
+// An end no later than the start is on the next day: 23:00 to 01:00 runs past
+// midnight, and 00:00 to 00:00 is all day.
+function timeWindow (startTime: number, endTime: number): TimeWindow {
+  return { startTime, endTime: endTime > startTime ? endTime : endTime + SECONDS_PER_DAY }
+}
+
+// A time-of-day window from its bounds: all day where a bound is not set.
+export function timeWindowSeconds (start: Date | undefined, end: Date | undefined): TimeWindow {
+  return timeWindow(dateToSeconds(start) ?? 0, dateToSeconds(end) ?? SECONDS_PER_DAY)
+}
+
+// The same from HH:mm:ss strings.
+export function parseTimeWindow (start: string | undefined, end: string | undefined): TimeWindow {
+  return timeWindow(parseHMS(start || '00:00:00'), parseHMS(end || '24:00:00'))
+}
+
+// The midnight of the day whose time window holds a time, if any, for a count of
+// seconds that runs on from one day to the next. A window past midnight takes in
+// the start of the next day: 24:30:00 is in the first day's 11 PM to 1 AM.
+export function windowMidnight (time: number, { startTime, endTime }: TimeWindow): number | undefined {
+  const clock = time % SECONDS_PER_DAY
+  const midnight = time - clock
+  if (clock >= startTime && clock <= endTime) {
+    return midnight
+  }
+  return clock + SECONDS_PER_DAY <= endTime ? midnight - SECONDS_PER_DAY : undefined
+}
+
+// Whether a GTFS time falls in a window by the clock: 24:30:00 is in a window
+// from 00:00 to 01:00.
+export function inTimeWindow (seconds: number, timeWindow: TimeWindow): boolean {
+  return seconds >= 0 && windowMidnight(seconds, timeWindow) !== undefined
 }
 
 // A yyyy-MM-dd date as "Mon 19, Oct, 2026", or in another date-fns format.

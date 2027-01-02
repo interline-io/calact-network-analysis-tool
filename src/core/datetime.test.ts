@@ -19,6 +19,9 @@ import {
   serviceDayStart,
   dateToSeconds,
   timeWindowSeconds,
+  parseTimeWindow,
+  inTimeWindow,
+  windowMidnight,
   formatServiceDate,
   formatGtfsTime,
   formatGtfsTimeFull,
@@ -691,6 +694,50 @@ describe('timeWindowSeconds', () => {
 
   it('covers all day where a bound is not set', () => {
     expect(timeWindowSeconds(undefined, undefined)).toEqual({ startTime: 0, endTime: 86400 })
+  })
+
+  it('ends on the next day when the end is no later than the start', () => {
+    const at = (h: number) => new Date(2026, 9, 19, h)
+    expect(timeWindowSeconds(at(23), at(1))).toEqual({ startTime: 82800, endTime: 90000 })
+    expect(timeWindowSeconds(at(23), at(0))).toEqual({ startTime: 82800, endTime: 86400 })
+    expect(timeWindowSeconds(at(0), at(0))).toEqual({ startTime: 0, endTime: 86400 })
+  })
+})
+
+describe('windowMidnight', () => {
+  // The day, counted from 0, whose window holds a time given in hours.
+  const dayOf = (hours: number, startTime: number, endTime: number) => {
+    const midnight = windowMidnight(hours * 3600, { startTime: startTime * 3600, endTime: endTime * 3600 })
+    return midnight === undefined ? undefined : midnight / 86400
+  }
+
+  it('gives the day whose window holds the time', () => {
+    expect(dayOf(8, 6, 10)).toBe(0)
+    expect(dayOf(11, 6, 10)).toBeUndefined()
+    expect(dayOf(24.5, 0, 1)).toBe(1)
+  })
+
+  it('takes the start of a day as the night before\'s, in a window past midnight', () => {
+    expect(dayOf(23.5, 23, 25)).toBe(0)
+    expect(dayOf(24.5, 23, 25)).toBe(0)
+    expect(dayOf(47.5, 23, 25)).toBe(1)
+  })
+
+  it('puts midnight in one day\'s window only', () => {
+    expect(dayOf(24, 0, 24)).toBe(1)
+    expect(dayOf(24, 23, 24)).toBe(0)
+  })
+})
+
+describe('inTimeWindow', () => {
+  it('reads a GTFS time by the clock', () => {
+    const at = (time: string, start: string, end: string) => inTimeWindow(parseHMS(time), parseTimeWindow(start, end))
+    expect(at('24:30:00', '00:00:00', '01:00:00')).toBe(true)
+    expect(at('24:30:00', '23:00:00', '01:00:00')).toBe(true)
+    expect(at('00:30:00', '23:00:00', '01:00:00')).toBe(true)
+    expect(at('25:30:00', '23:00:00', '01:00:00')).toBe(false)
+    expect(at('63:17:00', '00:00:00', '24:00:00')).toBe(true)
+    expect(at('', '00:00:00', '24:00:00')).toBe(false)
   })
 })
 

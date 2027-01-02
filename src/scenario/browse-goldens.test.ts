@@ -103,22 +103,23 @@ function routeName (route: Pick<RouteGql, 'agency' | 'route_short_name' | 'feed_
   return `${route.agency.agency_name} ${route.route_short_name} from ${route.feed_version.feed.onestop_id}`
 }
 
-// Departures per day for the three busiest routes, Monday through Sunday. The
-// weekday/weekend structure is visible in the numbers, so a date range that
-// slipped by a day — the failure this codebase has already had twice — moves
-// them rather than merely changing a total.
+// Departures per service day for the three busiest routes, Monday through
+// Sunday, each night's trips past midnight included. The weekday/weekend
+// structure is visible in the numbers, so a date range that slipped by a day —
+// the failure this codebase has already had twice — moves them rather than
+// merely changing a total.
 const GOLDEN_ROUTES: Record<string, { dir0: number[], dir1: number[] }> = {
   2: {
-    dir0: [89, 89, 89, 89, 89, 85, 85],
-    dir1: [90, 90, 90, 90, 90, 86, 86],
+    dir0: [95, 95, 95, 95, 95, 88, 88],
+    dir1: [95, 95, 95, 95, 95, 88, 88],
   },
   6: {
-    dir0: [77, 77, 77, 77, 77, 59, 59],
-    dir1: [74, 74, 74, 74, 74, 60, 60],
+    dir0: [79, 79, 79, 79, 79, 61, 61],
+    dir1: [75, 75, 75, 75, 75, 61, 61],
   },
   14: {
-    dir0: [70, 70, 70, 70, 70, 61, 61],
-    dir1: [70, 70, 70, 70, 70, 62, 61],
+    dir0: [74, 74, 74, 74, 74, 64, 64],
+    dir1: [73, 73, 73, 73, 73, 64, 64],
   },
 }
 
@@ -158,11 +159,23 @@ describe('browse goldens (integration)', () => {
     const visits = stopVisits(
       stop!, undefined, dates, '00:00:00', '24:00:00', filtered.stopDepartureCache,
     )
-    expect(visits.total.visit_count).toBe(1699)
+    expect(visits.total.visit_count).toBe(1770)
     // Weekdays and weekend days differ, so a range that slipped a day shows up
     // here as well as in the per-route arrays.
-    expect(visits.monday.visit_count).toBe(249)
-    expect(visits.saturday.visit_count).toBe(227)
+    expect(visits.monday.visit_count).toBe(260)
+    expect(visits.tuesday.visit_count).toBe(260)
+    expect(visits.saturday.visit_count).toBe(235)
+  })
+
+  it('shows late service in a window across midnight, up to the last date', () => {
+    // Sunday's trips after midnight leave on the Monday after the query's range.
+    const visitsIn = (start: string, end: string, day: Date) => filtered.stops.reduce(
+      (sum, s) => sum + stopVisits(s, undefined, [day], start, end, filtered.stopDepartureCache).total.visit_count, 0)
+    const sunday = dates.at(-1)!
+    const beforeMidnight = visitsIn('23:00:00', '23:59:59', sunday)
+    const across = visitsIn('23:00:00', '01:00:00', sunday)
+    expect(beforeMidnight).toBeGreaterThan(0)
+    expect(across).toBeGreaterThan(beforeMidnight)
   })
 
   it('keeps every route and stop the filter returned addressable', () => {

@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import { StopDepartureCache } from '../../tl/departure-cache'
-import { isoToOrdinal, ordinalToIso } from '../../tl/feed-version'
+import { calendarTime, localTime } from '../../tl/local-time'
 import type { TripDetail, TripStopTime } from '../../tl/trip-details'
 import type { TripTableStop } from './subject-trips'
 import {
   calculateTransfers,
-  calendarTime,
   decodeTransferSettings,
   encodeTransferSettings,
   focusFilters,
   formatWait,
   noTransfersReason,
   summarizeTransfers,
+  transferDates,
   transferEvents,
   transferGrade,
   transferGrid,
@@ -52,7 +52,7 @@ function detail (id: number, stopTimes: (Omit<TripStopTime, 'stationId'> & { sta
 }
 
 function at (time: number, date = MON): number {
-  return isoToOrdinal(date) * 86400 + time
+  return localTime(date, time)
 }
 
 function event (tripId: number, routeId: number, time: number, stopId = 1, directionId = 0): TransferEvent {
@@ -64,12 +64,7 @@ const walk = { walkSeconds: (a: number, b: number) => (a === b ? 0 : 120), maxWa
 // The walk and waits that bound how far transferEvents reads departures.
 const reach = { maxWalkSeconds: 120, minWait: -300, maxWait: 1200 }
 
-describe('dates and times', () => {
-  it('round-trips day numbers and reads an absolute time\'s calendar date', () => {
-    expect(ordinalToIso(isoToOrdinal(MON) + 1)).toBe(TUE)
-    expect(calendarTime(at(hms(24, 10)))).toEqual({ date: TUE, seconds: hms(0, 10) })
-  })
-
+describe('formatWait', () => {
   it('formats waits as minutes and seconds, signed when missed', () => {
     expect(formatWait(270)).toBe('4m 30s')
     expect(formatWait(-75)).toBe('-1m 15s')
@@ -176,8 +171,8 @@ describe('transferEvents', () => {
     const cache = cacheOf([
       // Monday's late trip arrives at 23:55.
       [1, MON, hms(23, 55), 100, 0, 10],
-      // Monday's trip 200 leaves at 24:05, stored on Tuesday.
-      [1, TUE, hms(24, 5), 200, 0, 20],
+      // Monday's trip 200 leaves at 12:05 AM on Tuesday.
+      [1, MON, hms(24, 5), 200, 0, 20],
       // A morning arrival outside a 20:00 to 24:00 window.
       [1, MON, hms(8), 300, 0, 30],
     ])
@@ -361,13 +356,24 @@ describe('summarizeTransfers and transferOverview', () => {
       [true, true, 3, 1, 1],
       [false, true, '', 1, 1],
     ])
-    const individual = transferGrid(groups, { ...empty, stops: new Map() })
+    const individual = transferGrid(groups, { ...empty, stops: new Map(), date: MON })
     expect(individual.map(r => [r.head, r.time, r.grade])).toEqual([
       [true, '07:00:00', ''],
       [false, '07:03:00', 'close'],
       [true, '07:30:00', ''],
       [false, '07:45:00', 'unacceptable'],
       [true, '08:00:00', ''],
+    ])
+  })
+
+  it('times a night from its date\'s midnight, past 24:00 for arrivals and departures alike', () => {
+    const late = calculateTransfers([event(1, 10, hms(23, 50)), event(2, 10, hms(24, 10))], [event(11, 20, hms(23, 58)), event(12, 20, hms(24, 15))], walk)
+    const rows = transferGrid(late, { routes: new Map(), from: new Map(), to: new Map(), stops: new Map(), date: MON })
+    expect(rows.map(r => [r.head, r.time])).toEqual([
+      [true, '23:50:00'],
+      [false, '23:58:00'],
+      [true, '24:10:00'],
+      [false, '24:15:00'],
     ])
   })
 
@@ -549,11 +555,61 @@ describe('transferEvents reach', () => {
     const cache = cacheOf([
       // Tuesday's own morning trip is not Monday's spillover.
       [1, TUE, hms(7, 30), 1, 0, 10],
-      // Monday's trip past midnight, filed under Tuesday.
-      [1, TUE, hms(24, 5), 2, 0, 10],
+      // Monday's trip past midnight.
+      [1, MON, hms(24, 5), 2, 0, 10],
     ])
     const events = transferEvents({ stopIds: [1], date: MON, startTime: hms(20), endTime: hms(24), stopDepartureCache: cache, tripDetails: new Map(), ...reach })
     expect(events.missingTripIds).toEqual([2])
+  })
+})
+
+describe('transferEvents window across midnight', () => {
+  it('takes arrivals on into the next day only where the window runs past midnight', () => {
+    const cache = cacheOf([
+      [1, MON, hms(23, 30), 1, 0, 10],
+      [1, MON, hms(24), 2, 0, 10],
+      [1, MON, hms(24, 30), 3, 0, 10],
+    ])
+    const call = (id: number, t: number): [number, TripDetail] => [id, detail(id, [{ stopId: 9, departure: t - 600 }, { stopId: 1, arrival: t, departure: t }, { stopId: 8, arrival: t + 600 }])]
+    const tripDetails = new Map([call(1, hms(23, 30)), call(2, hms(24)), call(3, hms(24, 30))])
+    const arrivals = (date: string, startTime: number, endTime: number) => transferEvents({ stopIds: [1], date, startTime, endTime, stopDepartureCache: cache, tripDetails, ...reach }).arrivals.map(e => e.tripId)
+    expect(arrivals(MON, hms(23), hms(24))).toEqual([1, 2])
+    expect(arrivals(MON, hms(23), hms(25))).toEqual([1, 2, 3])
+    // All day, midnight and after are the next date's.
+    expect(arrivals(MON, 0, hms(24))).toEqual([1])
+    expect(arrivals(TUE, 0, hms(24))).toEqual([2, 3])
+  })
+
+  it('connects a trip of one service date with a trip of the next at the same hour', () => {
+    // Monday's trip arrives at 12:10 AM on Tuesday, and Tuesday's own leaves at
+    // 12:15 AM.
+    const cache = cacheOf([
+      [1, MON, hms(24, 10), 1, 0, 10],
+      [1, TUE, hms(0, 15), 2, 0, 20],
+    ])
+    const tripDetails = new Map([
+      [1, detail(1, [{ stopId: 9, departure: hms(24) }, { stopId: 1, arrival: hms(24, 10), departure: hms(24, 10) }])],
+      [2, detail(2, [{ stopId: 1, departure: hms(0, 15) }, { stopId: 8, arrival: hms(0, 30) }])],
+    ])
+    for (const [date, startTime, endTime] of [[MON, hms(23), hms(25)], [TUE, 0, hms(1)]] as const) {
+      const events = transferEvents({ stopIds: [1], date, startTime, endTime, stopDepartureCache: cache, tripDetails, ...reach })
+      const [group] = calculateTransfers(events.arrivals, events.departures, walk)
+      expect(group!.connections.map(c => [c.departure.tripId, c.departure.serviceDate, c.wait])).toEqual([[2, TUE, hms(0, 5)]])
+    }
+  })
+})
+
+describe('transferDates', () => {
+  it('names the calendar dates trips leave on in the time window', () => {
+    const cache = cacheOf([
+      [1, MON, hms(8), 1, 0, 10],
+      [2, MON, hms(24, 30), 2, 0, 10],
+    ])
+    const dates = (startTime: number, endTime: number, stopIds = [1, 2]) => transferDates(cache, stopIds, [MON, TUE], { startTime, endTime })
+    expect(dates(0, hms(24))).toEqual([MON, TUE])
+    expect(dates(0, hms(1))).toEqual([TUE])
+    expect(dates(hms(23), hms(25))).toEqual([MON])
+    expect(dates(0, hms(24), [1])).toEqual([MON])
   })
 })
 

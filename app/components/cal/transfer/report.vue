@@ -205,11 +205,9 @@
             {{ noConnections.action }}
           </cat-button>
         </cat-msg>
-        <!-- Departures are loaded for the query's dates alone. -->
+        <!-- Departures are not loaded from before the query's first date. -->
         <p v-if="midnightCut" class="has-text-grey mb-4">
-          {{ midnightCut === 'after'
-            ? 'Departures after midnight fall past the query\'s last date, so connections onto them are left out; end the query a day later to count them.'
-            : 'Departures before midnight fall before the query\'s first date, so connections missed just after midnight are left out; start the query a day earlier to count them.' }}
+          Departures before midnight fall before the query's first date, so connections missed just after midnight are left out; start the query a day earlier to count them.
         </p>
         <!-- The view's key figures beside a bar of its connections by grade. -->
         <div class="columns is-vcentered">
@@ -381,9 +379,9 @@ const props = defineProps<{
   overview: TransferOverview
   individualDates: string[]
   individualDate?: string
-  // Whether connections across midnight are cut off, as the departures on
-  // the day after the query's last date, or before its first, are not loaded.
-  midnightCut?: 'before' | 'after'
+  // Whether connections missed across midnight are cut off, as the departures
+  // before the query's first date are not loaded.
+  midnightCut?: boolean
   individualPoints: { hour: number, waitMinutes: number, grade: TransferGrade }[]
   // The breakpoints in use, in seconds.
   breakpoints: number[]
