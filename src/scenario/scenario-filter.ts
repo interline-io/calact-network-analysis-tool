@@ -176,6 +176,14 @@ function routeSetDerived (
     routeIndex,
   )
 
+  const tripStats = calculateRouteTripStats(
+    route,
+    scopedDateRange,
+    selectedStartTime,
+    selectedEndTime,
+    routeIndex,
+  )
+
   // Set derived frequency scalars
   if (routeIndex) {
     // Pick the direction with more total departures across all service days;
@@ -188,13 +196,6 @@ function routeSetDerived (
       route.fastest_frequency = stats.fastest
       route.slowest_frequency = stats.slowest
     }
-    const tripStats = calculateRouteTripStats(
-      route,
-      scopedDateRange,
-      selectedStartTime,
-      selectedEndTime,
-      routeIndex,
-    )
     if (tripStats) {
       route.average_trips_per_day = tripStats.averageTripsPerDay
       route.average_trips_per_hour = tripStats.averageTripsPerHour
@@ -215,7 +216,7 @@ function routeSetDerived (
   // Mark after setting frequency values.
   route.marked = routeMarked(
     route,
-    deps.weekdays,
+    tripStats?.weekdays ?? new Set(),
     selectedWeekdays,
     selectedWeekdayMode,
     selectedRouteTypes,

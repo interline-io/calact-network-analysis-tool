@@ -356,13 +356,24 @@ describe('summarizeTransfers and transferOverview', () => {
       [true, true, 3, 1, 1],
       [false, true, '', 1, 1],
     ])
-    const individual = transferGrid(groups, { ...empty, stops: new Map() })
+    const individual = transferGrid(groups, { ...empty, stops: new Map(), date: MON })
     expect(individual.map(r => [r.head, r.time, r.grade])).toEqual([
       [true, '07:00:00', ''],
       [false, '07:03:00', 'close'],
       [true, '07:30:00', ''],
       [false, '07:45:00', 'unacceptable'],
       [true, '08:00:00', ''],
+    ])
+  })
+
+  it('times a night from its date\'s midnight, past 24:00 for arrivals and departures alike', () => {
+    const late = calculateTransfers([event(1, 10, hms(23, 50)), event(2, 10, hms(24, 10))], [event(11, 20, hms(23, 58)), event(12, 20, hms(24, 15))], walk)
+    const rows = transferGrid(late, { routes: new Map(), from: new Map(), to: new Map(), stops: new Map(), date: MON })
+    expect(rows.map(r => [r.head, r.time])).toEqual([
+      [true, '23:50:00'],
+      [false, '23:58:00'],
+      [true, '24:10:00'],
+      [false, '24:15:00'],
     ])
   })
 

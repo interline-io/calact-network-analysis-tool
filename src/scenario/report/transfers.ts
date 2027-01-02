@@ -1218,23 +1218,24 @@ export function transferSummaryGrid (summaries: TransferArrivalSummary[], opts: 
   })
 }
 
-// A departure's time on its arrival's day, past 24:00 when it leaves after
-// midnight. A departure from the evening before, missed by an arrival just
-// after midnight, keeps its own day's time.
+// A departure's time from a day's midnight, past 24:00 when it leaves the next
+// day. A departure from the evening before, missed by an arrival just after
+// midnight, keeps its own day's time.
 function departureTime (departure: TransferEvent, dayStart: number): string {
   const seconds = departure.time - dayStart
   return formatGtfsTimeFull(seconds >= 0 ? seconds : departure.seconds)
 }
 
 // The Individual report as nested rows: each arrival, then its connections.
-export function transferGrid (groups: TransferGroup[], opts: GridTripOptions & { stops: Map<number, TripTableStop> }): TransferGridRow[] {
+// Times count from the date's midnight, so they sort in order past 24:00.
+export function transferGrid (groups: TransferGroup[], opts: GridTripOptions & { stops: Map<number, TripTableStop>, date: string }): TransferGridRow[] {
+  const dayStart = localTime(opts.date)
   return groups.flatMap(({ arrival, connections }): TransferGridRow[] => {
     const group = `${arrival.tripId}|${arrival.serviceDate}|${arrival.time}`
-    const dayStart = arrival.time - arrival.seconds
     return [
       {
         ...gridTrip(arrival, 'from', opts, { id: group, group }),
-        time: formatGtfsTimeFull(arrival.seconds),
+        time: formatGtfsTimeFull(arrival.time - dayStart),
         stop_name: opts.stops.get(arrival.stopId)?.stop_name ?? '',
         walk_seconds: '',
         wait_seconds: '',

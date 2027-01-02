@@ -36,8 +36,7 @@ export type RouteDepartures = {
   dir1: number[][]
 }
 
-// A route's departures over the selected dates and time window, with the
-// weekdays that have any, in either direction.
+// A route's departures over the selected dates and time window.
 //
 // Each service date keeps its own runs, so the break between two service days is
 // never read as a headway.
@@ -47,12 +46,11 @@ export function routeHeadways (
   selectedStartTime?: string,
   selectedEndTime?: string,
   routeIndex?: RouteDepartureIndex
-): RouteDepartures & { weekdays: Set<Weekday> } {
+): RouteDepartures {
   const dir0: number[][] = []
   const dir1: number[][] = []
-  const weekdays = new Set<Weekday>()
   if (!routeIndex) {
-    return { dir0, dir1, weekdays }
+    return { dir0, dir1 }
   }
   const timeWindow = parseTimeWindow(selectedStartTime, selectedEndTime)
   for (const d of selectedDateRange) {
@@ -61,11 +59,10 @@ export function routeHeadways (
       const rep = pickRepresentativeStop(routeIndex, route.id, dir, formattedDate)
       for (const run of representativeRuns(rep.departures, timeWindow)) {
         runs.push(run.map(st => st.departureTime))
-        weekdays.add(WEEKDAY_BY_GETDAY[d.getDay()]!)
       }
     }
   }
-  return { dir0, dir1, weekdays }
+  return { dir0, dir1 }
 }
 
 // One service day's departures at a representative stop as headways read them:
@@ -246,6 +243,7 @@ export function routeTripsOnDate (
 export interface RouteTripStats {
   tripCount: number // included trips across all dates in range
   dateCount: number // calendar days in selectedDateRange (NOT service days)
+  weekdays: Set<Weekday> // those with an included trip
   hoursInWindow: number // (endSeconds - startSeconds) / 3600; 24 in all-day mode
   averageTripsPerDay: number // tripCount / dateCount
   averageTripsPerHour: number // tripCount / (hoursInWindow * dateCount)
@@ -295,6 +293,7 @@ export function calculateRouteTripStats (
   // within the current filters") and keeps the average comparable across routes
   // regardless of each route's service pattern.
   const dateCount = selectedDateRange.length
+  const weekdays = new Set<Weekday>()
   let totalTrips = 0
   let earliestTripStart: number | undefined
   let earliestTripEnd: number | undefined
@@ -308,6 +307,7 @@ export function calculateRouteTripStats (
         continue
       }
       totalTrips++
+      weekdays.add(WEEKDAY_BY_GETDAY[d.getDay()]!)
       if (earliestTripStart === undefined || t.first < earliestTripStart) {
         earliestTripStart = t.first
       }
@@ -333,6 +333,7 @@ export function calculateRouteTripStats (
   return {
     tripCount: totalTrips,
     dateCount,
+    weekdays,
     hoursInWindow,
     averageTripsPerDay,
     averageTripsPerHour,

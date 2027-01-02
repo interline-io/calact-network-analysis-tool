@@ -175,7 +175,6 @@ describe('routeHeadways', () => {
 
     const resultEmpty = routeHeadways(route, [date], '13:00:00', '14:00:00', routeIndex)
     expect(resultEmpty.dir0).toEqual([])
-    expect(resultEmpty.weekdays.size).toBe(0)
 
     const result = routeHeadways(route, [date], '09:00:00', '10:30:00', routeIndex)
     expect(result.dir0[0]).toEqual([hms('09:00'), hms('10:00')])
@@ -202,7 +201,7 @@ describe('routeHeadways', () => {
     expect(result.dir0[1]).toEqual([hms('09:00'), hms('09:30'), hms('10:00')]) // Tuesday
   })
 
-  it('leaves out days without service, and names the weekdays that have any in either direction', () => {
+  it('leaves out days without service, in either direction', () => {
     const routeId = 100
     const route = makeRoute(routeId)
     const dates = [
@@ -222,14 +221,13 @@ describe('routeHeadways', () => {
 
     expect(result.dir0).toEqual([[hms('09:00'), hms('09:30')]])
     expect(result.dir1).toEqual([[hms('10:00')]])
-    expect(result.weekdays).toEqual(new Set(['tuesday', 'wednesday']))
   })
 
   it('returns nothing without an index, dates, or departures', () => {
     const route = makeRoute(100)
     const date = makeLocalDate('2024-01-15')
     const index = RouteDepartureIndex.fromCache(new StopDepartureCache())
-    const nothing = { dir0: [], dir1: [], weekdays: new Set() }
+    const nothing = { dir0: [], dir1: [] }
 
     expect(routeHeadways(route, [date], undefined, undefined, undefined)).toEqual(nothing)
     expect(routeHeadways(route, [], undefined, undefined, index)).toEqual(nothing)
@@ -648,6 +646,22 @@ describe('calculateRouteTripStats', () => {
       tripCount: 2,
       hoursInWindow: 1.5,
     })
+  })
+
+  it('names the weekdays with a trip in the window at any stop, in either direction', () => {
+    const sdCache = new StopDepartureCache()
+    // Monday's trip reaches the window only at its second stop, Tuesday's runs
+    // the other way, and Wednesday's is outside the window.
+    addTripToCache(sdCache, '2024-01-15', makeTrip(100, '1001', 0, [
+      { stopId: 1, departure: '23:50:00' },
+      { stopId: 2, departure: '24:10:00' },
+    ]))
+    addTripToCache(sdCache, '2024-01-16', makeTrip(100, '1002', 1, [{ stopId: 1, departure: '24:20:00' }]))
+    addTripToCache(sdCache, '2024-01-17', makeTrip(100, '1003', 0, [{ stopId: 1, departure: '09:00:00' }]))
+    const dates = ['2024-01-15', '2024-01-16', '2024-01-17'].map(makeLocalDate)
+
+    const stats = calculateRouteTripStats(makeRoute(100), dates, '00:00:00', '01:00:00', RouteDepartureIndex.fromCache(sdCache))
+    expect(stats?.weekdays).toEqual(new Set(['monday', 'tuesday']))
   })
 
   it('returns undefined when no trips are included on any date', () => {
