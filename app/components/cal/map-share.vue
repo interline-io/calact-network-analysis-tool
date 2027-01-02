@@ -49,11 +49,9 @@ const props = defineProps<{
   accessDownload?: IsochroneDownload
   // The page's link doesn't hold what this map shows
   hideLink?: boolean
+  // The link to copy, in place of the page's
+  shareUrl?: string
 }>()
-
-const windowUrl = computed(() => {
-  return window.location.href
-})
 
 const routeCsvData = computed(() => {
   const routeBufferGeographies = props.scenarioFilterResult?.routeBufferGeographies
@@ -78,7 +76,7 @@ const agencyCsvData = computed(() => {
 })
 
 function copyUrlToClipboard () {
-  navigator.clipboard.writeText(windowUrl.value)
+  navigator.clipboard.writeText(props.shareUrl ?? window.location.href)
   useToastNotification().showToast('Copied to clipboard')
 }
 </script>
