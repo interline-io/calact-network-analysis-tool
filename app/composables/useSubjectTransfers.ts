@@ -462,9 +462,10 @@ export function useSubjectTransfers (deps: UseSubjectTransfersDeps, store: TripD
       : transferRows(dateGroups.value, { routes: routes.value, stops: stops.value, tripDetails: store.details.value }) as unknown as Record<string, unknown>[]
   }
   const individualGrid = computed(() => transferGrid(dateGroups.value, { ...tripInfo.value, stops: stops.value }))
-  // Each connection on the date by the arrival's time of day, for the chart.
+  // Each connection by its arrival's hours since the date's midnight, past 24
+  // where the window runs into the next day, for the chart.
   const individualPoints = computed(() => dateGroups.value.flatMap((g) => {
-    const hour = g.arrival.seconds / 3600
+    const hour = (g.arrival.time - localTime(individualDate.value!)) / 3600
     return g.connections.map(c => ({ hour, waitMinutes: c.wait / 60, grade: c.grade }))
   }))
 

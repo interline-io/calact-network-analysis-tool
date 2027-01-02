@@ -156,7 +156,7 @@
         </cat-msg>
         <cat-msg variant="info" title="Summary" class="mb-4">
           <p class="mb-2">
-            Frequency is calculated from gaps between consecutive departures at the representative stop, using only the dominant direction. Only service dates matching the selected weekdays contribute to the statistics; out-of-scope dates are still listed below but flagged and excluded. Each service date includes its trips that run past midnight, shown as 24:00 and later, and the overnight break before the next date's first trip is not counted as a gap. Gaps under {{ MIN_HEADWAY_SECONDS }} seconds are considered noise and excluded (shown struck through below).
+            Frequency is calculated from gaps between consecutive departures at the representative stop, using only the dominant direction. Only service dates matching the selected weekdays contribute to the statistics; out-of-scope dates are still listed below but flagged and excluded. Gaps under {{ MIN_HEADWAY_SECONDS }} seconds are considered noise and excluded (shown struck through below).
           </p>
           <p v-if="!gapStats" class="has-text-grey">
             No in-scope departure gaps contribute to the frequency statistics for the current weekday selection. Service dates are listed below.
