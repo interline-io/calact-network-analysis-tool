@@ -13,6 +13,7 @@
         :export-features="exportFeatures"
         :access-download="props.access?.download"
         :hide-link="props.hideLink"
+        :share-url="props.shareUrl"
       />
     </div>
 
@@ -174,6 +175,8 @@ const props = defineProps<{
   mapOnly?: boolean
   // The page's link doesn't hold what this map shows
   hideLink?: boolean
+  // A link to what this map shows, when the page's link is to another query
+  shareUrl?: string
 }>()
 
 const { aggClipMode, dataDisplayMode, hideUnmarked, unitSystem, geomLayer, isAllDayMode } = props.scenarioParams.display

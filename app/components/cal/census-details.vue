@@ -39,7 +39,7 @@
           Census Details
         </h2>
         <p class="subtitle is-6">
-          {{ entries.length }} {{ layerLabel }} fetched for the current scenario
+          {{ entries.length }} {{ layerLabel }} fetched for this query
         </p>
       </template>
     </header>

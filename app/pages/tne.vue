@@ -182,7 +182,7 @@
               :fade-service="accessComparison.comparing"
               :hide-legend="accessComparison.comparing"
               :hide-link="accessComparison.comparing"
-              :map-only="accessComparison.comparing"
+              :map-only="mapsSplit"
               @set-map-extent="setMapExtent"
               @set-export-features="exportFeatures = $event"
               @toggle-geography="toggleGeography"
@@ -243,7 +243,7 @@
                   :analysis-area="analysisAreaPanelData"
                   :unit-system="unitSystem"
                   :stop-buffer-radius="stopBufferRadius"
-                  :in-table="fixedRouteEnabled"
+                  :in-table="fixedRouteEnabled && !mapsSplit"
                   geoid-link
                   @close="selectedAggregationGeoid = null"
                   @show-on-map="selectedAggregationGeoid && focusOnMap({ kind: 'geography', geoid: selectedAggregationGeoid })"
@@ -283,7 +283,10 @@
               :loading-stage="comparison.loadingProgress?.currentStage"
               :sidebar-panel-open="comparisonPanelOpen"
               :selected-geoid="selectedAggregationGeoid"
+              :share-url="comparisonShareUrl"
+              map-only
               @select-aggregation="onSelectAggregation"
+              @view-census-details="openCensusDetails(undefined, 'comparison')"
             >
               <template #sidebar-top>
                 <cal-census-panel
@@ -294,10 +297,8 @@
                   :analysis-area="comparisonAnalysisArea"
                   :unit-system="unitSystem"
                   :stop-buffer-radius="comparisonStopBufferRadius"
-                  :in-table="comparisonFixedRouteEnabled"
                   @close="selectedAggregationGeoid = null"
-                  @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined)"
-                  @see-in-table="selectedAggregationGeoid && seeInTable({ kind: 'geography', geoid: selectedAggregationGeoid })"
+                  @view-details="openCensusDetails(selectedAggregationGeoid ?? undefined, 'comparison')"
                 />
               </template>
             </cal-map>
@@ -481,14 +482,14 @@
 
       <cat-modal
         v-model="showCensusDetails"
-        title="Census Details"
+        :title="censusDetailsTitle"
         full-screen
       >
         <cal-census-details
-          v-if="scenarioFilterResult"
+          v-if="censusDetailsResult"
           :entries="censusDetailsEntries"
           :highlighted-geoid="highlightedCensusGeoid ?? undefined"
-          geoid-links
+          :geoid-links="censusDetailsSource === 'current'"
           @select-geography="onSelectGeographyFromDetails"
           @clear-filter="highlightedCensusGeoid = null"
         />
@@ -669,9 +670,10 @@ const {
 // in memory, and it takes the settings in COMPARISON_SHARED_KEYS from the URL,
 // so both maps display alike. Its scenario sits idle until a comparison loads.
 const { store: comparisonStore, pending: comparisonQuery } = memoryQuery()
-const comparisonParams = createScenarioParams(sharedKeysSource(querySource(comparisonQuery), urlQuery, COMPARISON_SHARED_KEYS))
+const comparisonSource = sharedKeysSource(querySource(comparisonQuery), urlQuery, COMPARISON_SHARED_KEYS)
+const comparisonParams = createScenarioParams(comparisonSource)
 const { stopBufferRadius: comparisonStopBufferRadius } = comparisonParams.fetchSettings
-const { fixedRouteEnabled: comparisonFixedRouteEnabled } = comparisonParams.filters
+const { aggClipMode: comparisonAggClipMode } = comparisonParams.display
 const comparison = reactive(useScenario({ scenarioParams: comparisonParams, fetchMode }))
 
 definePageMeta({
@@ -1118,8 +1120,11 @@ onMounted(() => {
 
 const showCensusDetails = ref(false)
 const highlightedCensusGeoid = ref<string | null>(null)
-function openCensusDetails (geoid?: string) {
+// Which query's census details the modal shows
+const censusDetailsSource = ref<'current' | 'comparison'>('current')
+function openCensusDetails (geoid?: string, source: 'current' | 'comparison' = 'current') {
   highlightedCensusGeoid.value = geoid ?? null
+  censusDetailsSource.value = source
   showCensusDetails.value = true
 }
 // Clear the geoid filter whenever the modal closes so the next open from
@@ -1128,12 +1133,23 @@ watch(showCensusDetails, (open) => {
   if (!open) { highlightedCensusGeoid.value = null }
 })
 
+const censusDetailsTitle = computed(() => comparing.value
+  ? `Census Details: ${censusDetailsSource.value === 'comparison' ? comparisonName.value : 'Current query'}`
+  : 'Census Details')
+
+const censusDetailsResult = computed(() => censusDetailsSource.value === 'comparison'
+  ? comparison.scenarioFilterResult
+  : scenarioFilterResult.value)
+
 const censusDetailsEntries = computed<CensusGeographyEntry[]>(() => {
-  const result = scenarioFilterResult.value
+  const result = censusDetailsResult.value
   if (!result?.censusGeographies) {
     return []
   }
-  return censusGeographyMapToEntries(result.censusGeographies, aggClipMode.value)
+  // The mode is each query's own, since it depends on whether the query has
+  // stop buffers
+  const mode = censusDetailsSource.value === 'comparison' ? comparisonAggClipMode.value : aggClipMode.value
+  return censusGeographyMapToEntries(result.censusGeographies, mode)
 })
 
 const {
@@ -1550,6 +1566,8 @@ const linkedCamera = shallowRef<MapCamera>()
 async function compareQuery (name: string, query: LocationQuery) {
   showComparisonPicker.value = false
   accessComparison.stop()
+  // An open trip panel would offer what leads away from the maps
+  onTripPanelClose()
   // The previous comparison goes, rather than stay on the map while this
   // one's area loads
   comparison.clear()
@@ -1576,11 +1594,18 @@ async function compareQuery (name: string, query: LocationQuery) {
   }
 }
 
-// Opens a query in a new tab, which starts from a fresh state. The tab keeps
-// the session's fetch mode.
-function openQuery (opened: LocationQuery) {
-  window.open(router.resolve({ path: '/tne', query: { ...opened, fetchMode: query.value.fetchMode } }).href, '_blank', 'noopener')
+// A link to a query, which keeps the session's fetch mode
+function queryHref (linked: LocationQuery): string {
+  return router.resolve({ path: '/tne', query: { ...linked, fetchMode: query.value.fetchMode } }).href
 }
+
+// Opens a query in a new tab, which starts from a fresh state
+function openQuery (opened: LocationQuery) {
+  window.open(queryHref(opened), '_blank', 'noopener')
+}
+
+// A link to the comparison's query, with the display settings it shares
+const comparisonShareUrl = computed(() => new URL(queryHref(comparisonSource.query.value), window.location.origin).href)
 
 function exitComparison () {
   comparison.clear()
