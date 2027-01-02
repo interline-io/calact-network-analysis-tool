@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+    # Docs-only pushes do not change the app, so they do not redeploy staging.
+    paths-ignore:
+      - 'documentation/**'
+      - '.github/workflows/documentation.yml'
   workflow_dispatch:
 
 # Staging always reflects the tip of main; superseded runs can be dropped.

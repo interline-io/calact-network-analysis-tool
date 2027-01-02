@@ -16,6 +16,7 @@ const ignoreFiles = {
     '**/.nuxt',
     'dist/**',
     'node_modules/**',
+    'documentation/**',
   ],
 }
 

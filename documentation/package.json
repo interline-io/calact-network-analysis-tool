@@ -1,0 +1,11 @@
+{
+  "name": "calact-network-analysis-tool-docs",
+  "version": "1.0.0",
+  "description": "Documentation site for the Network Analysis Tool (zensical, Python). Independent of the app in the repository root.",
+  "private": true,
+  "scripts": {
+    "setup": "python3 -m venv .venv && .venv/bin/pip install -r requirements.txt",
+    "dev": ".venv/bin/zensical serve",
+    "build": ".venv/bin/zensical build --clean"
+  }
+}
